@@ -13,6 +13,9 @@ class AriseColors {
   static const accentGlow = Color(0x663D8BFF);
   static const danger = Color(0xFFFF4D5E);
   static const gold = Color(0xFFFFC857);
+  /// Text on danger / gold fills (>= 4.5:1).
+  static const onDanger = background;
+  static const onGold = background;
   static const textPrimary = Color(0xFFE6F1FF);
   static const textSecondary = Color(0xFF93A8C4);
 }

@@ -13,17 +13,22 @@ import 'package:arise/ui/widgets/system_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  @override
+  Widget build(BuildContext context) {
     final async = ref.watch(gameControllerProvider);
     return Scaffold(
       body: SafeArea(
         child: async.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('$e')),
+          error: (e, _) => Center(child: Text(SystemCopy.loadFailed)),
           data: (v) => RefreshIndicator(
             onRefresh: () => ref.read(gameControllerProvider.notifier).refresh(),
             child: ListView(
@@ -54,8 +59,15 @@ class HomeScreen extends ConsumerWidget {
     final blocked = inPenalty || cleared;
 
     Future<void> start(Future<void> Function() action) async {
-      final ok = await runAction(context, action);
-      if (ok && context.mounted) await openRunner(context, ref);
+      // Ignore taps while a start (or the runner it opens) is in flight.
+      if (_inFlight) return;
+      _inFlight = true;
+      try {
+        final ok = await runAction(context, action);
+        if (ok && context.mounted) await _pushRunner(context, ref);
+      } finally {
+        _inFlight = false;
+      }
     }
 
     final cards = <Widget>[];
@@ -76,7 +88,9 @@ class HomeScreen extends ConsumerWidget {
               const SizedBox(height: AriseSpace.lg),
               FilledButton(
                 style: FilledButton.styleFrom(
-                    backgroundColor: AriseColors.danger),
+                  backgroundColor: AriseColors.danger,
+                  foregroundColor: AriseColors.onDanger,
+                ),
                 onPressed: () => penaltyActive
                     ? openRunner(context, ref)
                     : start(() => ctl.startQuest(QuestKind.penalty)),
@@ -115,7 +129,8 @@ class HomeScreen extends ConsumerWidget {
             if (!cleared && today.quest != null) ...[
               const SizedBox(height: AriseSpace.sm),
               Text(
-                '${today.quest!.sets.length} sets · ~${today.quest!.estimatedMinutes} min',
+                SystemCopy.questSummary(
+                    today.quest!.sets.length, today.quest!.estimatedMinutes),
                 style: Theme.of(context).textTheme.labelLarge,
               ),
             ],
@@ -203,16 +218,29 @@ class HomeScreen extends ConsumerWidget {
     }
     return cards;
   }
-}
 
-Future<void> openRunner(BuildContext context, WidgetRef ref) async {
-  await Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (_) => const QuestRunnerScreen(),
-    ),
-  );
-  if (context.mounted) await presentEvents(context, ref);
+  /// True while a quest start or runner route is in progress (double-tap guard).
+  bool _inFlight = false;
+
+  Future<void> openRunner(BuildContext context, WidgetRef ref) async {
+    if (_inFlight) return;
+    _inFlight = true;
+    try {
+      await _pushRunner(context, ref);
+    } finally {
+      _inFlight = false;
+    }
+  }
+
+  Future<void> _pushRunner(BuildContext context, WidgetRef ref) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => const QuestRunnerScreen(),
+      ),
+    );
+    if (context.mounted) await presentEvents(context, ref);
+  }
 }
 
 class _Chips extends ConsumerWidget {

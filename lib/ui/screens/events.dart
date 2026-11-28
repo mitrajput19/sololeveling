@@ -98,7 +98,7 @@ Future<bool> runAction(
     debugPrint('action failed: $e');
     if (context.mounted) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('${SystemCopy.actionFailed} $e')),
+        SnackBar(content: Text(SystemCopy.errorMessage(e))),
       );
     }
     return false;

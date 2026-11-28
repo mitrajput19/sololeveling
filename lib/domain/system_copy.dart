@@ -135,6 +135,29 @@ class SystemCopy {
   static const navStats = 'Stats';
   static const navProgress = 'Progress';
   static const navSettings = 'Settings';
-  static const actionFailed = 'The System rejected the action.';
+  static const actionFailed = '[SYSTEM] The action was rejected.';
+  static const loadFailed = '[SYSTEM] The status window could not be loaded.';
+  static String questSummary(int sets, int minutes) =>
+      '$sets sets · ~$minutes min';
+
+  /// Controller StateError messages mapped to the System voice.
+  static const _errors = {
+    'Log at least one set before finishing':
+        '[SYSTEM] Log at least one set before reporting completion.',
+    'Penalty Zone: clear the penalty quest first':
+        '[SYSTEM] The Penalty Zone must be survived first.',
+    'Today is already cleared': "[SYSTEM] Today's quest is already recorded.",
+    'Emergency quest unlocks at 22:00':
+        '[SYSTEM] The Emergency Quest opens at 22:00.',
+    'Rest check-in opens at 23:30': '[SYSTEM] Rest check-in opens at 23:30.',
+    'No unspent points': '[SYSTEM] No stat points remain.',
+  };
+
+  /// User-facing text for an action error: StateError message, never
+  /// a raw "Bad state:" prefix.
+  static String errorMessage(Object e) {
+    if (e is StateError) return _errors[e.message] ?? '[SYSTEM] ${e.message}.';
+    return actionFailed;
+  }
   static const rankTrialCard = 'Rank trial';
 }

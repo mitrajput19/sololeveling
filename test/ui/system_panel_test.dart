@@ -32,6 +32,15 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
+  test('button text on danger/gold/accent fills is at least 4.5:1', () {
+    expect(contrast(AriseColors.onDanger, AriseColors.danger),
+        greaterThanOrEqualTo(4.5));
+    expect(contrast(AriseColors.onGold, AriseColors.gold),
+        greaterThanOrEqualTo(4.5));
+    expect(contrast(AriseColors.background, AriseColors.accent),
+        greaterThanOrEqualTo(4.5));
+  });
+
   test('text contrast vs background is at least 4.5:1', () {
     expect(contrast(AriseColors.textPrimary, AriseColors.background),
         greaterThanOrEqualTo(4.5));

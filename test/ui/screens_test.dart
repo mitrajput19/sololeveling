@@ -9,6 +9,7 @@ import 'package:arise/domain/system_copy.dart';
 import 'package:arise/services/auth_service.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
+import 'package:arise/ui/screens/quest_runner_screen.dart';
 import 'package:arise/ui/screens/shell.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:flutter/material.dart';
@@ -105,6 +106,26 @@ void main() {
     await tapText(tester, SystemCopy.setComplete);
     expect(find.text(SystemCopy.setOf(1, n)), findsNothing);
     expect(find.text(SystemCopy.setOf(2, n)), findsOneWidget);
+  });
+
+  testWidgets('double-tapping Begin pushes exactly one runner route',
+      (tester) async {
+    await pumpApp(tester, (p) => p);
+    await tester.ensureVisible(find.text(SystemCopy.begin));
+    await tester.tap(find.text(SystemCopy.begin));
+    await tester.tap(find.text(SystemCopy.begin), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(QuestRunnerScreen), findsOneWidget);
+    Navigator.of(tester.element(find.byType(QuestRunnerScreen))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(QuestRunnerScreen), findsNothing);
+  });
+
+  test('StateError maps to System voice without "Bad state"', () {
+    final m = SystemCopy.errorMessage(
+        StateError('Log at least one set before finishing'));
+    expect(m, startsWith('[SYSTEM]'));
+    expect(m, isNot(contains('Bad state')));
   });
 
   testWidgets('stats + decrements unspent points', (tester) async {

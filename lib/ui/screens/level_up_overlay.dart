@@ -66,6 +66,7 @@ class _LevelUpOverlayState extends State<LevelUpOverlay> {
                   FilledButton(
                     style: FilledButton.styleFrom(
                       backgroundColor: AriseColors.gold,
+                      foregroundColor: AriseColors.onGold,
                     ),
                     onPressed: () => Navigator.of(context).pop(),
                     child: const Text(SystemCopy.acknowledge),
