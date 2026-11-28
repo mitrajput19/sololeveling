@@ -37,6 +37,7 @@ const Map<Focus, List<String>> _composition = {
 };
 
 const int _finisherRounds = 3;
+const int _fatiguedMaxMinutes = 14;
 
 Focus focusFor(
   PlayerState p,
@@ -60,7 +61,9 @@ int weeklySetTarget(Rank r) => switch (r) {
 /// Work time (reps × 3 s + seconds) + 60 s rest between consecutive sets of
 /// the same exercise + 2 min warm-up (recovery focus exempt). Rounded up.
 int estimateMinutes(QuestPlan q) {
-  var s = q.focus == Focus.recovery ? 0 : _warmUpSeconds;
+  var s = q.focus == Focus.recovery || q.kind == QuestKind.awakening
+      ? 0
+      : _warmUpSeconds;
   for (var i = 0; i < q.sets.length; i++) {
     final set = q.sets[i];
     s += (set.targetReps ?? 0) * _secondsPerRep + (set.targetSeconds ?? 0);
@@ -165,7 +168,19 @@ QuestPlan buildQuest(
   ExerciseLibrary lib, {
   bool recoveryWeek = false,
 }) {
+  // Validate fixed-circuit ids at build time (throws on a bad id).
+  final plank = lib.byId('plank').id;
+  final burpees = lib.byId('burpees').id;
+  final bwSquat = lib.byId('bodyweight_squat').id;
   switch (kind) {
+    case QuestKind.awakening:
+      // Spec §6: a 2-min mobility + water ritual, not a workout.
+      return _plan(kind, focus, [
+        ExerciseSet(
+          exerciseId: lib.byId('mobility_flow').id,
+          targetSeconds: 120,
+        ),
+      ]);
     case QuestKind.rankTrial:
     case QuestKind.jobChange:
       throw UnimplementedError('$kind is built by the trial generator');
@@ -176,21 +191,20 @@ QuestPlan buildQuest(
         for (var r = 0; r < 3; r++) ...[
           ExerciseSet(exerciseId: push.exerciseId, targetReps: 8),
           ExerciseSet(exerciseId: squat.exerciseId, targetReps: 10),
-          const ExerciseSet(exerciseId: 'plank', targetSeconds: 20),
+          ExerciseSet(exerciseId: plank, targetSeconds: 20),
         ],
       ]);
     case QuestKind.penalty:
       return _plan(kind, focus, [
-        for (var r = 0; r < 4; r++) ...const [
-          ExerciseSet(exerciseId: 'burpees', targetReps: 8),
-          ExerciseSet(exerciseId: 'bodyweight_squat', targetReps: 15),
-          ExerciseSet(exerciseId: 'plank', targetSeconds: 30),
+        for (var r = 0; r < 4; r++) ...[
+          ExerciseSet(exerciseId: burpees, targetReps: 8),
+          ExerciseSet(exerciseId: bwSquat, targetReps: 15),
+          ExerciseSet(exerciseId: plank, targetSeconds: 30),
         ],
       ]);
     case QuestKind.normal:
     case QuestKind.fatigued:
     case QuestKind.returnOfHunter:
-    case QuestKind.awakening:
       break;
   }
 
@@ -215,17 +229,30 @@ QuestPlan buildQuest(
   final ladders = _composition[focus]!;
 
   if (kind == QuestKind.fatigued) {
+    final cond = _current('conditioning', p, lib, sets: 3);
     final blocks = [
       _current(ladders[0], p, lib),
       _current(ladders[1], p, lib),
-      _current('conditioning', p, lib, sets: 3),
+      cond,
     ];
-    final sets =
-        _flatten(blocks, Focus.legs) // keep order, no core move
-          ..add(
-            const ExerciseSet(exerciseId: 'mobility_flow', targetSeconds: 300),
-          );
-    return _plan(kind, focus, sets);
+    var mobility = 300;
+    QuestPlan build() => _plan(kind, focus, [
+      ..._flatten(blocks, Focus.legs), // keep order, no core move
+      ExerciseSet(exerciseId: 'mobility_flow', targetSeconds: mobility),
+    ]);
+    var plan = build();
+    // Cap at 14 min: fewer conditioning rounds, then shorter mobility.
+    while (plan.estimatedMinutes > _fatiguedMaxMinutes) {
+      if (cond.sets > 1) {
+        cond.sets--;
+      } else if (mobility > 60) {
+        mobility -= 60;
+      } else {
+        break;
+      }
+      plan = build();
+    }
+    return plan;
   }
 
   if (kind == QuestKind.returnOfHunter) {
@@ -235,7 +262,7 @@ QuestPlan buildQuest(
     return _plan(kind, focus, _flatten(blocks, focus));
   }
 
-  // normal (and awakening fallback)
+  // normal
   final target = weeklySetTarget(p.rank);
   final blocks = [
     for (final l in ladders)

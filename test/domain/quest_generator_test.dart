@@ -218,6 +218,45 @@ void main() {
       expect(q.sets.first.amrap, isFalse);
     });
 
+    Map<String, LadderPosition> maxedLadders() => {
+      for (final l in lib.ladders)
+        l.id: LadderPosition(
+          step: l.steps.length - 1,
+          reps: l.timedAt(l.steps.length - 1)
+              ? secondsCeil
+              : repCeilFor(l.equipmentAt(l.steps.length - 1)),
+          hitStreak: 0,
+        ),
+    };
+
+    test('fatigued 9-14 min with maxed ladders', () {
+      final p = base.copyWith(ladders: maxedLadders());
+      for (final f in Focus.values) {
+        final m = estimateMinutes(buildQuest(QuestKind.fatigued, p, f, lib));
+        expect(m, inInclusiveRange(9, 14), reason: '$f');
+      }
+    });
+
+    test('returnOfHunter <= 35 min with maxed ladders', () {
+      final p = base.copyWith(ladders: maxedLadders());
+      for (final f in Focus.values) {
+        expect(
+          estimateMinutes(buildQuest(QuestKind.returnOfHunter, p, f, lib)),
+          lessThanOrEqualTo(35),
+        );
+      }
+    });
+
+    test('awakening is a 2-min mobility ritual', () {
+      for (final f in Focus.values) {
+        final q = buildQuest(QuestKind.awakening, at(Rank.monarch), f, lib);
+        expect(q.sets, [
+          const ExerciseSet(exerciseId: 'mobility_flow', targetSeconds: 120),
+        ]);
+        expect(q.estimatedMinutes, 2);
+      }
+    });
+
     test('rankTrial/jobChange unimplemented', () {
       expect(
         () => buildQuest(QuestKind.rankTrial, base, Focus.push, lib),
