@@ -9,15 +9,16 @@ LadderPosition advance(
   Ladder ladder, {
   required int finalSetAmrap,
   required List<int> loggedPerSet,
-  required bool timed,
 }) {
   final target = pos.reps;
   if (loggedPerSet.any((r) => r < target)) {
     return pos.copyWith(hitStreak: 0);
   }
+  final timed = ladder.timedAt(pos.step);
   final ceil = timed ? secondsCeil : repCeilFor(ladder.equipmentAt(pos.step));
   final inc = timed ? 5 : 1;
   final floor = timed ? secondsFloor : repFloor;
+  final nextTimed = ladder.timedAt(pos.step + 1);
 
   var reps = pos.reps;
   if (finalSetAmrap >= target + 3) {
@@ -26,7 +27,15 @@ LadderPosition advance(
   final streak = finalSetAmrap >= ceil ? pos.hitStreak + 1 : 0;
   final isLast = pos.step >= ladder.steps.length - 1;
   if (streak >= 2 && !isLast) {
-    return LadderPosition(step: pos.step + 1, reps: floor, hitStreak: 0);
+    return LadderPosition(
+      step: pos.step + 1,
+      reps: nextTimed ? secondsFloor : repFloor,
+      hitStreak: 0,
+    );
   }
-  return LadderPosition(step: pos.step, reps: reps, hitStreak: streak);
+  return LadderPosition(
+    step: pos.step,
+    reps: reps,
+    hitStreak: streak > 2 ? 2 : streak,
+  );
 }

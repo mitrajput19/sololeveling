@@ -5,13 +5,20 @@ import 'package:arise/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  final lib =
-      ExerciseLibrary.fromJson(File('assets/exercises.json').readAsStringSync());
+  final lib = ExerciseLibrary.fromJson(
+    File('assets/exercises.json').readAsStringSync(),
+  );
 
   test('loads all eight ladder families', () {
     expect(lib.ladders.map((l) => l.id).toSet(), {
-      'push', 'squat', 'hinge', 'pull', 'core', 'conditioning', 'shoulder',
-      'arms'
+      'push',
+      'squat',
+      'hinge',
+      'pull',
+      'core',
+      'conditioning',
+      'shoulder',
+      'arms',
     });
   });
 

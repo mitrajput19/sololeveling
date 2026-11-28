@@ -239,9 +239,9 @@
    "stat": "agi"
   },
   {
-   "id": "box_pistol_squat",
-   "name": "Box Pistol Squat",
-   "cue": "Sit back onto a chair on one leg, stand without a bounce.",
+   "id": "assisted_pistol_squat",
+   "name": "Assisted Pistol Squat",
+   "cue": "Hold a doorframe lightly, lower slowly on one leg.",
    "muscles": [
     "quads",
     "glutes",
@@ -252,9 +252,9 @@
    "stat": "agi"
   },
   {
-   "id": "assisted_pistol_squat",
-   "name": "Assisted Pistol Squat",
-   "cue": "Hold a doorframe lightly, lower slowly on one leg.",
+   "id": "box_pistol_squat",
+   "name": "Box Pistol Squat",
+   "cue": "Sit back onto a chair on one leg, stand without a bounce.",
    "muscles": [
     "quads",
     "glutes",
@@ -302,6 +302,18 @@
    "stat": "str"
   },
   {
+   "id": "single_leg_hip_thrust_pause",
+   "name": "Single-Leg Hip Thrust (Pause)",
+   "cue": "Upper back on a sturdy chair seat, one leg, pause 2 seconds at the top with ribs down.",
+   "muscles": [
+    "glutes",
+    "hamstrings"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
    "id": "rdl_11",
    "name": "Romanian Deadlift (11.3 kg)",
    "cue": "Soft knees, push hips back, dumbbells slide down your thighs.",
@@ -328,15 +340,14 @@
    "stat": "str"
   },
   {
-   "id": "single_leg_rdl_5",
-   "name": "Single-Leg RDL (5 kg)",
-   "cue": "Hinge on one leg, back leg and torso move together, hips square.",
+   "id": "b_stance_rdl_11",
+   "name": "B-Stance RDL (11.3 kg)",
+   "cue": "Back foot lightly on the floor for balance, hinge on the front leg, flat back.",
    "muscles": [
     "hamstrings",
-    "glutes",
-    "balance"
+    "glutes"
    ],
-   "equipment": "db5",
+   "equipment": "db11",
    "measure": "reps",
    "stat": "str"
   },
@@ -363,17 +374,6 @@
     "balance"
    ],
    "equipment": "db11",
-   "measure": "reps",
-   "stat": "str"
-  },
-  {
-   "id": "assisted_nordic_negative",
-   "name": "Assisted Nordic Negative",
-   "cue": "Anchor feet under a heavy couch, lower slowly and catch yourself with your hands.",
-   "muscles": [
-    "hamstrings"
-   ],
-   "equipment": "bodyweight",
    "measure": "reps",
    "stat": "str"
   },
@@ -426,6 +426,18 @@
    "stat": "str"
   },
   {
+   "id": "pause_single_arm_row_11",
+   "name": "Pause Single-Arm Row (11.3 kg)",
+   "cue": "Hold the top for 2 seconds, keep your torso still.",
+   "muscles": [
+    "back",
+    "biceps"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
    "id": "table_row",
    "name": "Table Row",
    "cue": "Lie under a sturdy table, body straight, pull your chest to the edge.",
@@ -451,18 +463,6 @@
    "stat": "str"
   },
   {
-   "id": "pause_single_arm_row_11",
-   "name": "Pause Single-Arm Row (11.3 kg)",
-   "cue": "Hold the top for 2 seconds, keep your torso still.",
-   "muscles": [
-    "back",
-    "biceps"
-   ],
-   "equipment": "db11",
-   "measure": "reps",
-   "stat": "str"
-  },
-  {
    "id": "assisted_single_arm_table_row",
    "name": "Assisted Single-Arm Table Row",
    "cue": "Pull with one arm, the other hand lightly helps, stay rigid.",
@@ -476,9 +476,55 @@
    "stat": "str"
   },
   {
+   "id": "dead_bug",
+   "name": "Dead Bug",
+   "cue": "Lower back flat, move opposite arm and leg slowly.",
+   "muscles": [
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "vit"
+  },
+  {
    "id": "plank",
    "name": "Plank",
    "cue": "Forearms down, ribs tucked, squeeze glutes, breathe steadily.",
+   "muscles": [
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "vit"
+  },
+  {
+   "id": "side_plank",
+   "name": "Side Plank",
+   "cue": "Stack feet, lift hips high, body in a straight line.",
+   "muscles": [
+    "obliques",
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "vit"
+  },
+  {
+   "id": "lying_leg_raise",
+   "name": "Lying Leg Raise",
+   "cue": "Back flat, lower legs slowly without arching.",
+   "muscles": [
+    "core",
+    "hip flexors"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "vit"
+  },
+  {
+   "id": "hollow_hold",
+   "name": "Hollow Hold",
+   "cue": "Lower back pressed to the floor, arms and legs reaching long.",
    "muscles": [
     "core"
    ],
@@ -499,40 +545,6 @@
    "stat": "vit"
   },
   {
-   "id": "hollow_hold",
-   "name": "Hollow Hold",
-   "cue": "Lower back pressed to the floor, arms and legs reaching long.",
-   "muscles": [
-    "core"
-   ],
-   "equipment": "bodyweight",
-   "measure": "seconds",
-   "stat": "vit"
-  },
-  {
-   "id": "dead_bug",
-   "name": "Dead Bug",
-   "cue": "Lower back flat, move opposite arm and leg slowly.",
-   "muscles": [
-    "core"
-   ],
-   "equipment": "bodyweight",
-   "measure": "reps",
-   "stat": "vit"
-  },
-  {
-   "id": "lying_leg_raise",
-   "name": "Lying Leg Raise",
-   "cue": "Back flat, lower legs slowly without arching.",
-   "muscles": [
-    "core",
-    "hip flexors"
-   ],
-   "equipment": "bodyweight",
-   "measure": "reps",
-   "stat": "vit"
-  },
-  {
    "id": "hollow_rock",
    "name": "Hollow Rock",
    "cue": "Hold the hollow shape and rock as one solid piece.",
@@ -541,18 +553,6 @@
    ],
    "equipment": "bodyweight",
    "measure": "reps",
-   "stat": "vit"
-  },
-  {
-   "id": "side_plank",
-   "name": "Side Plank",
-   "cue": "Stack feet, lift hips high, body in a straight line.",
-   "muscles": [
-    "obliques",
-    "core"
-   ],
-   "equipment": "bodyweight",
-   "measure": "seconds",
    "stat": "vit"
   },
   {
@@ -614,6 +614,18 @@
    "stat": "agi"
   },
   {
+   "id": "jump_squats",
+   "name": "Jump Squats",
+   "cue": "Squat down, jump up explosively, land softly with bent knees.",
+   "muscles": [
+    "legs",
+    "glutes"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "agi"
+  },
+  {
    "id": "burpees",
    "name": "Burpees",
    "cue": "Chest to the floor, jump up, land softly with soft knees.",
@@ -636,28 +648,16 @@
    "stat": "agi"
   },
   {
-   "id": "interval_walk_run",
-   "name": "Interval Walk-Run",
-   "cue": "Run easy for the interval, then walk to recover, relaxed breathing.",
+   "id": "tuck_jumps",
+   "name": "Tuck Jumps",
+   "cue": "Jump and pull knees toward chest, land softly, reset each rep.",
    "muscles": [
     "legs",
-    "heart"
+    "core"
    ],
    "equipment": "bodyweight",
-   "measure": "seconds",
-   "stat": "vit"
-  },
-  {
-   "id": "run",
-   "name": "Run",
-   "cue": "Easy conversational pace, light steps, relaxed shoulders.",
-   "muscles": [
-    "legs",
-    "heart"
-   ],
-   "equipment": "bodyweight",
-   "measure": "seconds",
-   "stat": "vit"
+   "measure": "reps",
+   "stat": "agi"
   },
   {
    "id": "lateral_raise_2",
@@ -744,7 +744,7 @@
   {
    "id": "wall_handstand_hold",
    "name": "Wall Handstand Hold",
-   "cue": "Belly to the wall, push tall through the shoulders, squeeze glutes.",
+   "cue": "Clear the space around you first; if you lose balance, bail out by cartwheeling out sideways. Belly to the wall, push tall.",
    "muscles": [
     "shoulders",
     "core"
@@ -788,9 +788,32 @@
    "stat": "str"
   },
   {
+   "id": "tempo_curl_11",
+   "name": "Tempo Curl (11.3 kg)",
+   "cue": "Curl up in 1 second, lower in 3 seconds.",
+   "muscles": [
+    "biceps"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
    "id": "chair_dip",
    "name": "Chair Dip",
-   "cue": "Hands on a chair edge, elbows back, shoulders away from ears.",
+   "cue": "Hands on a sturdy chair edge, lower only until upper arms are parallel to the floor; stop if the front of your shoulder hurts.",
+   "muscles": [
+    "triceps",
+    "chest"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "slow_chair_dip",
+   "name": "Slow Chair Dip",
+   "cue": "Lower for a 3-count only to upper arms parallel to the floor; stop if the front of your shoulder hurts.",
    "muscles": [
     "triceps",
     "chest"
@@ -812,29 +835,6 @@
    "stat": "str"
   },
   {
-   "id": "tempo_curl_11",
-   "name": "Tempo Curl (11.3 kg)",
-   "cue": "Curl up in 1 second, lower in 3 seconds.",
-   "muscles": [
-    "biceps"
-   ],
-   "equipment": "db11",
-   "measure": "reps",
-   "stat": "str"
-  },
-  {
-   "id": "slow_chair_dip",
-   "name": "Slow Chair Dip",
-   "cue": "Lower for a 3-count, press up without locking hard.",
-   "muscles": [
-    "triceps",
-    "chest"
-   ],
-   "equipment": "bodyweight",
-   "measure": "reps",
-   "stat": "str"
-  },
-  {
    "id": "diamond_to_close_push_up",
    "name": "Diamond-to-Close Push-Up",
    "cue": "Do diamond reps, then widen to close hands without resting.",
@@ -845,6 +845,30 @@
    "equipment": "bodyweight",
    "measure": "reps",
    "stat": "str"
+  },
+  {
+   "id": "interval_walk_run",
+   "name": "Interval Walk-Run",
+   "cue": "Run easy for the interval, then walk to recover, relaxed breathing.",
+   "muscles": [
+    "legs",
+    "heart"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "vit"
+  },
+  {
+   "id": "run",
+   "name": "Run",
+   "cue": "Easy conversational pace, light steps, relaxed shoulders.",
+   "muscles": [
+    "legs",
+    "heart"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "vit"
   },
   {
    "id": "brisk_walk",
@@ -900,8 +924,8 @@
     "bulgarian_split_squat",
     "bulgarian_split_squat_11",
     "skater_squat",
-    "box_pistol_squat",
     "assisted_pistol_squat",
+    "box_pistol_squat",
     "pistol_squat"
    ]
   },
@@ -911,12 +935,12 @@
    "steps": [
     "glute_bridge",
     "single_leg_glute_bridge",
+    "single_leg_hip_thrust_pause",
     "rdl_11",
     "slow_rdl_11",
-    "single_leg_rdl_5",
+    "b_stance_rdl_11",
     "single_leg_rdl_11",
-    "single_leg_rdl_11_pause",
-    "assisted_nordic_negative"
+    "single_leg_rdl_11_pause"
    ]
   },
   {
@@ -927,9 +951,9 @@
     "db_row_11",
     "single_arm_row_11",
     "slow_row_11",
+    "pause_single_arm_row_11",
     "table_row",
     "table_row_feet_elevated",
-    "pause_single_arm_row_11",
     "assisted_single_arm_table_row"
    ]
   },
@@ -937,13 +961,13 @@
    "id": "core",
    "family": "core",
    "steps": [
-    "plank",
-    "long_lever_plank",
-    "hollow_hold",
     "dead_bug",
-    "lying_leg_raise",
-    "hollow_rock",
+    "plank",
     "side_plank",
+    "lying_leg_raise",
+    "hollow_hold",
+    "long_lever_plank",
+    "hollow_rock",
     "l_sit_tuck_chairs"
    ]
   },
@@ -955,10 +979,10 @@
     "high_knees",
     "mountain_climbers",
     "squat_thrusts",
+    "jump_squats",
     "burpees",
     "burpee_tuck",
-    "interval_walk_run",
-    "run"
+    "tuck_jumps"
    ]
   },
   {
@@ -982,10 +1006,10 @@
     "curl_5",
     "hammer_curl_5",
     "curl_11",
-    "chair_dip",
-    "close_push_up",
     "tempo_curl_11",
+    "chair_dip",
     "slow_chair_dip",
+    "close_push_up",
     "diamond_to_close_push_up"
    ]
   }
