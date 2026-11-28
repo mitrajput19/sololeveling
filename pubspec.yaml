@@ -75,6 +75,8 @@ flutter:
   assets:
     - assets/exercises.json
     - assets/sfx/
+    - assets/images/
+    - assets/video/
   #   - images/a_dot_burr.jpeg
   #   - images/a_dot_ham.jpeg
 

@@ -133,7 +133,7 @@ ThemeData ariseTheme({bool useGoogleFonts = true}) {
       ),
     ),
     navigationBarTheme: const NavigationBarThemeData(
-      backgroundColor: Color(0xCC05070D),
+      backgroundColor: Color(0xB30B1030),
       indicatorColor: AriseColors.accentGlow,
     ),
   );

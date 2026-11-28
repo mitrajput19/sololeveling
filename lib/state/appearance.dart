@@ -24,6 +24,22 @@ final bgMoodProvider = NotifierProvider<BgMoodNotifier, BgMood>(
   BgMoodNotifier.new,
 );
 
+/// Which artwork the background shows (when no custom one is set).
+enum BgScene { home, portal }
+
+class BgSceneNotifier extends Notifier<BgScene> {
+  @override
+  BgScene build() => BgScene.portal;
+  void set(BgScene s) {
+    if (!ref.mounted) return;
+    if (state != s) state = s;
+  }
+}
+
+final bgSceneProvider = NotifierProvider<BgSceneNotifier, BgScene>(
+  BgSceneNotifier.new,
+);
+
 /// A background the player picked from their own Photos. Stays on device.
 class CustomBackground {
   const CustomBackground(this.path, {required this.isVideo});

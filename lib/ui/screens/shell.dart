@@ -23,6 +23,7 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell> {
   int _index = 0;
   late final AppLifecycleListener _lifecycle;
+  late final BgSceneNotifier _scene;
 
   @override
   void initState() {
@@ -34,6 +35,8 @@ class _MainShellState extends ConsumerState<MainShell> {
           .refresh()
           .catchError((Object e) => debugPrint('refresh failed: $e')),
     );
+    _scene = ref.read(bgSceneProvider.notifier);
+    Future.microtask(() => _scene.set(BgScene.home));
     // The gate opens.
     ref.read(appearanceProvider);
     ref.read(soundServiceProvider).play(Sfx.gate);
@@ -50,6 +53,9 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    // Back to sign-in: show the portal art again.
+    final scene = _scene;
+    Future.microtask(() => scene.set(BgScene.portal));
     super.dispose();
   }
 
@@ -92,7 +98,12 @@ class _MainShellState extends ConsumerState<MainShell> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: (i) {
+          setState(() => _index = i);
+          ref
+              .read(bgSceneProvider.notifier)
+              .set(i == 0 ? BgScene.home : BgScene.portal);
+        },
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.shield_outlined),

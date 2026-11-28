@@ -4,6 +4,7 @@ import 'package:arise/services/sound_service.dart';
 import 'package:arise/state/appearance.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/ui/screens/level_up_overlay.dart';
+import 'package:arise/ui/screens/rank_up_overlay.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/system_message.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
@@ -66,6 +67,8 @@ Future<void> presentEvents(BuildContext context, WidgetRef ref) async {
       switch (parts.first) {
         case 'levelUp':
           await LevelUpOverlay.show(context, int.parse(parts[1]));
+        case 'rankUp':
+          await RankUpOverlay.show(context, Rank.values.byName(parts[1]));
         case 'penalty':
           await showSystemDialog(
             context,

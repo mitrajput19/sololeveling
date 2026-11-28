@@ -5,6 +5,7 @@ import 'package:arise/domain/system_copy.dart';
 import 'package:arise/services/sound_service.dart';
 import 'package:arise/state/appearance.dart';
 import 'package:arise/ui/theme/tokens.dart';
+import 'package:arise/ui/widgets/effect_video.dart';
 import 'package:arise/ui/widgets/system_message.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
 import 'package:flutter/material.dart';
@@ -70,6 +71,7 @@ class _LevelUpOverlayState extends ConsumerState<LevelUpOverlay>
       backgroundColor: Colors.transparent,
       body: Stack(
         children: [
+          const Positioned.fill(child: EffectVideo('assets/video/levelup.mp4')),
           Positioned.fill(
             child: IgnorePointer(
               child: CustomPaint(painter: _BurstPainter(_burst)),

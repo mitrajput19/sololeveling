@@ -47,7 +47,7 @@ class GameView {
   final DayRecord today;
   final QuestPlan? activeQuest;
 
-  /// 'levelUp:12', 'rankTrialAvailable:d', 'penalty', 'return', 'jobChange'.
+  /// 'levelUp:12', 'rankUp:c', 'rankTrialAvailable:d', 'penalty', 'return', 'jobChange'.
   final List<String> pendingEvents;
 
   /// Loaded day records (about the last 60 days), keyed by game day.
@@ -600,6 +600,7 @@ class GameController extends AsyncNotifier<GameView> {
         events.add('levelUp:$l');
       }
     }
+    if (after.rank != before.rank) events.add('rankUp:${after.rank.name}');
     await _repo.saveDayAndPlayer(rec, p);
     _player = p;
     _today = rec;
