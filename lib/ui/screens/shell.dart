@@ -19,10 +19,18 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell> {
   int _index = 0;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    // Coming back to the app: roll the day over and re-arm notifications.
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref
+          .read(gameControllerProvider.notifier)
+          .refresh()
+          .catchError((Object e) => debugPrint('refresh failed: $e')),
+    );
     // Once per signed-in session; iOS only prompts the first time.
     Future.microtask(() async {
       try {
@@ -31,6 +39,12 @@ class _MainShellState extends ConsumerState<MainShell> {
         debugPrint('requestPermission failed: $e');
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   void _maybePresent(GameView? v) {

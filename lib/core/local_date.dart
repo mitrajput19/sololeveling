@@ -52,21 +52,6 @@ class LocalDate implements Comparable<LocalDate> {
   String toString() => toKey();
 }
 
-/// Attributes a quest to a date. A session started on day D and finished on
-/// D+1 at or before 01:00 (inclusive) still counts for D.
-LocalDate questDateFor({
-  required DateTime startedAt,
-  required DateTime finishedAt,
-}) {
-  final started = LocalDate.fromDateTime(startedAt);
-  final finished = LocalDate.fromDateTime(finishedAt);
-  if (started.compareTo(finished) < 0) {
-    final grace = DateTime(finished.year, finished.month, finished.day, 1);
-    if (!finishedAt.isAfter(grace)) return started;
-  }
-  return finished;
-}
-
 /// The effective game day: a game day runs from 01:00 to 01:00, so anything
 /// before 01:00 belongs to the previous calendar date.
 LocalDate gameDay(DateTime now) =>

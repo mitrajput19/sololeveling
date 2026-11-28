@@ -60,7 +60,7 @@ On the iPhone:
 
 ## Notifications
 
-Allow notifications when prompted. Schedule:
+Allow notifications when prompted. System notifications are scheduled 7 days ahead; opening the app refreshes them. Schedule:
 
 | Time  | Notification |
 |-------|--------------|

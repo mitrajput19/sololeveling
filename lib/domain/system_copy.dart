@@ -160,4 +160,18 @@ class SystemCopy {
     return actionFailed;
   }
   static const rankTrialCard = 'Rank trial';
+
+  /// Sign-in failure copy for a FirebaseAuth error code. Null means stay
+  /// silent (the player cancelled Apple sign-in).
+  static String? authErrorMessage(String? code) => switch (code) {
+    'canceled' || 'web-context-canceled' || 'web-context-cancelled' => null,
+    'wrong-password' || 'invalid-credential' =>
+      '[SYSTEM] Credentials rejected. Verify and try again.',
+    'user-not-found' => '[SYSTEM] No Player is registered under that email.',
+    'email-already-in-use' =>
+      '[SYSTEM] That email is already bound to a Player. Sign in instead.',
+    'network-request-failed' =>
+      '[SYSTEM] The System cannot be reached. Check your connection.',
+    _ => '[SYSTEM] Sign-in failed. Try again.',
+  };
 }

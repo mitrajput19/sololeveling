@@ -82,10 +82,31 @@ class GameController extends AsyncNotifier<GameView> {
 
   // ---------------------------------------------------------------- loading
 
+  bool _refreshing = false;
+
+  /// Reloads (e.g. on app resume). Skipped while a refresh is in progress.
   Future<void> refresh() async {
-    await future;
-    await _load();
-    _emit();
+    if (_refreshing) return;
+    _refreshing = true;
+    try {
+      await _serial(() async {
+        await future;
+        await _load();
+        _emit();
+      });
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  // Actions run one at a time: a second tap waits for the first to finish
+  // (and then sees its result) instead of interleaving with it.
+  Future<void> _tail = Future.value();
+
+  Future<T> _serial<T>(Future<T> Function() action) {
+    final run = _tail.then((_) => action());
+    _tail = run.then((_) {}, onError: (_) {});
+    return run;
   }
 
   Future<void> _load() async {
@@ -106,8 +127,9 @@ class GameController extends AsyncNotifier<GameView> {
       days[d.date] = d;
       await repo.saveDay(d);
     }
+    // Only write when rollover changed something.
+    if (r.player != p) await repo.savePlayer(r.player);
     p = r.player;
-    await repo.savePlayer(p);
     if (p.todayStatus != statusBefore) {
       if (p.todayStatus == TodayStatus.penaltyZone) _events.add('penalty');
       if (p.todayStatus == TodayStatus.returnOfHunter) _events.add('return');
@@ -200,7 +222,10 @@ class GameController extends AsyncNotifier<GameView> {
 
   // --------------------------------------------------------------- actions
 
-  Future<void> startQuest(QuestKind kind) async {
+  Future<void> startQuest(QuestKind kind) =>
+      _serial(() => _startQuest(kind));
+
+  Future<void> _startQuest(QuestKind kind) async {
     await _sync();
     if (kind != QuestKind.penalty) _checkStartable();
     if (_inPenalty && kind != QuestKind.penalty) {
@@ -254,7 +279,10 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Future<void> startMonarchTrial() async {
+  Future<void> startMonarchTrial() =>
+      _serial(() => _startMonarchTrial());
+
+  Future<void> _startMonarchTrial() async {
     await _sync();
     _checkStartable();
     if (_inPenalty) {
@@ -278,10 +306,16 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Future<void> logSet(int index, {int? reps, int? seconds}) async {
-    await future;
+  Future<void> logSet(int index, {int? reps, int? seconds}) =>
+      _serial(() => _logSet(index, reps: reps, seconds: seconds));
+
+  Future<void> _logSet(int index, {int? reps, int? seconds}) async {
+    await _sync();
     final active = _active;
-    if (active == null) throw StateError('No active quest');
+    if (active == null) {
+      _emit(); // a day rollover in _sync must still reach the UI
+      throw StateError('No active quest');
+    }
     if (index < 0 || index >= active.sets.length) {
       throw RangeError.index(index, active.sets, 'index');
     }
@@ -299,7 +333,10 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Future<void> finishQuest({double? walkRunKm}) async {
+  Future<void> finishQuest({double? walkRunKm}) =>
+      _serial(() => _finishQuest(walkRunKm: walkRunKm));
+
+  Future<void> _finishQuest({double? walkRunKm}) async {
     await future;
     final active = _active;
     if (active == null) {
@@ -450,7 +487,10 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Future<void> completeAwakening() async {
+  Future<void> completeAwakening() =>
+      _serial(() => _completeAwakening());
+
+  Future<void> _completeAwakening() async {
     await _sync();
     if (_today.awakeningDone) throw StateError('Awakening already done');
     final p = _player.copyWith(
@@ -463,7 +503,10 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Future<void> restCheckIn() async {
+  Future<void> restCheckIn() =>
+      _serial(() => _restCheckIn());
+
+  Future<void> _restCheckIn() async {
     await _sync();
     final now = _now();
     final inWindow = (now.hour == 23 && now.minute >= 30) || now.hour < 1;
@@ -479,7 +522,10 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Future<void> allocatePoint(StatType t) async {
+  Future<void> allocatePoint(StatType t) =>
+      _serial(() => _allocatePoint(t));
+
+  Future<void> _allocatePoint(StatType t) async {
     await future;
     if (_player.unspentPoints <= 0) throw StateError('No unspent points');
     final p = _player.copyWith(
@@ -584,7 +630,10 @@ class GameController extends AsyncNotifier<GameView> {
             today: _today.date,
             clearedDates: {
               for (final d in _days.values)
-                if (_clearedOutcomes.contains(d.outcome)) d.date,
+                if (_clearedOutcomes.contains(d.outcome) &&
+                    // An owed penalty keeps today's warnings armed.
+                    !(d.date == _today.date && _inPenalty))
+                  d.date,
             },
           );
     } catch (e) {

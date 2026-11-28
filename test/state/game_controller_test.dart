@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 class FakeNotifier implements SystemNotifier {
   final calls = <LocalDate>[];
+  Set<LocalDate> lastCleared = {};
   @override
   Future<void> requestPermission() async {}
   @override
@@ -21,6 +22,16 @@ class FakeNotifier implements SystemNotifier {
     required Set<LocalDate> clearedDates,
   }) async {
     calls.add(today);
+    lastCleared = clearedDates;
+  }
+}
+
+class CountingRepository extends MemoryRepository {
+  int playerWrites = 0;
+  @override
+  Future<void> savePlayer(PlayerState p) async {
+    playerWrites++;
+    await super.savePlayer(p);
   }
 }
 
@@ -448,5 +459,70 @@ void main() {
     await logAll(c2);
     await ctl(c2).finishQuest();
     expect((await view(c2)).pendingEvents, contains('rankTrialAvailable:d'));
+  });
+
+  test('load does not rewrite an unchanged player', () async {
+    final repo = CountingRepository();
+    final c = make(repo, FixedClock(day1));
+    await view(c);
+    expect(repo.playerWrites, 1); // initial player only
+    repo.playerWrites = 0;
+    final c2 = make(repo, FixedClock(day1.add(const Duration(hours: 2))));
+    await view(c2);
+    expect(repo.playerWrites, 0);
+    await ctl(c2).refresh();
+    expect(repo.playerWrites, 0);
+  });
+
+  test('logSet after the game day rolled over never writes the old day',
+      () async {
+    final repo = MemoryRepository();
+    final clock = FixedClock(day1);
+    final c = make(repo, clock);
+    await view(c);
+    await ctl(c).startQuest(QuestKind.normal);
+    await ctl(c).logSet(0, reps: 5);
+    final oldDay = repo.days[LocalDate(2026, 11, 26)]!;
+    clock.time = DateTime(2026, 11, 27, 10);
+    await expectLater(ctl(c).logSet(1, reps: 5), throwsStateError);
+    expect(repo.days[LocalDate(2026, 11, 26)]!.quest!.sets[1].loggedReps,
+        oldDay.quest!.sets[1].loggedReps);
+    expect((await view(c)).today.date, LocalDate(2026, 11, 27));
+  });
+
+  test('owed penalty keeps today out of clearedDates', () async {
+    final repo = MemoryRepository();
+    final n = FakeNotifier();
+    final clock = FixedClock(DateTime(2026, 11, 26, 23, 50));
+    final c = make(repo, clock, n);
+    await view(c);
+    await ctl(c).startQuest(QuestKind.normal);
+    await logAll(c);
+    clock.time = DateTime(2026, 11, 27, 1, 5);
+    await ctl(c).finishQuest(); // carried-over clear; penalty still owed
+    final today = LocalDate(2026, 11, 27);
+    expect((await view(c)).today.outcome, DayOutcome.cleared);
+    expect(n.lastCleared, isNot(contains(today)));
+    await ctl(c).startQuest(QuestKind.penalty);
+    await logAll(c);
+    await ctl(c).finishQuest();
+    expect(n.lastCleared, contains(today));
+  });
+
+  test('concurrent finishQuest applies the reward once', () async {
+    final repo = MemoryRepository();
+    final c = make(repo, FixedClock(day1));
+    await view(c);
+    await ctl(c).startQuest(QuestKind.normal);
+    await logAll(c);
+    final before = (await view(c)).player;
+    await Future.wait([ctl(c).finishQuest(), ctl(c).finishQuest()]);
+    final v = await view(c);
+    expect(v.player.totalClears, before.totalClears + 1);
+    expect(v.player.streak, before.streak + 1);
+    expect(
+      v.player.totalXp,
+      before.totalXp + rewardXp(QuestKind.normal, streak: before.streak),
+    );
   });
 }

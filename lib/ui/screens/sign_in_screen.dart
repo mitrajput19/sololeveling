@@ -1,4 +1,6 @@
+import 'package:arise/domain/system_copy.dart';
 import 'package:arise/services/auth_service.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -29,8 +31,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     });
     try {
       await action(ref.read(authServiceProvider));
+    } on FirebaseAuthException catch (e) {
+      if (mounted) setState(() => _error = SystemCopy.authErrorMessage(e.code));
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      debugPrint('sign-in failed: $e');
+      if (mounted) setState(() => _error = SystemCopy.authErrorMessage(null));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

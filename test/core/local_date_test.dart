@@ -21,28 +21,6 @@ void main() {
     expect(d.compareTo(LocalDate(2026, 11, 29)), lessThan(0));
     expect(LocalDate.fromDateTime(DateTime(2026, 11, 28, 23, 59)), d);
   });
-  test('midnight grace', () {
-    final s = DateTime(2026, 11, 28, 23, 50);
-    expect(
-      questDateFor(startedAt: s, finishedAt: DateTime(2026, 11, 29, 0, 40)),
-      LocalDate(2026, 11, 28),
-    );
-    expect(
-      questDateFor(startedAt: s, finishedAt: DateTime(2026, 11, 29, 1, 0)),
-      LocalDate(2026, 11, 28),
-    );
-    expect(
-      questDateFor(startedAt: s, finishedAt: DateTime(2026, 11, 29, 1, 5)),
-      LocalDate(2026, 11, 29),
-    );
-    expect(
-      questDateFor(
-        startedAt: DateTime(2026, 11, 29, 0, 10),
-        finishedAt: DateTime(2026, 11, 29, 0, 30),
-      ),
-      LocalDate(2026, 11, 29),
-    );
-  });
   test('gameDay ends at 01:00', () {
     expect(gameDay(DateTime(2026, 11, 29, 0, 40)), LocalDate(2026, 11, 28));
     expect(gameDay(DateTime(2026, 11, 29, 0, 59)), LocalDate(2026, 11, 28));

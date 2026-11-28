@@ -35,4 +35,21 @@ void main() {
     expect(SystemCopy.rankTrialBody('C'), contains('C'));
     expect(SystemCopy.titleAcquiredBody('Iron Will'), contains('Iron Will'));
   });
+  test('auth error codes map to System copy', () {
+    expect(SystemCopy.authErrorMessage('canceled'), isNull);
+    expect(SystemCopy.authErrorMessage('invalid-credential'),
+        SystemCopy.authErrorMessage('wrong-password'));
+    for (final code in [
+      'wrong-password',
+      'user-not-found',
+      'email-already-in-use',
+      'network-request-failed',
+      'something-else',
+      null,
+    ]) {
+      expect(SystemCopy.authErrorMessage(code), startsWith('[SYSTEM]'));
+    }
+    expect(SystemCopy.authErrorMessage('user-not-found'),
+        isNot(SystemCopy.authErrorMessage(null)));
+  });
 }
