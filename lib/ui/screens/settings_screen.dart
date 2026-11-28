@@ -62,8 +62,8 @@ class SettingsScreen extends ConsumerWidget {
                   const SizedBox(height: AriseSpace.xs),
                   Text(
                     bg == null
-                        ? 'The Gate (animated). Or pick your own photo or '
-                              'video. It stays on this phone.'
+                        ? 'ARISE artwork. Or pick your own photo or video. '
+                              'It stays on this phone.'
                         : bg.isVideo
                         ? 'Your video'
                         : 'Your photo',
@@ -94,7 +94,7 @@ class SettingsScreen extends ConsumerWidget {
                         TextButton(
                           onPressed: () =>
                               runAction(context, lookNotifier.clearBackground),
-                          child: const Text('Use the Gate'),
+                          child: const Text('Use ARISE artwork'),
                         ),
                     ],
                   ),

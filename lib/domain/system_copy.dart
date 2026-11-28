@@ -122,6 +122,7 @@ class SystemCopy {
   static const titlesTitle = '[TITLES]';
   static const trialHistoryTitle = '[TRIAL HISTORY]';
   static const noTitles = 'No titles earned. Yet.';
+  static const noTrials = 'No trials attempted. Yet.';
   static const legendCleared = 'Cleared';
   static const legendFatigued = 'Fatigued';
   static const legendEmergency = 'Emergency';

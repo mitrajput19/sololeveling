@@ -18,7 +18,7 @@ class AriseColors {
   static const onDanger = background;
   static const onGold = background;
   static const textPrimary = Color(0xFFE6F1FF);
-  static const textSecondary = Color(0xFF93A8C4);
+  static const textSecondary = Color(0xFFB4C6DE);
 }
 
 class AriseSpace {

@@ -22,10 +22,12 @@ class SoundService {
         ..setPlayerMode(PlayerMode.lowLatency)
         ..setAudioContext(
           AudioContext(
-            iOS: AudioContextIOS(
-              category:
-                  AVAudioSessionCategory.ambient, // respects silent switch
-              options: const {AVAudioSessionOptions.mixWithOthers},
+            // Ambient: mixes with music and respects the silent switch.
+            iOS: AudioContextIOS(category: AVAudioSessionCategory.ambient),
+            android: const AudioContextAndroid(
+              usageType: AndroidUsageType.game,
+              contentType: AndroidContentType.sonification,
+              audioFocus: AndroidAudioFocus.none,
             ),
           ),
         );

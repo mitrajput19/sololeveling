@@ -78,7 +78,7 @@ class ProgressScreen extends ConsumerWidget {
                       x.startsWith('Job') ||
                       x == 'Monarch')
                     x,
-              ]),
+              ], empty: SystemCopy.noTrials),
             ),
             gap,
             if (lib != null)
@@ -130,12 +130,16 @@ class ProgressScreen extends ConsumerWidget {
     );
   }
 
-  Widget _lines(TextTheme t, List<String> items) => Column(
+  Widget _lines(
+    TextTheme t,
+    List<String> items, {
+    String empty = SystemCopy.noTitles,
+  }) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: items.isEmpty
         ? [
             Text(
-              SystemCopy.noTitles,
+              empty,
               style: t.bodyMedium?.copyWith(color: AriseColors.textSecondary),
             ),
           ]
@@ -163,6 +167,9 @@ class _Heatmap extends StatelessWidget {
       decoration: BoxDecoration(
         color: future ? Colors.transparent : c.color,
         borderRadius: BorderRadius.circular(AriseRadius.sharp),
+        border: future || c.color != AriseColors.panelFill
+            ? null
+            : Border.all(color: AriseColors.accent.withValues(alpha: 0.35)),
       ),
       child: future
           ? null

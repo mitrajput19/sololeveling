@@ -60,6 +60,6 @@ void main() {
     await tester.pumpWidget(app(FakeProbe(true)));
     await tester.pumpAndSettle();
     expect(find.byType(SignInScreen), findsOneWidget);
-    expect(find.text('Sign in with Apple'), findsOneWidget);
+    expect(find.text('Sign in with email'), findsOneWidget);
   });
 }

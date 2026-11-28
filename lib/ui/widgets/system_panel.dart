@@ -97,8 +97,8 @@ class _SystemPanelState extends State<SystemPanel>
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        accent.withValues(alpha: 0.20),
-                        const Color(0x8C070C18),
+                        accent.withValues(alpha: 0.16),
+                        const Color(0xB3070C18),
                         accent.withValues(alpha: 0.08),
                       ],
                     ),
