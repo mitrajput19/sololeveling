@@ -62,6 +62,8 @@ class GameController extends AsyncNotifier<GameView> {
 
   @override
   Future<GameView> build() async {
+    // Watch so a user switch rebuilds the controller with fresh state.
+    ref.watch(repositoryProvider);
     await _load();
     return _view();
   }

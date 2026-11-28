@@ -1,6 +1,4 @@
-import 'package:arise/data/firestore_repository.dart';
 import 'package:arise/services/auth_service.dart';
-import 'package:arise/state/providers.dart';
 import 'package:arise/ui/screens/connect_screen.dart';
 import 'package:arise/ui/screens/sign_in_screen.dart';
 import 'package:flutter/material.dart';
@@ -33,13 +31,7 @@ class _AuthGate extends ConsumerWidget {
       error: (e, _) => Scaffold(body: Center(child: Text('$e'))),
       data: (uid) {
         if (uid != null) {
-          return ProviderScope(
-            key: ValueKey(uid),
-            overrides: [
-              repositoryProvider.overrideWithValue(FirestoreRepository(uid)),
-            ],
-            child: const HomeScreen(),
-          );
+          return const HomeScreen();
         }
         final online = ref.watch(isOnlineProvider);
         return online.when(

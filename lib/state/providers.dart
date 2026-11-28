@@ -1,16 +1,25 @@
 import 'package:arise/core/clock.dart';
+import 'package:arise/data/firestore_repository.dart';
 import 'package:arise/data/game_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
+import 'package:arise/services/auth_service.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final clockProvider = Provider<Clock>((ref) => const SystemClock());
 
-/// Overridden at app start once persistence exists (Task 10).
-final repositoryProvider = Provider<GameRepository>(
-  (ref) => throw UnimplementedError('repositoryProvider must be overridden'),
+/// Builds the repository for a signed-in uid. Tests override this.
+final repositoryFactoryProvider = Provider<GameRepository Function(String)>(
+  (ref) => (uid) => FirestoreRepository(uid),
 );
+
+/// Repository bound to the signed-in user; rebuilds when the uid changes.
+final repositoryProvider = Provider<GameRepository>((ref) {
+  final uid = ref.watch(authUidProvider).value;
+  if (uid == null) throw StateError('Not signed in');
+  return ref.watch(repositoryFactoryProvider)(uid);
+});
 
 final libraryProvider = FutureProvider<ExerciseLibrary>((ref) async {
   final src = await rootBundle.loadString('assets/exercises.json');
