@@ -27,6 +27,8 @@ class _SystemPanelState extends State<SystemPanel>
     vsync: this,
     duration: const Duration(milliseconds: 250),
   );
+  late final CurvedAnimation _curved =
+      CurvedAnimation(parent: _c, curve: Curves.easeOut);
   bool _started = false;
 
   @override
@@ -43,6 +45,7 @@ class _SystemPanelState extends State<SystemPanel>
 
   @override
   void dispose() {
+    _curved.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -51,7 +54,7 @@ class _SystemPanelState extends State<SystemPanel>
   Widget build(BuildContext context) {
     final accent = widget.accent ?? AriseColors.accent;
     final radius = BorderRadius.circular(AriseRadius.sharp);
-    final curved = CurvedAnimation(parent: _c, curve: Curves.easeOut);
+    final curved = _curved;
     return FadeTransition(
       opacity: curved,
       child: ScaleTransition(
@@ -83,7 +86,10 @@ class _SystemPanelState extends State<SystemPanel>
                   children: [
                     Text(
                       widget.title,
-                      style: AriseType.display.copyWith(color: accent),
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineMedium
+                          ?.copyWith(color: accent),
                     ),
                     const SizedBox(height: AriseSpace.md),
                     widget.child,

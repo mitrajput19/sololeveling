@@ -30,16 +30,15 @@ class AriseRadius {
 class AriseType {
   AriseType._();
 
-  /// Set false in tests to avoid google_fonts lookups.
-  static bool useGoogleFonts = true;
-
   static TextStyle _style(
+    bool useGoogleFonts,
     TextStyle Function({TextStyle? textStyle}) font,
     TextStyle base,
   ) =>
       useGoogleFonts ? font(textStyle: base) : base;
 
-  static TextStyle get display => _style(
+  static TextStyle display({bool useGoogleFonts = true}) => _style(
+        useGoogleFonts,
         GoogleFonts.rajdhani,
         const TextStyle(
           fontSize: 20,
@@ -49,7 +48,8 @@ class AriseType {
         ),
       );
 
-  static TextStyle get body => _style(
+  static TextStyle body({bool useGoogleFonts = true}) => _style(
+        useGoogleFonts,
         GoogleFonts.inter,
         const TextStyle(
           fontSize: 16,
@@ -58,7 +58,8 @@ class AriseType {
         ),
       );
 
-  static TextStyle get system => _style(
+  static TextStyle system({bool useGoogleFonts = true}) => _style(
+        useGoogleFonts,
         GoogleFonts.jetBrainsMono,
         const TextStyle(
           fontSize: 14,
@@ -69,7 +70,6 @@ class AriseType {
 }
 
 ThemeData ariseTheme({bool useGoogleFonts = true}) {
-  AriseType.useGoogleFonts = useGoogleFonts;
   final scheme = ColorScheme.fromSeed(
     seedColor: AriseColors.accent,
     brightness: Brightness.dark,
@@ -86,10 +86,11 @@ ThemeData ariseTheme({bool useGoogleFonts = true}) {
     colorScheme: scheme,
     scaffoldBackgroundColor: AriseColors.background,
     textTheme: TextTheme(
-      headlineMedium: AriseType.display,
-      bodyLarge: AriseType.body,
-      bodyMedium: AriseType.body.copyWith(fontSize: 14),
-      labelLarge: AriseType.system,
+      headlineMedium: AriseType.display(useGoogleFonts: useGoogleFonts),
+      bodyLarge: AriseType.body(useGoogleFonts: useGoogleFonts),
+      bodyMedium:
+          AriseType.body(useGoogleFonts: useGoogleFonts).copyWith(fontSize: 14),
+      labelLarge: AriseType.system(useGoogleFonts: useGoogleFonts),
     ),
   );
 }

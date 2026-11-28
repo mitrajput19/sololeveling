@@ -33,7 +33,7 @@ Widget app(FakeProbe probe) => ProviderScope(
         authServiceProvider.overrideWithValue(FakeAuth()),
         connectivityProvider.overrideWithValue(probe),
       ],
-      child: const AriseApp(),
+      child: const AriseApp(useGoogleFonts: false),
     );
 
 void main() {

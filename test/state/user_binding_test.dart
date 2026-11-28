@@ -56,7 +56,7 @@ void main() {
         connectivityProvider.overrideWithValue(OnlineProbe()),
         repositoryFactoryProvider.overrideWithValue((_) => MemoryRepository()),
       ],
-      child: const AriseApp(),
+      child: const AriseApp(useGoogleFonts: false),
     ));
     await tester.pumpAndSettle();
     expect(find.text('STATUS'), findsOneWidget);

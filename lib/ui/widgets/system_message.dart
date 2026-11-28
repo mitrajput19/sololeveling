@@ -1,4 +1,3 @@
-import 'package:arise/ui/theme/tokens.dart';
 import 'package:flutter/material.dart';
 
 /// Typewriter-style System text; full text immediately when animations
@@ -33,6 +32,18 @@ class _SystemMessageState extends State<SystemMessage>
   }
 
   @override
+  void didUpdateWidget(SystemMessage old) {
+    super.didUpdateWidget(old);
+    if (old.text == widget.text) return;
+    _c.duration = Duration(milliseconds: 30 * widget.text.length);
+    if (MediaQuery.disableAnimationsOf(context) || widget.text.isEmpty) {
+      _c.value = 1;
+    } else {
+      _c.forward(from: 0);
+    }
+  }
+
+  @override
   void dispose() {
     _c.dispose();
     super.dispose();
@@ -44,7 +55,7 @@ class _SystemMessageState extends State<SystemMessage>
       animation: _c,
       builder: (context, _) {
         final n = (widget.text.length * _c.value).round();
-        return Text(widget.text.substring(0, n), style: AriseType.system);
+        return Text(widget.text.substring(0, n), style: Theme.of(context).textTheme.labelLarge);
       },
     );
   }

@@ -7,13 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AriseApp extends StatelessWidget {
-  const AriseApp({super.key});
+  const AriseApp({super.key, this.useGoogleFonts = true});
+
+  final bool useGoogleFonts;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'ARISE',
-      theme: ariseTheme(),
+      theme: ariseTheme(useGoogleFonts: useGoogleFonts),
       home: const _AuthGate(),
     );
   }
