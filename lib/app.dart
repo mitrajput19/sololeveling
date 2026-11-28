@@ -1,3 +1,4 @@
+import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/services/auth_service.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/ui/screens/connect_screen.dart';
@@ -12,7 +13,7 @@ class AriseApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'ARISE',
-      theme: ThemeData.dark(),
+      theme: ariseTheme(),
       home: const _AuthGate(),
     );
   }
