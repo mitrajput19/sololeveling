@@ -1,0 +1,340 @@
+import 'dart:io';
+
+import 'package:arise/core/clock.dart';
+import 'package:arise/core/local_date.dart';
+import 'package:arise/data/memory_repository.dart';
+import 'package:arise/domain/exercise_library.dart';
+import 'package:arise/domain/models.dart';
+import 'package:arise/domain/progression.dart';
+import 'package:arise/state/game_controller.dart';
+import 'package:arise/state/providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class FakeNotifier implements SystemNotifier {
+  final calls = <LocalDate>[];
+  @override
+  Future<void> reschedule({
+    required LocalDate today,
+    required Set<LocalDate> clearedDates,
+  }) async {
+    calls.add(today);
+  }
+}
+
+void main() {
+  late ExerciseLibrary lib;
+  setUpAll(() {
+    lib = ExerciseLibrary.fromJson(
+      File('assets/exercises.json').readAsStringSync(),
+    );
+  });
+
+  ProviderContainer make(
+    MemoryRepository repo,
+    FixedClock clock, [
+    SystemNotifier? n,
+  ]) {
+    final c = ProviderContainer(
+      overrides: [
+        clockProvider.overrideWithValue(clock),
+        repositoryProvider.overrideWithValue(repo),
+        libraryProvider.overrideWith((ref) async => lib),
+        notificationServiceProvider.overrideWithValue(n ?? FakeNotifier()),
+      ],
+    );
+    addTearDown(c.dispose);
+    return c;
+  }
+
+  Future<GameView> view(ProviderContainer c) =>
+      c.read(gameControllerProvider.future);
+  GameController ctl(ProviderContainer c) =>
+      c.read(gameControllerProvider.notifier);
+
+  Future<void> logAll(ProviderContainer c) async {
+    final q = (await view(c)).activeQuest!;
+    for (var i = 0; i < q.sets.length; i++) {
+      final s = q.sets[i];
+      await ctl(c).logSet(
+        i,
+        reps: s.targetReps,
+        seconds: s.targetReps == null ? s.targetSeconds : null,
+      );
+    }
+  }
+
+  // Thursday.
+  final day1 = DateTime(2026, 11, 26, 10);
+
+  PlayerState seeded({DateTime? created, int xp = 0}) =>
+      PlayerState.initial(created ?? day1).copyWith(totalXp: xp);
+
+  test('fresh player gets normal push quest day 1', () async {
+    final repo = MemoryRepository();
+    final n = FakeNotifier();
+    final c = make(repo, FixedClock(day1), n);
+    final v = await view(c);
+    expect(v.today.date, LocalDate(2026, 11, 26));
+    expect(v.today.quest!.kind, QuestKind.normal);
+    expect(v.today.quest!.focus, Focus.push);
+    expect(v.activeQuest, isNull);
+    expect(await repo.loadPlayer(), isNotNull);
+    expect(n.calls, isNotEmpty);
+  });
+
+  test(
+    'penalty zone blocks normal quest until penalty cleared, then fatigued allowed',
+    () async {
+      final repo = MemoryRepository()
+        ..player = seeded(created: DateTime(2026, 11, 25, 9));
+      final c = make(repo, FixedClock(day1));
+      final v = await view(c);
+      expect(v.player.todayStatus, TodayStatus.penaltyZone);
+      expect(v.today.penaltyQuest!.kind, QuestKind.penalty);
+      expect(v.pendingEvents, contains('penalty'));
+      await expectLater(ctl(c).startQuest(QuestKind.normal), throwsStateError);
+      await expectLater(
+        ctl(c).startQuest(QuestKind.fatigued),
+        throwsStateError,
+      );
+      await ctl(c).startQuest(QuestKind.penalty);
+      await logAll(c);
+      await ctl(c).finishQuest();
+      expect((await view(c)).today.penaltyCleared, isTrue);
+      await ctl(c).startQuest(QuestKind.fatigued);
+      expect((await view(c)).activeQuest!.kind, QuestKind.fatigued);
+    },
+  );
+
+  test('penalty finish does not clear the day', () async {
+    final repo = MemoryRepository()
+      ..player = seeded(created: DateTime(2026, 11, 25, 9));
+    final c = make(repo, FixedClock(day1));
+    final before = (await view(c)).player;
+    await ctl(c).startQuest(QuestKind.penalty);
+    await logAll(c);
+    await ctl(c).finishQuest();
+    final v = await view(c);
+    expect(v.today.outcome, isNull);
+    expect(v.today.penaltyCleared, isTrue);
+    expect(
+      v.player.totalXp,
+      before.totalXp + rewardXp(QuestKind.penalty, streak: 0),
+    );
+    expect(v.player.stats.vit, before.stats.vit + 1);
+    expect(v.player.streak, before.streak);
+    expect(v.player.totalClears, before.totalClears);
+    expect(v.player.rotationIndex, before.rotationIndex);
+    expect(v.activeQuest, isNull);
+  });
+
+  test('emergency only after 22:00', () async {
+    final repo = MemoryRepository();
+    final clock = FixedClock(DateTime(2026, 11, 26, 21, 59));
+    final c = make(repo, clock);
+    await view(c);
+    await expectLater(ctl(c).startQuest(QuestKind.emergency), throwsStateError);
+    clock.time = DateTime(2026, 11, 26, 22, 0);
+    await ctl(c).startQuest(QuestKind.emergency);
+    expect((await view(c)).activeQuest!.kind, QuestKind.emergency);
+  });
+
+  test(
+    'finishing quest grants xp, stats, advances rotation and streak',
+    () async {
+      final repo = MemoryRepository();
+      final c = make(repo, FixedClock(day1));
+      await view(c);
+      await ctl(c).startQuest(QuestKind.normal);
+      await logAll(c);
+      await ctl(c).finishQuest();
+      final v = await view(c);
+      expect(v.today.outcome, DayOutcome.cleared);
+      expect(v.player.totalXp, rewardXp(QuestKind.normal, streak: 0));
+      expect(v.player.stats.str, 6);
+      expect(v.player.rotationIndex, 1);
+      expect(v.player.streak, 1);
+      expect(v.player.totalClears, 1);
+      expect(v.player.ladders, isNotEmpty);
+      expect(repo.days[LocalDate(2026, 11, 26)]!.outcome, DayOutcome.cleared);
+      await expectLater(ctl(c).startQuest(QuestKind.normal), throwsStateError);
+    },
+  );
+
+  test('level up adds 3 points and event', () async {
+    final repo = MemoryRepository()
+      ..player = seeded(xp: cumulativeXpForLevel(2) - 50);
+    final c = make(repo, FixedClock(day1));
+    await view(c);
+    await ctl(c).startQuest(QuestKind.normal);
+    await logAll(c);
+    await ctl(c).finishQuest();
+    final v = await view(c);
+    expect(levelForXp(v.player.totalXp), 2);
+    expect(v.player.unspentPoints, 3);
+    expect(v.pendingEvents, contains('levelUp:2'));
+    await ctl(c).allocatePoint(StatType.agi);
+    final v2 = await view(c);
+    expect(v2.player.unspentPoints, 2);
+    expect(v2.player.stats.agi, 6);
+  });
+
+  test('allocatePoint requires unspent points', () async {
+    final c = make(MemoryRepository(), FixedClock(day1));
+    await view(c);
+    await expectLater(ctl(c).allocatePoint(StatType.str), throwsStateError);
+  });
+
+  test('in-progress quest survives reload', () async {
+    final repo = MemoryRepository();
+    final clock = FixedClock(day1);
+    final c1 = make(repo, clock);
+    await view(c1);
+    await ctl(c1).startQuest(QuestKind.normal);
+    await ctl(c1).logSet(0, reps: 9);
+    await ctl(c1).logSet(1, reps: 7);
+    final c2 = make(repo, clock);
+    final v = await view(c2);
+    expect(v.activeQuest, isNotNull);
+    expect(v.activeQuest!.sets[0].loggedReps, 9);
+    expect(v.activeQuest!.sets[1].loggedReps, 7);
+  });
+
+  test('applyRollover twice', () async {
+    final repo = MemoryRepository()
+      ..player = seeded(created: DateTime(2026, 11, 20, 9), xp: 500);
+    final c = make(repo, FixedClock(day1));
+    final xp1 = (await view(c)).player.totalXp;
+    expect(xp1, lessThan(500));
+    await ctl(c).refresh();
+    expect((await view(c)).player.totalXp, xp1);
+    final c2 = make(repo, FixedClock(day1));
+    expect((await view(c2)).player.totalXp, xp1);
+  });
+
+  test('finish at 00:30 after 23:50 start credits previous day', () async {
+    final repo = MemoryRepository();
+    final clock = FixedClock(DateTime(2026, 11, 26, 23, 50));
+    final c = make(repo, clock);
+    await view(c);
+    await ctl(c).startQuest(QuestKind.normal);
+    await logAll(c);
+    clock.time = DateTime(2026, 11, 27, 0, 30);
+    await ctl(c).finishQuest();
+    expect(repo.days[LocalDate(2026, 11, 26)]!.outcome, DayOutcome.cleared);
+    expect(repo.days[LocalDate(2026, 11, 27)], isNull);
+  });
+
+  test(
+    'quest at 00:40 credits previous game day and refresh at 00:30 does not mark yesterday missed',
+    () async {
+      final repo = MemoryRepository()
+        ..player = seeded(
+          created: DateTime(2026, 11, 25, 9),
+        ).copyWith(streak: 1, totalClears: 1)
+        ..days[LocalDate(2026, 11, 25)] = DayRecord(
+          date: LocalDate(2026, 11, 25),
+          outcome: DayOutcome.cleared,
+          timeZone: 'UTC',
+        );
+      final clock = FixedClock(DateTime(2026, 11, 27, 0, 30));
+      final c = make(repo, clock);
+      final v = await view(c);
+      expect(v.today.date, LocalDate(2026, 11, 26));
+      expect(v.player.todayStatus, TodayStatus.normal);
+      expect(v.player.streak, 1);
+      expect(v.pendingEvents, isEmpty);
+      expect(repo.days[LocalDate(2026, 11, 26)]!.outcome, isNull);
+      await ctl(c).startQuest(QuestKind.normal);
+      await logAll(c);
+      clock.time = DateTime(2026, 11, 27, 0, 40);
+      await ctl(c).finishQuest();
+      expect(repo.days[LocalDate(2026, 11, 26)]!.outcome, DayOutcome.cleared);
+      expect(repo.days[LocalDate(2026, 11, 27)], isNull);
+      // Next morning the cleared day closes without a miss.
+      clock.time = DateTime(2026, 11, 27, 10);
+      await ctl(c).refresh();
+      final v2 = await view(c);
+      expect(v2.player.todayStatus, TodayStatus.normal);
+      expect(v2.player.streak, 2);
+    },
+  );
+
+  test('rank trial blocked before trialRetryAfter', () async {
+    final repo = MemoryRepository()
+      ..player = seeded(
+        xp: cumulativeXpForLevel(10),
+      ).copyWith(trialRetryAfter: LocalDate(2026, 11, 27));
+    final clock = FixedClock(day1);
+    final c = make(repo, clock);
+    await view(c);
+    await expectLater(ctl(c).startQuest(QuestKind.rankTrial), throwsStateError);
+    // On the retry date itself the trial opens.
+    final repo2 = MemoryRepository()
+      ..player = seeded(
+        xp: cumulativeXpForLevel(10),
+      ).copyWith(trialRetryAfter: LocalDate(2026, 11, 26));
+    final c2 = make(repo2, clock);
+    await view(c2);
+    await ctl(c2).startQuest(QuestKind.rankTrial);
+    expect((await view(c2)).activeQuest!.kind, QuestKind.rankTrial);
+  });
+
+  test('rank trial pass promotes and counts as a clear', () async {
+    final repo = MemoryRepository()
+      ..player = seeded(xp: cumulativeXpForLevel(10));
+    final c = make(repo, FixedClock(day1));
+    await view(c);
+    await ctl(c).startQuest(QuestKind.rankTrial);
+    final q = (await view(c)).activeQuest!;
+    for (var i = 0; i < q.sets.length; i++) {
+      final id = q.sets[i].exerciseId;
+      if (id == 'bodyweight_squat') {
+        await ctl(c).logSet(i, reps: 45);
+      } else if (id == 'plank') {
+        await ctl(c).logSet(i, seconds: 50);
+      } else {
+        await ctl(c).logSet(i, reps: 12);
+      }
+    }
+    await ctl(c).finishQuest();
+    final v = await view(c);
+    expect(v.player.rank, Rank.d);
+    expect(v.today.outcome, DayOutcome.cleared);
+    expect(v.player.totalClears, 1);
+    expect(v.player.rotationIndex, 0);
+  });
+
+  test('rank trial fail sets retry and still counts as a clear', () async {
+    final repo = MemoryRepository()
+      ..player = seeded(xp: cumulativeXpForLevel(10));
+    final c = make(repo, FixedClock(day1));
+    await view(c);
+    await ctl(c).startQuest(QuestKind.rankTrial);
+    await ctl(c).logSet(0, reps: 3);
+    await ctl(c).finishQuest();
+    final v = await view(c);
+    expect(v.player.rank, Rank.e);
+    expect(v.player.trialRetryAfter, LocalDate(2026, 11, 29));
+    expect(v.today.outcome, DayOutcome.cleared);
+  });
+
+  test('awakening and rest check-in once per day', () async {
+    final repo = MemoryRepository();
+    final clock = FixedClock(day1);
+    final c = make(repo, clock);
+    await view(c);
+    await ctl(c).completeAwakening();
+    await expectLater(ctl(c).completeAwakening(), throwsStateError);
+    await expectLater(ctl(c).restCheckIn(), throwsStateError);
+    clock.time = DateTime(2026, 11, 27, 0, 15);
+    await ctl(c).restCheckIn();
+    final v = await view(c);
+    expect(v.today.date, LocalDate(2026, 11, 26));
+    expect(v.player.totalXp, 20);
+    expect(v.player.stats.sen, 6);
+    expect(v.player.stats.vit, 6);
+    await expectLater(ctl(c).restCheckIn(), throwsStateError);
+  });
+}

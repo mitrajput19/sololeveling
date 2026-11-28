@@ -1,0 +1,523 @@
+import 'package:arise/core/local_date.dart';
+import 'package:arise/data/game_repository.dart';
+import 'package:arise/domain/exercise_library.dart';
+import 'package:arise/domain/ladder.dart';
+import 'package:arise/domain/models.dart';
+import 'package:arise/domain/progression.dart';
+import 'package:arise/domain/quest_generator.dart';
+import 'package:arise/domain/rollover.dart';
+import 'package:arise/domain/trials.dart';
+import 'package:arise/state/providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Schedules the System's reminders/warnings (implemented in Task 11).
+abstract class SystemNotifier {
+  Future<void> reschedule({
+    required LocalDate today,
+    required Set<LocalDate> clearedDates,
+  });
+}
+
+class NoopSystemNotifier implements SystemNotifier {
+  const NoopSystemNotifier();
+
+  @override
+  Future<void> reschedule({
+    required LocalDate today,
+    required Set<LocalDate> clearedDates,
+  }) async {}
+}
+
+class GameView {
+  const GameView({
+    required this.player,
+    required this.today,
+    required this.activeQuest,
+    required this.pendingEvents,
+  });
+
+  final PlayerState player;
+  final DayRecord today;
+  final QuestPlan? activeQuest;
+
+  /// 'levelUp:12', 'rankTrialAvailable:d', 'penalty', 'return', 'jobChange'.
+  final List<String> pendingEvents;
+}
+
+const _clearedOutcomes = {
+  DayOutcome.cleared,
+  DayOutcome.clearedFatigued,
+  DayOutcome.clearedEmergency,
+};
+
+class GameController extends AsyncNotifier<GameView> {
+  late PlayerState _player;
+  late DayRecord _today;
+  final Map<LocalDate, DayRecord> _days = {};
+  final List<String> _events = [];
+
+  GameRepository get _repo => ref.read(repositoryProvider);
+  DateTime _now() => ref.read(clockProvider).now();
+  Future<ExerciseLibrary> _lib() => ref.read(libraryProvider.future);
+
+  @override
+  Future<GameView> build() async {
+    await _load();
+    return _view();
+  }
+
+  // ---------------------------------------------------------------- loading
+
+  Future<void> refresh() async {
+    await future;
+    await _load();
+    _emit();
+  }
+
+  Future<void> _load() async {
+    final repo = _repo;
+    final lib = await _lib();
+    final now = _now();
+    final today = gameDay(now);
+
+    var p = await repo.loadPlayer();
+    if (p == null) {
+      p = PlayerState.initial(now);
+      await repo.savePlayer(p);
+    }
+    final days = await repo.loadDays(from: today.addDays(-60));
+    final statusBefore = p.todayStatus;
+    final r = rollover(player: p, days: days, today: today);
+    for (final d in r.closedDays) {
+      days[d.date] = d;
+      await repo.saveDay(d);
+    }
+    p = r.player;
+    await repo.savePlayer(p);
+    if (p.todayStatus != statusBefore) {
+      if (p.todayStatus == TodayStatus.penaltyZone) _events.add('penalty');
+      if (p.todayStatus == TodayStatus.returnOfHunter) _events.add('return');
+    }
+
+    _player = p;
+    _days
+      ..clear()
+      ..addAll(days);
+
+    var rec = days[today] ?? DayRecord(date: today, timeZone: now.timeZoneName);
+    if (rec.quest == null) {
+      final kind = p.todayStatus == TodayStatus.returnOfHunter
+          ? QuestKind.returnOfHunter
+          : QuestKind.normal;
+      rec = rec.copyWith(quest: _build(kind, lib, today));
+    }
+    if (p.todayStatus == TodayStatus.penaltyZone &&
+        !rec.penaltyCleared &&
+        rec.penaltyQuest == null) {
+      rec = rec.copyWith(penaltyQuest: _build(QuestKind.penalty, lib, today));
+    }
+    await _saveToday(rec);
+    await _reschedule();
+  }
+
+  /// Reloads when the game day has moved on since the last load.
+  Future<void> _sync() async {
+    await future;
+    if (gameDay(_now()) != _today.date) await _load();
+  }
+
+  // ------------------------------------------------------------ plan logic
+
+  Focus _focus(LocalDate today) {
+    final monday = today.addDays(-(today.weekday - 1));
+    final recoveryThisWeek = _days.values.any(
+      (d) =>
+          d.date.compareTo(monday) >= 0 &&
+          d.date.compareTo(today) < 0 &&
+          _clearedOutcomes.contains(d.outcome) &&
+          d.quest?.focus == Focus.recovery,
+    );
+    return focusFor(_player, today, recoveryThisWeek: recoveryThisWeek);
+  }
+
+  QuestPlan _build(QuestKind kind, ExerciseLibrary lib, LocalDate today) {
+    final focus = _focus(today);
+    switch (kind) {
+      case QuestKind.rankTrial:
+        return buildTrial(nextRankEligible(_player)!, lib);
+      case QuestKind.jobChange:
+        return buildJobChange(_player, focus, lib);
+      default:
+        return buildQuest(
+          kind,
+          _player,
+          focus,
+          lib,
+          recoveryWeek: isRecoveryWeek(programWeek(_player, today)),
+        );
+    }
+  }
+
+  bool get _inPenalty =>
+      _player.todayStatus == TodayStatus.penaltyZone && !_today.penaltyCleared;
+
+  QuestPlan? get _active {
+    if (_today.outcome != null || _today.startedAt == null) return null;
+    return _inPenalty ? _today.penaltyQuest : _today.quest;
+  }
+
+  static bool _isMonarch(QuestPlan q) =>
+      q.kind == QuestKind.rankTrial &&
+      q.sets.any((s) => s.exerciseId == 'pistol_squat');
+
+  bool _retryOk() {
+    final r = _player.trialRetryAfter;
+    return r == null || _today.date.compareTo(r) >= 0;
+  }
+
+  void _checkStartable() {
+    if (_today.outcome != null) {
+      throw StateError('Today is already cleared');
+    }
+  }
+
+  // --------------------------------------------------------------- actions
+
+  Future<void> startQuest(QuestKind kind) async {
+    await _sync();
+    _checkStartable();
+    if (_inPenalty && kind != QuestKind.penalty) {
+      throw StateError('Penalty Zone: clear the penalty quest first');
+    }
+    final now = _now();
+    switch (kind) {
+      case QuestKind.penalty:
+        if (!_inPenalty) throw StateError('No penalty quest pending');
+      case QuestKind.normal:
+        if (_player.todayStatus == TodayStatus.returnOfHunter) {
+          throw StateError('Return of the Hunter day: normal quest locked');
+        }
+      case QuestKind.returnOfHunter:
+        if (_player.todayStatus != TodayStatus.returnOfHunter) {
+          throw StateError('Not a Return of the Hunter day');
+        }
+      case QuestKind.fatigued:
+        break;
+      case QuestKind.emergency:
+        if (now.hour < 22 && now.hour >= 1) {
+          throw StateError('Emergency quest unlocks at 22:00');
+        }
+      case QuestKind.rankTrial:
+        if (nextRankEligible(_player) == null) {
+          throw StateError('No rank trial available');
+        }
+        if (!_retryOk()) throw StateError('Rank trial on cooldown');
+      case QuestKind.jobChange:
+        if (!jobChangeUnlocked(_player)) {
+          throw StateError('Job change locked');
+        }
+      case QuestKind.awakening:
+        throw StateError('Use completeAwakening()');
+    }
+
+    final lib = await _lib();
+    var rec = _today.copyWith(startedAt: _today.startedAt ?? now);
+    if (kind == QuestKind.penalty) {
+      rec = rec.copyWith(
+        penaltyQuest:
+            rec.penaltyQuest ?? _build(QuestKind.penalty, lib, rec.date),
+      );
+    } else {
+      final existing = rec.quest;
+      final keep =
+          existing != null && existing.kind == kind && !_isMonarch(existing);
+      if (!keep) rec = rec.copyWith(quest: _build(kind, lib, rec.date));
+    }
+    await _saveToday(rec);
+    _emit();
+  }
+
+  Future<void> startMonarchTrial() async {
+    await _sync();
+    _checkStartable();
+    if (_inPenalty) {
+      throw StateError('Penalty Zone: clear the penalty quest first');
+    }
+    if (!monarchTrialUnlocked(_player, _today.date) ||
+        _player.titles.contains('Monarch')) {
+      throw StateError('Monarch trial locked');
+    }
+    if (!_retryOk()) throw StateError('Trial on cooldown');
+    final lib = await _lib();
+    final existing = _today.quest;
+    await _saveToday(
+      _today.copyWith(
+        startedAt: _today.startedAt ?? _now(),
+        quest: existing != null && _isMonarch(existing)
+            ? existing
+            : buildMonarchTrial(lib),
+      ),
+    );
+    _emit();
+  }
+
+  Future<void> logSet(int index, {int? reps, int? seconds}) async {
+    await future;
+    final active = _active;
+    if (active == null) throw StateError('No active quest');
+    if (index < 0 || index >= active.sets.length) {
+      throw RangeError.index(index, active.sets, 'index');
+    }
+    final sets = [...active.sets];
+    var s = sets[index];
+    if (reps != null) s = s.copyWith(loggedReps: reps);
+    if (seconds != null) s = s.copyWith(loggedSeconds: seconds);
+    sets[index] = s;
+    final plan = active.copyWith(sets: sets);
+    await _saveToday(
+      _inPenalty
+          ? _today.copyWith(penaltyQuest: plan)
+          : _today.copyWith(quest: plan),
+    );
+    _emit();
+  }
+
+  Future<void> finishQuest({double? walkRunKm}) async {
+    await future;
+    final active = _active;
+    if (active == null) throw StateError('No active quest');
+    final now = _now();
+    final before = _player;
+    var p = _player;
+
+    if (_inPenalty) {
+      p = p.copyWith(
+        totalXp: p.totalXp + rewardXp(QuestKind.penalty, streak: p.streak),
+        stats: _addStats(
+          p.stats,
+          statGainsFor(QuestKind.penalty, active.focus),
+        ),
+      );
+      await _setPlayer(before, p);
+      // startedAt is reset so the day's main quest can be started afresh.
+      await _saveToday(
+        _today.copyWith(
+          penaltyQuest: active,
+          penaltyCleared: true,
+          startedAt: null,
+        ),
+      );
+      await _reschedule();
+      _emit();
+      return;
+    }
+
+    final lib = await _lib();
+    final kind = active.kind;
+    final today = _today.date;
+
+    int best(Set<String> ids, {bool seconds = false}) {
+      var v = 0;
+      for (final s in active.sets) {
+        if (!ids.contains(s.exerciseId)) continue;
+        final x = (seconds ? s.loggedSeconds : s.loggedReps) ?? 0;
+        if (x > v) v = x;
+      }
+      return v;
+    }
+
+    switch (kind) {
+      case QuestKind.rankTrial:
+        if (_isMonarch(active)) {
+          final passed = monarchTrialPassed(
+            pushReps: best({'push_up'}),
+            archerPerSide: best({'archer_push_up'}) ~/ 2,
+            pistolPerLeg: best({'pistol_squat'}) ~/ 2,
+            walkRunKm: walkRunKm ?? 0,
+          );
+          p = applyMonarchTrialResult(p, passed, today);
+        } else {
+          final target = nextRankEligible(p);
+          if (target == null) throw StateError('No rank trial available');
+          final passed = trialPassed(
+            target,
+            pushReps: best({'knee_push_up', 'push_up'}),
+            squats: best({'bodyweight_squat'}),
+            plankSeconds: best({'plank'}, seconds: true),
+            archerPerSide: best({'archer_push_up'}) ~/ 2,
+            elevatedPikeReps: best({'elevated_pike_push_up'}),
+          );
+          p = applyTrialResult(p, target, passed, today);
+        }
+      case QuestKind.jobChange:
+        p = applyJobChangeClear(p);
+      default:
+        p = p.copyWith(totalXp: p.totalXp + rewardXp(kind, streak: p.streak));
+    }
+
+    p = p.copyWith(
+      stats: _addStats(p.stats, statGainsFor(kind, active.focus)),
+      ladders: _advanceLadders(p.ladders, active, lib),
+      rotationIndex:
+          const {
+            QuestKind.normal,
+            QuestKind.fatigued,
+            QuestKind.emergency,
+            QuestKind.returnOfHunter,
+          }.contains(kind)
+          ? p.rotationIndex + 1
+          : p.rotationIndex,
+      streak: p.streak + 1,
+      totalClears: p.totalClears + 1,
+    );
+
+    final outcome = switch (kind) {
+      QuestKind.fatigued => DayOutcome.clearedFatigued,
+      QuestKind.emergency => DayOutcome.clearedEmergency,
+      _ => DayOutcome.cleared,
+    };
+    await _saveToday(
+      _today.copyWith(outcome: outcome, finishedAt: now, quest: active),
+    );
+    await _setPlayer(before, p);
+    final next = nextRankEligible(p);
+    if (next != null) _events.add('rankTrialAvailable:${next.name}');
+    if (jobChangeUnlocked(p)) _events.add('jobChange');
+    await _reschedule();
+    _emit();
+  }
+
+  Future<void> completeAwakening() async {
+    await _sync();
+    if (_today.awakeningDone) throw StateError('Awakening already done');
+    final p = _player.copyWith(
+      totalXp:
+          _player.totalXp +
+          rewardXp(QuestKind.awakening, streak: _player.streak),
+      stats: _player.stats.add(StatType.sen, 1),
+    );
+    await _saveToday(_today.copyWith(awakeningDone: true));
+    await _setPlayer(_player, p);
+    _emit();
+  }
+
+  Future<void> restCheckIn() async {
+    await _sync();
+    final now = _now();
+    final inWindow = (now.hour == 23 && now.minute >= 30) || now.hour < 1;
+    if (!inWindow) throw StateError('Rest check-in opens at 23:30');
+    if (_today.restCheckIn) throw StateError('Rest check-in already done');
+    final p = _player.copyWith(
+      totalXp:
+          _player.totalXp +
+          rewardXp(QuestKind.awakening, streak: _player.streak),
+      stats: _player.stats.add(StatType.vit, 1),
+    );
+    await _saveToday(_today.copyWith(restCheckIn: true));
+    await _setPlayer(_player, p);
+    _emit();
+  }
+
+  Future<void> allocatePoint(StatType t) async {
+    await future;
+    if (_player.unspentPoints <= 0) throw StateError('No unspent points');
+    await _setPlayer(
+      _player,
+      _player.copyWith(
+        stats: _player.stats.add(t, 1),
+        unspentPoints: _player.unspentPoints - 1,
+      ),
+    );
+    _emit();
+  }
+
+  /// Removes and returns the queued events (the UI shows them once).
+  List<String> consumeEvents() {
+    final out = [..._events];
+    _events.clear();
+    if (state.hasValue) _emit();
+    return out;
+  }
+
+  // --------------------------------------------------------------- helpers
+
+  Map<String, LadderPosition> _advanceLadders(
+    Map<String, LadderPosition> current,
+    QuestPlan plan,
+    ExerciseLibrary lib,
+  ) {
+    final out = {...current};
+    for (final ladder in lib.ladders) {
+      final defaultStep = ladder.id == 'push' ? 2 : 0;
+      final pos =
+          current[ladder.id] ??
+          LadderPosition(
+            step: defaultStep,
+            reps: ladder.timedAt(defaultStep) ? secondsFloor : repFloor,
+            hitStreak: 0,
+          );
+      final id = ladder.steps[pos.step];
+      final logged = [
+        for (final s in plan.sets)
+          if (s.exerciseId == id && s.done) (s.loggedReps ?? s.loggedSeconds)!,
+      ];
+      if (logged.isEmpty) continue;
+      out[ladder.id] = advance(
+        pos,
+        ladder,
+        finalSetAmrap: logged.last,
+        loggedPerSet: logged,
+      );
+    }
+    return out;
+  }
+
+  static Stats _addStats(Stats a, Stats b) => Stats(
+    str: a.str + b.str,
+    agi: a.agi + b.agi,
+    vit: a.vit + b.vit,
+    sen: a.sen + b.sen,
+  );
+
+  /// Saves [after], crediting stat points and events for levels gained.
+  Future<void> _setPlayer(PlayerState before, PlayerState after) async {
+    final from = levelForXp(before.totalXp);
+    final to = levelForXp(after.totalXp);
+    var p = after;
+    if (to > from) {
+      p = p.copyWith(
+        unspentPoints: p.unspentPoints + (to - from) * pointsPerLevel,
+      );
+      for (var l = from + 1; l <= to; l++) {
+        _events.add('levelUp:$l');
+      }
+    }
+    _player = p;
+    await _repo.savePlayer(p);
+  }
+
+  Future<void> _saveToday(DayRecord rec) async {
+    _today = rec;
+    _days[rec.date] = rec;
+    await _repo.saveDay(rec);
+  }
+
+  Future<void> _reschedule() => ref
+      .read(notificationServiceProvider)
+      .reschedule(
+        today: _today.date,
+        clearedDates: {
+          for (final d in _days.values)
+            if (_clearedOutcomes.contains(d.outcome)) d.date,
+        },
+      );
+
+  GameView _view() => GameView(
+    player: _player,
+    today: _today,
+    activeQuest: _active,
+    pendingEvents: List.unmodifiable(_events),
+  );
+
+  void _emit() => state = AsyncData(_view());
+}

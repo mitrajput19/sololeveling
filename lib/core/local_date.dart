@@ -2,13 +2,17 @@
 class LocalDate implements Comparable<LocalDate> {
   const LocalDate(this.year, this.month, this.day);
 
-  factory LocalDate.fromDateTime(DateTime d) => LocalDate(d.year, d.month, d.day);
+  factory LocalDate.fromDateTime(DateTime d) =>
+      LocalDate(d.year, d.month, d.day);
 
   factory LocalDate.parse(String s) {
     final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(s);
     if (m == null) throw FormatException('Invalid date key', s);
     return LocalDate(
-        int.parse(m.group(1)!), int.parse(m.group(2)!), int.parse(m.group(3)!));
+      int.parse(m.group(1)!),
+      int.parse(m.group(2)!),
+      int.parse(m.group(3)!),
+    );
   }
 
   final int year;
@@ -62,3 +66,8 @@ LocalDate questDateFor({
   }
   return finished;
 }
+
+/// The effective game day: a game day runs from 01:00 to 01:00, so anything
+/// before 01:00 belongs to the previous calendar date.
+LocalDate gameDay(DateTime now) =>
+    LocalDate.fromDateTime(now.subtract(const Duration(hours: 1)));
