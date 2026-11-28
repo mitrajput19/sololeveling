@@ -14,17 +14,37 @@ class _Cell {
   final Color color, fg;
 }
 
-const _none = _Cell(SystemCopy.legendNone, '·', AriseColors.panelFill,
-    AriseColors.textSecondary);
+const _none = _Cell(
+  SystemCopy.legendNone,
+  '·',
+  AriseColors.panelFill,
+  AriseColors.textSecondary,
+);
 const _cells = {
-  DayOutcome.cleared: _Cell(SystemCopy.legendCleared, 'C', AriseColors.accent,
-      AriseColors.background),
-  DayOutcome.clearedFatigued: _Cell(SystemCopy.legendFatigued, 'F',
-      AriseColors.accentGlow, AriseColors.textPrimary),
-  DayOutcome.clearedEmergency: _Cell(SystemCopy.legendEmergency, 'E',
-      AriseColors.gold, AriseColors.background),
-  DayOutcome.missed: _Cell(SystemCopy.legendMissed, 'X', AriseColors.danger,
-      AriseColors.background),
+  DayOutcome.cleared: _Cell(
+    SystemCopy.legendCleared,
+    'C',
+    AriseColors.accent,
+    AriseColors.background,
+  ),
+  DayOutcome.clearedFatigued: _Cell(
+    SystemCopy.legendFatigued,
+    'F',
+    AriseColors.accentGlow,
+    AriseColors.textPrimary,
+  ),
+  DayOutcome.clearedEmergency: _Cell(
+    SystemCopy.legendEmergency,
+    'E',
+    AriseColors.gold,
+    AriseColors.background,
+  ),
+  DayOutcome.missed: _Cell(
+    SystemCopy.legendMissed,
+    'X',
+    AriseColors.danger,
+    AriseColors.background,
+  ),
 };
 
 class ProgressScreen extends ConsumerWidget {
@@ -70,21 +90,25 @@ class ProgressScreen extends ConsumerWidget {
                     for (final l in lib.ladders)
                       Padding(
                         padding: const EdgeInsets.symmetric(
-                            vertical: AriseSpace.xs),
+                          vertical: AriseSpace.xs,
+                        ),
                         child: Row(
                           children: [
                             SizedBox(
                               width: 110,
-                              child: Text(l.family.toUpperCase(),
-                                  style: t.labelLarge),
+                              child: Text(
+                                l.family.toUpperCase(),
+                                style: t.labelLarge,
+                              ),
                             ),
                             Expanded(
                               child: Text(
                                 lib
-                                    .byId(l.steps[(v.player.ladders[l.id]
-                                                ?.step ??
-                                            (l.id == 'push' ? 2 : 0))
-                                        .clamp(0, l.steps.length - 1)])
+                                    .byId(
+                                      l.steps[(v.player.ladders[l.id]?.step ??
+                                              (l.id == 'push' ? 2 : 0))
+                                          .clamp(0, l.steps.length - 1)],
+                                    )
                                     .name,
                                 style: t.bodyMedium,
                               ),
@@ -107,15 +131,16 @@ class ProgressScreen extends ConsumerWidget {
   }
 
   Widget _lines(TextTheme t, List<String> items) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: items.isEmpty
-            ? [
-                Text(SystemCopy.noTitles,
-                    style: t.bodyMedium
-                        ?.copyWith(color: AriseColors.textSecondary)),
-              ]
-            : [for (final x in items) Text(x, style: t.bodyMedium)],
-      );
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: items.isEmpty
+        ? [
+            Text(
+              SystemCopy.noTitles,
+              style: t.bodyMedium?.copyWith(color: AriseColors.textSecondary),
+            ),
+          ]
+        : [for (final x in items) Text(x, style: t.bodyMedium)],
+  );
 }
 
 class _Heatmap extends StatelessWidget {
@@ -131,19 +156,21 @@ class _Heatmap extends StatelessWidget {
     final thisMonday = today.addDays(-(today.weekday - 1));
     final start = thisMonday.addDays(-7 * 7);
     Widget cell(_Cell c, {bool future = false}) => Container(
-          width: 28,
-          height: 28,
-          margin: const EdgeInsets.all(2),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: future ? Colors.transparent : c.color,
-            borderRadius: BorderRadius.circular(AriseRadius.sharp),
-          ),
-          child: future
-              ? null
-              : Text(c.glyph,
-                  style: t.labelLarge?.copyWith(color: c.fg, fontSize: 12)),
-        );
+      width: 28,
+      height: 28,
+      margin: const EdgeInsets.all(2),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: future ? Colors.transparent : c.color,
+        borderRadius: BorderRadius.circular(AriseRadius.sharp),
+      ),
+      child: future
+          ? null
+          : Text(
+              c.glyph,
+              style: t.labelLarge?.copyWith(color: c.fg, fontSize: 12),
+            ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -156,18 +183,20 @@ class _Heatmap extends StatelessWidget {
                 Column(
                   children: [
                     for (var d = 0; d < 7; d++)
-                      Builder(builder: (_) {
-                        final date = start.addDays(w * 7 + d);
-                        final future = date.compareTo(today) > 0;
-                        final rec = days[date];
-                        final c = rec?.outcome == null
-                            ? _none
-                            : _cells[rec!.outcome]!;
-                        return Semantics(
-                          label: '${date.toKey()} ${c.label}',
-                          child: cell(c, future: future),
-                        );
-                      }),
+                      Builder(
+                        builder: (_) {
+                          final date = start.addDays(w * 7 + d);
+                          final future = date.compareTo(today) > 0;
+                          final rec = days[date];
+                          final c = rec?.outcome == null
+                              ? _none
+                              : _cells[rec!.outcome]!;
+                          return Semantics(
+                            label: '${date.toKey()} ${c.label}',
+                            child: cell(c, future: future),
+                          );
+                        },
+                      ),
                   ],
                 ),
             ],

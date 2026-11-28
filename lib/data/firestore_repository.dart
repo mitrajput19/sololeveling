@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 /// Days are queried by their `date` field (ISO key, sorts lexicographically).
 class FirestoreRepository implements GameRepository {
   FirestoreRepository(this.uid, {FirebaseFirestore? firestore})
-      : _db = firestore ?? FirebaseFirestore.instance;
+    : _db = firestore ?? FirebaseFirestore.instance;
 
   final String uid;
   final FirebaseFirestore _db;

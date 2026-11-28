@@ -7,14 +7,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 abstract class AuthService {
   Stream<String?> uidChanges();
   Future<void> signInWithApple();
-  Future<void> signInWithEmail(String email, String password,
-      {bool create = false});
+  Future<void> signInWithEmail(
+    String email,
+    String password, {
+    bool create = false,
+  });
   Future<void> signOut();
 }
 
 class FirebaseAuthService implements AuthService {
   FirebaseAuthService([FirebaseAuth? auth])
-      : _auth = auth ?? FirebaseAuth.instance;
+    : _auth = auth ?? FirebaseAuth.instance;
   final FirebaseAuth _auth;
 
   /// Email, display name, or a generic Apple label; null when signed out.
@@ -32,11 +35,16 @@ class FirebaseAuthService implements AuthService {
       _auth.signInWithProvider(AppleAuthProvider());
 
   @override
-  Future<void> signInWithEmail(String email, String password,
-      {bool create = false}) async {
+  Future<void> signInWithEmail(
+    String email,
+    String password, {
+    bool create = false,
+  }) async {
     if (create) {
       await _auth.createUserWithEmailAndPassword(
-          email: email, password: password);
+        email: email,
+        password: password,
+      );
     } else {
       await _auth.signInWithEmailAndPassword(email: email, password: password);
     }
@@ -56,8 +64,9 @@ class DnsConnectivityProbe implements ConnectivityProbe {
   @override
   Future<bool> isOnline() async {
     try {
-      final r = await InternetAddress.lookup('firebase.google.com')
-          .timeout(const Duration(seconds: 3));
+      final r = await InternetAddress.lookup(
+        'firebase.google.com',
+      ).timeout(const Duration(seconds: 3));
       return r.isNotEmpty && r.first.rawAddress.isNotEmpty;
     } catch (_) {
       return false;
@@ -65,8 +74,9 @@ class DnsConnectivityProbe implements ConnectivityProbe {
   }
 }
 
-final authServiceProvider =
-    Provider<AuthService>((ref) => FirebaseAuthService());
+final authServiceProvider = Provider<AuthService>(
+  (ref) => FirebaseAuthService(),
+);
 
 /// Optional account label for Settings; null for test fakes.
 final accountLabelProvider = Provider<String?>((ref) {
@@ -75,12 +85,15 @@ final accountLabelProvider = Provider<String?>((ref) {
   return a is FirebaseAuthService ? a.accountLabel : null;
 });
 
-final connectivityProvider =
-    Provider<ConnectivityProbe>((ref) => const DnsConnectivityProbe());
+final connectivityProvider = Provider<ConnectivityProbe>(
+  (ref) => const DnsConnectivityProbe(),
+);
 
 final authUidProvider = StreamProvider<String?>(
-    (ref) => ref.watch(authServiceProvider).uidChanges());
+  (ref) => ref.watch(authServiceProvider).uidChanges(),
+);
 
 /// Re-probe by invalidating this provider.
 final isOnlineProvider = FutureProvider<bool>(
-    (ref) => ref.watch(connectivityProvider).isOnline());
+  (ref) => ref.watch(connectivityProvider).isOnline(),
+);

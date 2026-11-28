@@ -8,6 +8,8 @@ import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/status_window.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
+import 'package:arise/services/sound_service.dart';
+import 'package:arise/state/appearance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -65,9 +67,12 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
     setState(() => _busy = true);
     HapticFeedback.mediumImpact();
     final timed = s.targetReps == null && s.targetSeconds != null;
+    ref.read(soundServiceProvider).play(Sfx.tick);
     await runAction(
       context,
-      () => ref.read(gameControllerProvider.notifier).logSet(
+      () => ref
+          .read(gameControllerProvider.notifier)
+          .logSet(
             index,
             reps: timed ? null : _value,
             seconds: timed ? _value : null,
@@ -91,10 +96,12 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
             TextField(
               controller: c,
               autofocus: true,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration:
-                  const InputDecoration(labelText: SystemCopy.walkRunField),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: SystemCopy.walkRunField,
+              ),
             ),
           ],
         ),
@@ -104,8 +111,9 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
             child: const Text(SystemCopy.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(ctx)
-                .pop(double.tryParse(c.text.replaceAll(',', '.')) ?? 0),
+            onPressed: () => Navigator.of(
+              ctx,
+            ).pop(double.tryParse(c.text.replaceAll(',', '.')) ?? 0),
             child: const Text(SystemCopy.submit),
           ),
         ],
@@ -117,7 +125,8 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
 
   Future<void> _finish(QuestPlan quest) async {
     if (_busy) return;
-    final isMonarch = quest.kind == QuestKind.rankTrial &&
+    final isMonarch =
+        quest.kind == QuestKind.rankTrial &&
         quest.sets.any((s) => s.exerciseId == 'pistol_squat');
     double? km;
     if (isMonarch) {
@@ -140,9 +149,11 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
         if (statValue(after, s) - statValue(before, s) > 0)
           '${s.name.toUpperCase()} +${statValue(after, s) - statValue(before, s)}',
     ];
+    ref.read(soundServiceProvider).play(Sfx.clear);
     await showSystemDialog(
       context,
       SystemCopy.questCleared,
+      sound: false,
       extra: Text(
         [SystemCopy.xpGained(xp), ...gains].join('   '),
         style: Theme.of(context).textTheme.labelLarge,
@@ -159,7 +170,7 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
         ref.watch(gameControllerProvider).value?.activeQuest ?? _lastQuest;
     final lib = ref.watch(libraryProvider).value;
     return Scaffold(
-      appBar: AppBar(backgroundColor: AriseColors.background),
+      appBar: AppBar(),
       body: SafeArea(
         child: quest == null || lib == null
             ? const Center(child: CircularProgressIndicator())
@@ -188,8 +199,8 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
               color: quest.sets[i].done
                   ? AriseColors.accent
                   : i == index
-                      ? AriseColors.accentGlow
-                      : AriseColors.panelFill,
+                  ? AriseColors.accentGlow
+                  : AriseColors.panelFill,
               border: Border.all(color: AriseColors.accent),
             ),
           ),
@@ -245,7 +256,9 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
                   IconButton.outlined(
                     iconSize: 28,
                     tooltip: '-1',
-                    onPressed: _value > 0 ? () => setState(() => _value--) : null,
+                    onPressed: _value > 0
+                        ? () => setState(() => _value--)
+                        : null,
                     icon: const Icon(Icons.remove),
                   ),
                   SizedBox(
@@ -269,12 +282,16 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
                 const SizedBox(height: AriseSpace.md),
                 OutlinedButton.icon(
                   onPressed: _toggleTimer,
-                  icon: Icon(_timer == null
-                      ? Icons.timer_outlined
-                      : Icons.stop_circle_outlined),
-                  label: Text(_timer == null
-                      ? SystemCopy.startTimer
-                      : SystemCopy.stopTimer),
+                  icon: Icon(
+                    _timer == null
+                        ? Icons.timer_outlined
+                        : Icons.stop_circle_outlined,
+                  ),
+                  label: Text(
+                    _timer == null
+                        ? SystemCopy.startTimer
+                        : SystemCopy.stopTimer,
+                  ),
                 ),
               ],
             ],

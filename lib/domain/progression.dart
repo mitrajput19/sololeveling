@@ -76,8 +76,7 @@ int xpLoss(int totalXp) {
   return into < 100 ? into : 100;
 }
 
-StatType _primary(Focus f) =>
-    f == Focus.recovery ? StatType.vit : StatType.str;
+StatType _primary(Focus f) => f == Focus.recovery ? StatType.vit : StatType.str;
 
 Stats statGainsFor(QuestKind kind, Focus focus) {
   const zero = Stats(str: 0, agi: 0, vit: 0, sen: 0);

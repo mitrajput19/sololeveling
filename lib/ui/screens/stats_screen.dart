@@ -72,14 +72,17 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   const SizedBox(height: AriseSpace.lg),
                   for (final s in StatType.values)
                     Padding(
-                      padding:
-                          const EdgeInsets.symmetric(vertical: AriseSpace.xs),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AriseSpace.xs,
+                      ),
                       child: Row(
                         children: [
                           SizedBox(
                             width: 56,
-                            child: Text(s.name.toUpperCase(),
-                                style: t.labelLarge),
+                            child: Text(
+                              s.name.toUpperCase(),
+                              style: t.labelLarge,
+                            ),
                           ),
                           Expanded(
                             child: Text(
@@ -93,7 +96,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                             tooltip: '+ ${s.name.toUpperCase()}',
                             onPressed: unspent > 0 && !_busy
                                 ? () => setState(
-                                    () => _staged[s] = (_staged[s] ?? 0) + 1)
+                                    () => _staged[s] = (_staged[s] ?? 0) + 1,
+                                  )
                                 : null,
                             icon: const Icon(Icons.add),
                           ),
@@ -114,8 +118,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                       const SizedBox(width: AriseSpace.md),
                       Expanded(
                         child: FilledButton(
-                          onPressed:
-                              _stagedTotal > 0 && !_busy ? _confirm : null,
+                          onPressed: _stagedTotal > 0 && !_busy
+                              ? _confirm
+                              : null,
                           child: const Text(SystemCopy.confirm),
                         ),
                       ),

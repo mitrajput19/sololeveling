@@ -1,5 +1,7 @@
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_copy.dart';
+import 'package:arise/services/sound_service.dart';
+import 'package:arise/state/appearance.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/ui/screens/level_up_overlay.dart';
 import 'package:arise/ui/theme/tokens.dart';
@@ -16,34 +18,41 @@ Future<void> showSystemDialog(
   SystemLine line, {
   Color? accent,
   Widget? extra,
-}) =>
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.all(AriseSpace.xl),
-        child: SystemPanel(
-          title: line.title,
-          accent: accent,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SystemMessage(line.body),
-              if (extra != null) ...[
-                const SizedBox(height: AriseSpace.lg),
-                extra,
-              ],
-              const SizedBox(height: AriseSpace.xl),
-              FilledButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text(SystemCopy.acknowledge),
-              ),
+  bool sound = true,
+}) {
+  if (sound) {
+    ProviderScope.containerOf(context, listen: false)
+        .read(soundServiceProvider)
+        .play(accent == AriseColors.danger ? Sfx.penalty : Sfx.window);
+  }
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(AriseSpace.xl),
+      child: SystemPanel(
+        title: line.title,
+        accent: accent,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SystemMessage(line.body),
+            if (extra != null) ...[
+              const SizedBox(height: AriseSpace.lg),
+              extra,
             ],
-          ),
+            const SizedBox(height: AriseSpace.xl),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text(SystemCopy.acknowledge),
+            ),
+          ],
         ),
       ),
-    );
+    ),
+  );
+}
 
 /// Consumes queued controller events and presents them one by one.
 Future<void> presentEvents(BuildContext context, WidgetRef ref) async {
@@ -81,10 +90,10 @@ Future<void> presentEvents(BuildContext context, WidgetRef ref) async {
 }
 
 String rankLabel(Rank r) => switch (r) {
-      Rank.national => 'NATIONAL',
-      Rank.monarch => 'MONARCH',
-      _ => r.name.toUpperCase(),
-    };
+  Rank.national => 'NATIONAL',
+  Rank.monarch => 'MONARCH',
+  _ => r.name.toUpperCase(),
+};
 
 /// Runs a controller action, surfacing failures as a snackbar.
 Future<bool> runAction(
@@ -97,9 +106,9 @@ Future<bool> runAction(
   } catch (e) {
     debugPrint('action failed: $e');
     if (context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(SystemCopy.errorMessage(e))),
-      );
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(SystemCopy.errorMessage(e))));
     }
     return false;
   }

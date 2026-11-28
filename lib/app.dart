@@ -3,6 +3,7 @@ import 'package:arise/services/auth_service.dart';
 import 'package:arise/ui/screens/connect_screen.dart';
 import 'package:arise/ui/screens/shell.dart';
 import 'package:arise/ui/screens/sign_in_screen.dart';
+import 'package:arise/ui/widgets/arise_background.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -16,6 +17,8 @@ class AriseApp extends StatelessWidget {
     return MaterialApp(
       title: 'ARISE',
       theme: ariseTheme(useGoogleFonts: useGoogleFonts),
+      builder: (context, child) =>
+          AriseBackground(child: child ?? const SizedBox.shrink()),
       home: const _AuthGate(),
     );
   }

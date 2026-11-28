@@ -70,16 +70,22 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             OutlinedButton(
               onPressed: _busy
                   ? null
-                  : () => _run((a) =>
-                      a.signInWithEmail(_email.text.trim(), _password.text)),
+                  : () => _run(
+                      (a) =>
+                          a.signInWithEmail(_email.text.trim(), _password.text),
+                    ),
               child: const Text('Sign in with email'),
             ),
             TextButton(
               onPressed: _busy
                   ? null
-                  : () => _run((a) => a.signInWithEmail(
-                      _email.text.trim(), _password.text,
-                      create: true)),
+                  : () => _run(
+                      (a) => a.signInWithEmail(
+                        _email.text.trim(),
+                        _password.text,
+                        create: true,
+                      ),
+                    ),
               child: const Text('Create account'),
             ),
             if (_error != null) Text(_error!, textAlign: TextAlign.center),

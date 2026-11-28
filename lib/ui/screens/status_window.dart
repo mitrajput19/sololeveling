@@ -44,35 +44,33 @@ class StatusWindow extends StatelessWidget {
           const SizedBox(height: AriseSpace.lg),
           Row(
             children: [
-              Text('${SystemCopy.level} $level',
-                  style: t.headlineMedium?.copyWith(fontSize: 28)),
+              Text(
+                '${SystemCopy.level} $level',
+                style: t.headlineMedium?.copyWith(fontSize: 28),
+              ),
               const Spacer(),
               Text('$into / $need XP', style: t.labelLarge),
             ],
           ),
           const SizedBox(height: AriseSpace.sm),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AriseRadius.sharp),
-            child: LinearProgressIndicator(
-              value: need == 0 ? 0 : into / need,
-              minHeight: 6,
-              backgroundColor: AriseColors.panelFill,
-              color: AriseColors.accent,
-              semanticsLabel: 'Experience',
-            ),
-          ),
+          _XpBar(value: need == 0 ? 0 : into / need),
           const SizedBox(height: AriseSpace.lg),
           Row(
             children: [
               for (final s in StatType.values)
-                Expanded(child: StatTile(type: s, value: statValue(player, s))),
+                Expanded(
+                  child: StatTile(type: s, value: statValue(player, s)),
+                ),
             ],
           ),
           const SizedBox(height: AriseSpace.md),
           Row(
             children: [
-              const Icon(Icons.local_fire_department_outlined,
-                  size: 18, color: AriseColors.textSecondary),
+              const Icon(
+                Icons.local_fire_department_outlined,
+                size: 18,
+                color: AriseColors.textSecondary,
+              ),
               const SizedBox(width: AriseSpace.xs),
               Text('${SystemCopy.streak} ${player.streak}', style: muted),
               const Spacer(),
@@ -90,11 +88,11 @@ class StatusWindow extends StatelessWidget {
 }
 
 int statValue(PlayerState p, StatType s) => switch (s) {
-      StatType.str => p.stats.str,
-      StatType.agi => p.stats.agi,
-      StatType.vit => p.stats.vit,
-      StatType.sen => p.stats.sen,
-    };
+  StatType.str => p.stats.str,
+  StatType.agi => p.stats.agi,
+  StatType.vit => p.stats.vit,
+  StatType.sen => p.stats.sen,
+};
 
 class StatTile extends StatelessWidget {
   const StatTile({super.key, required this.type, required this.value});
@@ -107,8 +105,10 @@ class StatTile extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     return Column(
       children: [
-        Text(type.name.toUpperCase(),
-            style: t.labelLarge?.copyWith(color: AriseColors.textSecondary)),
+        Text(
+          type.name.toUpperCase(),
+          style: t.labelLarge?.copyWith(color: AriseColors.textSecondary),
+        ),
         Text('$value', style: t.headlineMedium),
       ],
     );
@@ -124,7 +124,9 @@ class _RankBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(
-          horizontal: AriseSpace.md, vertical: AriseSpace.sm),
+        horizontal: AriseSpace.md,
+        vertical: AriseSpace.sm,
+      ),
       decoration: BoxDecoration(
         border: Border.all(color: AriseColors.accent),
         borderRadius: BorderRadius.circular(AriseRadius.sharp),
@@ -132,6 +134,54 @@ class _RankBadge extends StatelessWidget {
       child: Text(
         '${SystemCopy.rank} ${rankLabel(rank)}',
         style: Theme.of(context).textTheme.labelLarge,
+      ),
+    );
+  }
+}
+
+/// XP bar that fills with a glowing gradient and a bright leading flare.
+class _XpBar extends StatelessWidget {
+  const _XpBar({required this.value});
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Experience',
+      value: '${(value * 100).round()}%',
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: value.clamp(0.0, 1.0)),
+        duration: const Duration(milliseconds: 900),
+        curve: Curves.easeOutCubic,
+        builder: (_, v, _) => Container(
+          height: 10,
+          decoration: BoxDecoration(
+            color: AriseColors.panelFill,
+            borderRadius: BorderRadius.circular(AriseRadius.sharp),
+            border: Border.all(
+              color: AriseColors.accent.withValues(alpha: 0.4),
+            ),
+          ),
+          child: FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: v,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AriseRadius.sharp),
+                gradient: const LinearGradient(
+                  colors: [
+                    Color(0xFF6B3DFF),
+                    AriseColors.accent,
+                    Color(0xFFBFE3FF),
+                  ],
+                ),
+                boxShadow: const [
+                  BoxShadow(color: AriseColors.accentGlow, blurRadius: 10),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

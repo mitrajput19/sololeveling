@@ -222,8 +222,7 @@ class GameController extends AsyncNotifier<GameView> {
 
   // --------------------------------------------------------------- actions
 
-  Future<void> startQuest(QuestKind kind) =>
-      _serial(() => _startQuest(kind));
+  Future<void> startQuest(QuestKind kind) => _serial(() => _startQuest(kind));
 
   Future<void> _startQuest(QuestKind kind) async {
     await _sync();
@@ -279,8 +278,7 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Future<void> startMonarchTrial() =>
-      _serial(() => _startMonarchTrial());
+  Future<void> startMonarchTrial() => _serial(() => _startMonarchTrial());
 
   Future<void> _startMonarchTrial() async {
     await _sync();
@@ -487,8 +485,7 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Future<void> completeAwakening() =>
-      _serial(() => _completeAwakening());
+  Future<void> completeAwakening() => _serial(() => _completeAwakening());
 
   Future<void> _completeAwakening() async {
     await _sync();
@@ -503,8 +500,7 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Future<void> restCheckIn() =>
-      _serial(() => _restCheckIn());
+  Future<void> restCheckIn() => _serial(() => _restCheckIn());
 
   Future<void> _restCheckIn() async {
     await _sync();
@@ -522,8 +518,7 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Future<void> allocatePoint(StatType t) =>
-      _serial(() => _allocatePoint(t));
+  Future<void> allocatePoint(StatType t) => _serial(() => _allocatePoint(t));
 
   Future<void> _allocatePoint(StatType t) async {
     await future;

@@ -55,7 +55,10 @@ class _SystemMessageState extends State<SystemMessage>
       animation: _c,
       builder: (context, _) {
         final n = (widget.text.length * _c.value).round();
-        return Text(widget.text.substring(0, n), style: Theme.of(context).textTheme.labelLarge);
+        return Text(
+          widget.text.substring(0, n),
+          style: Theme.of(context).textTheme.labelLarge,
+        );
       },
     );
   }

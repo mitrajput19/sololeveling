@@ -127,7 +127,8 @@ PlayerState applyTrialResult(
   );
 }
 
-bool jobChangeUnlocked(PlayerState p) => p.totalClears >= 14 && !p.jobChangeDone;
+bool jobChangeUnlocked(PlayerState p) =>
+    p.totalClears >= 14 && !p.jobChangeDone;
 
 QuestPlan buildJobChange(PlayerState p, Focus focus, ExerciseLibrary lib) {
   final f = focus == Focus.recovery ? Focus.push : focus;
@@ -166,8 +167,7 @@ QuestPlan buildJobChange(PlayerState p, Focus focus, ExerciseLibrary lib) {
       if (!conditioning.contains(id)) id,
   ];
 
-  QuestPlan build() =>
-      _finish(QuestKind.jobChange, f, [...sets, finisher]);
+  QuestPlan build() => _finish(QuestKind.jobChange, f, [...sets, finisher]);
 
   var plan = build();
   while (plan.estimatedMinutes > maxQuestMinutes) {
@@ -193,8 +193,7 @@ PlayerState applyJobChangeClear(PlayerState p) => p.copyWith(
 );
 
 bool monarchTrialUnlocked(PlayerState p, LocalDate today) {
-  final programDay =
-      LocalDate.fromDateTime(p.createdAt).daysUntil(today) + 1;
+  final programDay = LocalDate.fromDateTime(p.createdAt).daysUntil(today) + 1;
   return p.rank == Rank.monarch && programDay >= 365;
 }
 

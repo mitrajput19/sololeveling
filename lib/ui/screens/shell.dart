@@ -1,5 +1,8 @@
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/state/game_controller.dart';
+import 'package:arise/domain/models.dart';
+import 'package:arise/services/sound_service.dart';
+import 'package:arise/state/appearance.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/home_screen.dart';
@@ -31,6 +34,9 @@ class _MainShellState extends ConsumerState<MainShell> {
           .refresh()
           .catchError((Object e) => debugPrint('refresh failed: $e')),
     );
+    // The gate opens.
+    ref.read(appearanceProvider);
+    ref.read(soundServiceProvider).play(Sfx.gate);
     // Once per signed-in session; iOS only prompts the first time.
     Future.microtask(() async {
       try {
@@ -47,6 +53,18 @@ class _MainShellState extends ConsumerState<MainShell> {
     super.dispose();
   }
 
+  void _setMood(GameView? v) {
+    if (v == null) return;
+    final p = v.player;
+    final mood =
+        p.todayStatus == TodayStatus.penaltyZone && !v.today.penaltyCleared
+        ? BgMood.penalty
+        : (p.rank == Rank.national || p.rank == Rank.monarch)
+        ? BgMood.monarch
+        : BgMood.system;
+    ref.read(bgMoodProvider.notifier).set(mood);
+  }
+
   void _maybePresent(GameView? v) {
     if (v == null || v.pendingEvents.isEmpty) return;
     // Only when the shell is on top; the quest runner presents its own.
@@ -58,10 +76,10 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<AsyncValue<GameView>>(
-      gameControllerProvider,
-      (_, next) => _maybePresent(next.value),
-    );
+    ref.listen<AsyncValue<GameView>>(gameControllerProvider, (_, next) {
+      _setMood(next.value);
+      _maybePresent(next.value);
+    });
     return Scaffold(
       body: IndexedStack(
         index: _index,
@@ -77,21 +95,25 @@ class _MainShellState extends ConsumerState<MainShell> {
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
           NavigationDestination(
-              icon: Icon(Icons.shield_outlined),
-              selectedIcon: Icon(Icons.shield),
-              label: SystemCopy.navHome),
+            icon: Icon(Icons.shield_outlined),
+            selectedIcon: Icon(Icons.shield),
+            label: SystemCopy.navHome,
+          ),
           NavigationDestination(
-              icon: Icon(Icons.bar_chart_outlined),
-              selectedIcon: Icon(Icons.bar_chart),
-              label: SystemCopy.navStats),
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart),
+            label: SystemCopy.navStats,
+          ),
           NavigationDestination(
-              icon: Icon(Icons.calendar_month_outlined),
-              selectedIcon: Icon(Icons.calendar_month),
-              label: SystemCopy.navProgress),
+            icon: Icon(Icons.calendar_month_outlined),
+            selectedIcon: Icon(Icons.calendar_month),
+            label: SystemCopy.navProgress,
+          ),
           NavigationDestination(
-              icon: Icon(Icons.settings_outlined),
-              selectedIcon: Icon(Icons.settings),
-              label: SystemCopy.navSettings),
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings),
+            label: SystemCopy.navSettings,
+          ),
         ],
       ),
     );

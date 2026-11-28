@@ -28,9 +28,10 @@ class _Unset {
 
 const Object _unset = _Unset();
 
-T _enum<T extends Enum>(List<T> values, Object? name) =>
-    values.firstWhere((e) => e.name == name,
-        orElse: () => throw FormatException('Unknown enum value', name));
+T _enum<T extends Enum>(List<T> values, Object? name) => values.firstWhere(
+  (e) => e.name == name,
+  orElse: () => throw FormatException('Unknown enum value', name),
+);
 
 LocalDate? _date(Object? v) => v == null ? null : LocalDate.parse(v as String);
 DateTime? _dt(Object? v) => v == null ? null : DateTime.parse(v as String);
@@ -52,37 +53,42 @@ bool _mapEq<K, V>(Map<K, V> a, Map<K, V> b) {
 }
 
 class Stats {
-  const Stats(
-      {required this.str,
-      required this.agi,
-      required this.vit,
-      required this.sen});
+  const Stats({
+    required this.str,
+    required this.agi,
+    required this.vit,
+    required this.sen,
+  });
 
   factory Stats.fromJson(Map<String, dynamic> j) => Stats(
-        str: j['str'] as int,
-        agi: j['agi'] as int,
-        vit: j['vit'] as int,
-        sen: j['sen'] as int,
-      );
+    str: j['str'] as int,
+    agi: j['agi'] as int,
+    vit: j['vit'] as int,
+    sen: j['sen'] as int,
+  );
 
   final int str, agi, vit, sen;
 
   Stats add(StatType t, int n) => switch (t) {
-        StatType.str => copyWith(str: str + n),
-        StatType.agi => copyWith(agi: agi + n),
-        StatType.vit => copyWith(vit: vit + n),
-        StatType.sen => copyWith(sen: sen + n),
-      };
+    StatType.str => copyWith(str: str + n),
+    StatType.agi => copyWith(agi: agi + n),
+    StatType.vit => copyWith(vit: vit + n),
+    StatType.sen => copyWith(sen: sen + n),
+  };
 
   Stats copyWith({int? str, int? agi, int? vit, int? sen}) => Stats(
-        str: str ?? this.str,
-        agi: agi ?? this.agi,
-        vit: vit ?? this.vit,
-        sen: sen ?? this.sen,
-      );
+    str: str ?? this.str,
+    agi: agi ?? this.agi,
+    vit: vit ?? this.vit,
+    sen: sen ?? this.sen,
+  );
 
-  Map<String, dynamic> toJson() =>
-      {'str': str, 'agi': agi, 'vit': vit, 'sen': sen};
+  Map<String, dynamic> toJson() => {
+    'str': str,
+    'agi': agi,
+    'vit': vit,
+    'sen': sen,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -110,13 +116,13 @@ class ExerciseSet {
   });
 
   factory ExerciseSet.fromJson(Map<String, dynamic> j) => ExerciseSet(
-        exerciseId: j['exerciseId'] as String,
-        targetReps: j['targetReps'] as int?,
-        targetSeconds: j['targetSeconds'] as int?,
-        loggedReps: j['loggedReps'] as int?,
-        loggedSeconds: j['loggedSeconds'] as int?,
-        amrap: (j['amrap'] as bool?) ?? false,
-      );
+    exerciseId: j['exerciseId'] as String,
+    targetReps: j['targetReps'] as int?,
+    targetSeconds: j['targetSeconds'] as int?,
+    loggedReps: j['loggedReps'] as int?,
+    loggedSeconds: j['loggedSeconds'] as int?,
+    amrap: (j['amrap'] as bool?) ?? false,
+  );
 
   final String exerciseId;
   final int? targetReps;
@@ -136,32 +142,31 @@ class ExerciseSet {
     Object? loggedReps = _unset,
     Object? loggedSeconds = _unset,
     bool? amrap,
-  }) =>
-      ExerciseSet(
-        exerciseId: exerciseId ?? this.exerciseId,
-        targetReps: identical(targetReps, _unset)
-            ? this.targetReps
-            : targetReps as int?,
-        targetSeconds: identical(targetSeconds, _unset)
-            ? this.targetSeconds
-            : targetSeconds as int?,
-        loggedReps: identical(loggedReps, _unset)
-            ? this.loggedReps
-            : loggedReps as int?,
-        loggedSeconds: identical(loggedSeconds, _unset)
-            ? this.loggedSeconds
-            : loggedSeconds as int?,
-        amrap: amrap ?? this.amrap,
-      );
+  }) => ExerciseSet(
+    exerciseId: exerciseId ?? this.exerciseId,
+    targetReps: identical(targetReps, _unset)
+        ? this.targetReps
+        : targetReps as int?,
+    targetSeconds: identical(targetSeconds, _unset)
+        ? this.targetSeconds
+        : targetSeconds as int?,
+    loggedReps: identical(loggedReps, _unset)
+        ? this.loggedReps
+        : loggedReps as int?,
+    loggedSeconds: identical(loggedSeconds, _unset)
+        ? this.loggedSeconds
+        : loggedSeconds as int?,
+    amrap: amrap ?? this.amrap,
+  );
 
   Map<String, dynamic> toJson() => {
-        'exerciseId': exerciseId,
-        'targetReps': targetReps,
-        'targetSeconds': targetSeconds,
-        'loggedReps': loggedReps,
-        'loggedSeconds': loggedSeconds,
-        'amrap': amrap,
-      };
+    'exerciseId': exerciseId,
+    'targetReps': targetReps,
+    'targetSeconds': targetSeconds,
+    'loggedReps': loggedReps,
+    'loggedSeconds': loggedSeconds,
+    'amrap': amrap,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -175,7 +180,13 @@ class ExerciseSet {
 
   @override
   int get hashCode => Object.hash(
-      exerciseId, targetReps, targetSeconds, loggedReps, loggedSeconds, amrap);
+    exerciseId,
+    targetReps,
+    targetSeconds,
+    loggedReps,
+    loggedSeconds,
+    amrap,
+  );
 }
 
 class QuestPlan {
@@ -187,14 +198,14 @@ class QuestPlan {
   });
 
   factory QuestPlan.fromJson(Map<String, dynamic> j) => QuestPlan(
-        kind: _enum(QuestKind.values, j['kind']),
-        focus: _enum(Focus.values, j['focus']),
-        sets: [
-          for (final s in j['sets'] as List)
-            ExerciseSet.fromJson(Map<String, dynamic>.from(s as Map))
-        ],
-        estimatedMinutes: j['estimatedMinutes'] as int,
-      );
+    kind: _enum(QuestKind.values, j['kind']),
+    focus: _enum(Focus.values, j['focus']),
+    sets: [
+      for (final s in j['sets'] as List)
+        ExerciseSet.fromJson(Map<String, dynamic>.from(s as Map)),
+    ],
+    estimatedMinutes: j['estimatedMinutes'] as int,
+  );
 
   final QuestKind kind;
   final Focus focus;
@@ -206,20 +217,19 @@ class QuestPlan {
     Focus? focus,
     List<ExerciseSet>? sets,
     int? estimatedMinutes,
-  }) =>
-      QuestPlan(
-        kind: kind ?? this.kind,
-        focus: focus ?? this.focus,
-        sets: sets ?? this.sets,
-        estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,
-      );
+  }) => QuestPlan(
+    kind: kind ?? this.kind,
+    focus: focus ?? this.focus,
+    sets: sets ?? this.sets,
+    estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,
+  );
 
   Map<String, dynamic> toJson() => {
-        'kind': kind.name,
-        'focus': focus.name,
-        'sets': [for (final s in sets) s.toJson()],
-        'estimatedMinutes': estimatedMinutes,
-      };
+    'kind': kind.name,
+    'focus': focus.name,
+    'sets': [for (final s in sets) s.toJson()],
+    'estimatedMinutes': estimatedMinutes,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -249,24 +259,25 @@ class DayRecord {
   });
 
   factory DayRecord.fromJson(Map<String, dynamic> j) => DayRecord(
-        date: LocalDate.parse(j['date'] as String),
-        outcome: j['outcome'] == null
-            ? null
-            : _enum(DayOutcome.values, j['outcome']),
-        quest: j['quest'] == null
-            ? null
-            : QuestPlan.fromJson(Map<String, dynamic>.from(j['quest'] as Map)),
-        penaltyQuest: j['penaltyQuest'] == null
-            ? null
-            : QuestPlan.fromJson(
-                Map<String, dynamic>.from(j['penaltyQuest'] as Map)),
-        penaltyCleared: (j['penaltyCleared'] as bool?) ?? false,
-        startedAt: _dt(j['startedAt']),
-        finishedAt: _dt(j['finishedAt']),
-        timeZone: j['timeZone'] as String,
-        awakeningDone: (j['awakeningDone'] as bool?) ?? false,
-        restCheckIn: (j['restCheckIn'] as bool?) ?? false,
-      );
+    date: LocalDate.parse(j['date'] as String),
+    outcome: j['outcome'] == null
+        ? null
+        : _enum(DayOutcome.values, j['outcome']),
+    quest: j['quest'] == null
+        ? null
+        : QuestPlan.fromJson(Map<String, dynamic>.from(j['quest'] as Map)),
+    penaltyQuest: j['penaltyQuest'] == null
+        ? null
+        : QuestPlan.fromJson(
+            Map<String, dynamic>.from(j['penaltyQuest'] as Map),
+          ),
+    penaltyCleared: (j['penaltyCleared'] as bool?) ?? false,
+    startedAt: _dt(j['startedAt']),
+    finishedAt: _dt(j['finishedAt']),
+    timeZone: j['timeZone'] as String,
+    awakeningDone: (j['awakeningDone'] as bool?) ?? false,
+    restCheckIn: (j['restCheckIn'] as bool?) ?? false,
+  );
 
   final LocalDate date;
   final DayOutcome? outcome;
@@ -290,39 +301,37 @@ class DayRecord {
     String? timeZone,
     bool? awakeningDone,
     bool? restCheckIn,
-  }) =>
-      DayRecord(
-        date: date ?? this.date,
-        outcome:
-            identical(outcome, _unset) ? this.outcome : outcome as DayOutcome?,
-        quest: identical(quest, _unset) ? this.quest : quest as QuestPlan?,
-        penaltyQuest: identical(penaltyQuest, _unset)
-            ? this.penaltyQuest
-            : penaltyQuest as QuestPlan?,
-        penaltyCleared: penaltyCleared ?? this.penaltyCleared,
-        startedAt: identical(startedAt, _unset)
-            ? this.startedAt
-            : startedAt as DateTime?,
-        finishedAt: identical(finishedAt, _unset)
-            ? this.finishedAt
-            : finishedAt as DateTime?,
-        timeZone: timeZone ?? this.timeZone,
-        awakeningDone: awakeningDone ?? this.awakeningDone,
-        restCheckIn: restCheckIn ?? this.restCheckIn,
-      );
+  }) => DayRecord(
+    date: date ?? this.date,
+    outcome: identical(outcome, _unset) ? this.outcome : outcome as DayOutcome?,
+    quest: identical(quest, _unset) ? this.quest : quest as QuestPlan?,
+    penaltyQuest: identical(penaltyQuest, _unset)
+        ? this.penaltyQuest
+        : penaltyQuest as QuestPlan?,
+    penaltyCleared: penaltyCleared ?? this.penaltyCleared,
+    startedAt: identical(startedAt, _unset)
+        ? this.startedAt
+        : startedAt as DateTime?,
+    finishedAt: identical(finishedAt, _unset)
+        ? this.finishedAt
+        : finishedAt as DateTime?,
+    timeZone: timeZone ?? this.timeZone,
+    awakeningDone: awakeningDone ?? this.awakeningDone,
+    restCheckIn: restCheckIn ?? this.restCheckIn,
+  );
 
   Map<String, dynamic> toJson() => {
-        'date': date.toKey(),
-        'outcome': outcome?.name,
-        'quest': quest?.toJson(),
-        'penaltyQuest': penaltyQuest?.toJson(),
-        'penaltyCleared': penaltyCleared,
-        'startedAt': startedAt?.toIso8601String(),
-        'finishedAt': finishedAt?.toIso8601String(),
-        'timeZone': timeZone,
-        'awakeningDone': awakeningDone,
-        'restCheckIn': restCheckIn,
-      };
+    'date': date.toKey(),
+    'outcome': outcome?.name,
+    'quest': quest?.toJson(),
+    'penaltyQuest': penaltyQuest?.toJson(),
+    'penaltyCleared': penaltyCleared,
+    'startedAt': startedAt?.toIso8601String(),
+    'finishedAt': finishedAt?.toIso8601String(),
+    'timeZone': timeZone,
+    'awakeningDone': awakeningDone,
+    'restCheckIn': restCheckIn,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -339,20 +348,32 @@ class DayRecord {
       other.restCheckIn == restCheckIn;
 
   @override
-  int get hashCode => Object.hash(date, outcome, quest, penaltyQuest,
-      penaltyCleared, startedAt, finishedAt, timeZone, awakeningDone,
-      restCheckIn);
+  int get hashCode => Object.hash(
+    date,
+    outcome,
+    quest,
+    penaltyQuest,
+    penaltyCleared,
+    startedAt,
+    finishedAt,
+    timeZone,
+    awakeningDone,
+    restCheckIn,
+  );
 }
 
 class LadderPosition {
-  const LadderPosition(
-      {required this.step, required this.reps, required this.hitStreak});
+  const LadderPosition({
+    required this.step,
+    required this.reps,
+    required this.hitStreak,
+  });
 
   factory LadderPosition.fromJson(Map<String, dynamic> j) => LadderPosition(
-        step: j['step'] as int,
-        reps: j['reps'] as int,
-        hitStreak: j['hitStreak'] as int,
-      );
+    step: j['step'] as int,
+    reps: j['reps'] as int,
+    hitStreak: j['hitStreak'] as int,
+  );
 
   final int step;
   final int reps;
@@ -365,8 +386,11 @@ class LadderPosition {
         hitStreak: hitStreak ?? this.hitStreak,
       );
 
-  Map<String, dynamic> toJson() =>
-      {'step': step, 'reps': reps, 'hitStreak': hitStreak};
+  Map<String, dynamic> toJson() => {
+    'step': step,
+    'reps': reps,
+    'hitStreak': hitStreak,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -398,42 +422,43 @@ class PlayerState {
   });
 
   factory PlayerState.initial(DateTime createdAt) => PlayerState(
-        totalXp: 0,
-        stats: const Stats(str: 5, agi: 5, vit: 5, sen: 5),
-        unspentPoints: 0,
-        rank: Rank.e,
-        streak: 0,
-        totalClears: 0,
-        rotationIndex: 0,
-        ladders: const {},
-        titles: const {},
-        lastClosedDate: null,
-        todayStatus: TodayStatus.normal,
-        trialRetryAfter: null,
-        jobChangeDone: false,
-        createdAt: createdAt,
-      );
+    totalXp: 0,
+    stats: const Stats(str: 5, agi: 5, vit: 5, sen: 5),
+    unspentPoints: 0,
+    rank: Rank.e,
+    streak: 0,
+    totalClears: 0,
+    rotationIndex: 0,
+    ladders: const {},
+    titles: const {},
+    lastClosedDate: null,
+    todayStatus: TodayStatus.normal,
+    trialRetryAfter: null,
+    jobChangeDone: false,
+    createdAt: createdAt,
+  );
 
   factory PlayerState.fromJson(Map<String, dynamic> j) => PlayerState(
-        totalXp: j['totalXp'] as int,
-        stats: Stats.fromJson(Map<String, dynamic>.from(j['stats'] as Map)),
-        unspentPoints: j['unspentPoints'] as int,
-        rank: _enum(Rank.values, j['rank']),
-        streak: j['streak'] as int,
-        totalClears: j['totalClears'] as int,
-        rotationIndex: j['rotationIndex'] as int,
-        ladders: {
-          for (final e in (j['ladders'] as Map).entries)
-            e.key as String: LadderPosition.fromJson(
-                Map<String, dynamic>.from(e.value as Map))
-        },
-        titles: {for (final t in j['titles'] as List) t as String},
-        lastClosedDate: _date(j['lastClosedDate']),
-        todayStatus: _enum(TodayStatus.values, j['todayStatus']),
-        trialRetryAfter: _date(j['trialRetryAfter']),
-        jobChangeDone: j['jobChangeDone'] as bool,
-        createdAt: DateTime.parse(j['createdAt'] as String),
-      );
+    totalXp: j['totalXp'] as int,
+    stats: Stats.fromJson(Map<String, dynamic>.from(j['stats'] as Map)),
+    unspentPoints: j['unspentPoints'] as int,
+    rank: _enum(Rank.values, j['rank']),
+    streak: j['streak'] as int,
+    totalClears: j['totalClears'] as int,
+    rotationIndex: j['rotationIndex'] as int,
+    ladders: {
+      for (final e in (j['ladders'] as Map).entries)
+        e.key as String: LadderPosition.fromJson(
+          Map<String, dynamic>.from(e.value as Map),
+        ),
+    },
+    titles: {for (final t in j['titles'] as List) t as String},
+    lastClosedDate: _date(j['lastClosedDate']),
+    todayStatus: _enum(TodayStatus.values, j['todayStatus']),
+    trialRetryAfter: _date(j['trialRetryAfter']),
+    jobChangeDone: j['jobChangeDone'] as bool,
+    createdAt: DateTime.parse(j['createdAt'] as String),
+  );
 
   final int totalXp;
   final Stats stats;
@@ -465,44 +490,43 @@ class PlayerState {
     Object? trialRetryAfter = _unset,
     bool? jobChangeDone,
     DateTime? createdAt,
-  }) =>
-      PlayerState(
-        totalXp: totalXp ?? this.totalXp,
-        stats: stats ?? this.stats,
-        unspentPoints: unspentPoints ?? this.unspentPoints,
-        rank: rank ?? this.rank,
-        streak: streak ?? this.streak,
-        totalClears: totalClears ?? this.totalClears,
-        rotationIndex: rotationIndex ?? this.rotationIndex,
-        ladders: ladders ?? this.ladders,
-        titles: titles ?? this.titles,
-        lastClosedDate: identical(lastClosedDate, _unset)
-            ? this.lastClosedDate
-            : lastClosedDate as LocalDate?,
-        todayStatus: todayStatus ?? this.todayStatus,
-        trialRetryAfter: identical(trialRetryAfter, _unset)
-            ? this.trialRetryAfter
-            : trialRetryAfter as LocalDate?,
-        jobChangeDone: jobChangeDone ?? this.jobChangeDone,
-        createdAt: createdAt ?? this.createdAt,
-      );
+  }) => PlayerState(
+    totalXp: totalXp ?? this.totalXp,
+    stats: stats ?? this.stats,
+    unspentPoints: unspentPoints ?? this.unspentPoints,
+    rank: rank ?? this.rank,
+    streak: streak ?? this.streak,
+    totalClears: totalClears ?? this.totalClears,
+    rotationIndex: rotationIndex ?? this.rotationIndex,
+    ladders: ladders ?? this.ladders,
+    titles: titles ?? this.titles,
+    lastClosedDate: identical(lastClosedDate, _unset)
+        ? this.lastClosedDate
+        : lastClosedDate as LocalDate?,
+    todayStatus: todayStatus ?? this.todayStatus,
+    trialRetryAfter: identical(trialRetryAfter, _unset)
+        ? this.trialRetryAfter
+        : trialRetryAfter as LocalDate?,
+    jobChangeDone: jobChangeDone ?? this.jobChangeDone,
+    createdAt: createdAt ?? this.createdAt,
+  );
 
   Map<String, dynamic> toJson() => {
-        'totalXp': totalXp,
-        'stats': stats.toJson(),
-        'unspentPoints': unspentPoints,
-        'rank': rank.name,
-        'streak': streak,
-        'totalClears': totalClears,
-        'rotationIndex': rotationIndex,
-        'ladders': {for (final e in ladders.entries) e.key: e.value.toJson()},
-        'titles': titles.toList()..sort(),
-        'lastClosedDate': lastClosedDate?.toKey(),
-        'todayStatus': todayStatus.name,
-        'trialRetryAfter': trialRetryAfter?.toKey(),
-        'jobChangeDone': jobChangeDone,
-        'createdAt': createdAt.toIso8601String(),
-      };
+    'totalXp': totalXp,
+    'stats': stats.toJson(),
+    'unspentPoints': unspentPoints,
+    'rank': rank.name,
+    'streak': streak,
+    'totalClears': totalClears,
+    'rotationIndex': rotationIndex,
+    'ladders': {for (final e in ladders.entries) e.key: e.value.toJson()},
+    'titles': titles.toList()..sort(),
+    'lastClosedDate': lastClosedDate?.toKey(),
+    'todayStatus': todayStatus.name,
+    'trialRetryAfter': trialRetryAfter?.toKey(),
+    'jobChangeDone': jobChangeDone,
+    'createdAt': createdAt.toIso8601String(),
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -525,20 +549,21 @@ class PlayerState {
 
   @override
   int get hashCode => Object.hash(
-        totalXp,
-        stats,
-        unspentPoints,
-        rank,
-        streak,
-        totalClears,
-        rotationIndex,
-        Object.hashAllUnordered(
-            ladders.entries.map((e) => Object.hash(e.key, e.value))),
-        Object.hashAllUnordered(titles),
-        lastClosedDate,
-        todayStatus,
-        trialRetryAfter,
-        jobChangeDone,
-        createdAt,
-      );
+    totalXp,
+    stats,
+    unspentPoints,
+    rank,
+    streak,
+    totalClears,
+    rotationIndex,
+    Object.hashAllUnordered(
+      ladders.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
+    Object.hashAllUnordered(titles),
+    lastClosedDate,
+    todayStatus,
+    trialRetryAfter,
+    jobChangeDone,
+    createdAt,
+  );
 }

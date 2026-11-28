@@ -28,9 +28,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       body: SafeArea(
         child: async.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text(SystemCopy.loadFailed)),
+          error: (e, st) {
+            debugPrint('Home load failed: $e\n$st');
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AriseSpace.lg),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(SystemCopy.loadFailed, textAlign: TextAlign.center),
+                    const SizedBox(height: AriseSpace.md),
+                    SelectableText(
+                      '$e',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: AriseSpace.lg),
+                    OutlinedButton(
+                      onPressed: () => ref.invalidate(gameControllerProvider),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
           data: (v) => RefreshIndicator(
-            onRefresh: () => ref.read(gameControllerProvider.notifier).refresh(),
+            onRefresh: () =>
+                ref.read(gameControllerProvider.notifier).refresh(),
             child: ListView(
               padding: const EdgeInsets.all(AriseSpace.lg),
               children: [
@@ -94,9 +119,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 onPressed: () => penaltyActive
                     ? openRunner(context, ref)
                     : start(() => ctl.startQuest(QuestKind.penalty)),
-                child: Text(penaltyActive
-                    ? SystemCopy.continueQuest
-                    : SystemCopy.beginPenalty),
+                child: Text(
+                  penaltyActive
+                      ? SystemCopy.continueQuest
+                      : SystemCopy.beginPenalty,
+                ),
               ),
             ],
           ),
@@ -113,8 +140,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         title: cleared
             ? SystemCopy.questCleared.title
             : isReturn
-                ? SystemCopy.returnLabel
-                : SystemCopy.dailyQuestTitle,
+            ? SystemCopy.returnLabel
+            : SystemCopy.dailyQuestTitle,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -122,15 +149,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               cleared
                   ? SystemCopy.questCleared.body
                   : isReturn
-                      ? SystemCopy.playerReturned.body
-                      : SystemCopy.questArrived.body,
+                  ? SystemCopy.playerReturned.body
+                  : SystemCopy.questArrived.body,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             if (!cleared && today.quest != null) ...[
               const SizedBox(height: AriseSpace.sm),
               Text(
                 SystemCopy.questSummary(
-                    today.quest!.sets.length, today.quest!.estimatedMinutes),
+                  today.quest!.sets.length,
+                  today.quest!.estimatedMinutes,
+                ),
                 style: Theme.of(context).textTheme.labelLarge,
               ),
             ],
@@ -145,8 +174,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 FilledButton(
                   onPressed: blocked
                       ? null
-                      : () => start(() => ctl.startQuest(
-                          isReturn ? QuestKind.returnOfHunter : QuestKind.normal)),
+                      : () => start(
+                          () => ctl.startQuest(
+                            isReturn
+                                ? QuestKind.returnOfHunter
+                                : QuestKind.normal,
+                          ),
+                        ),
                   child: const Text(SystemCopy.begin),
                 ),
                 const SizedBox(height: AriseSpace.sm),
@@ -165,7 +199,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     onPressed: blocked
                         ? null
                         : () =>
-                            start(() => ctl.startQuest(QuestKind.emergency)),
+                              start(() => ctl.startQuest(QuestKind.emergency)),
                     child: const Text(SystemCopy.emergencyButton),
                   ),
                 ],
@@ -178,8 +212,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     if (cleared || mainActive) return cards;
 
-    void trialCard(SystemLine line, Future<void> Function() action,
-        {Color? accent}) {
+    void trialCard(
+      SystemLine line,
+      Future<void> Function() action, {
+      Color? accent,
+    }) {
       cards.addAll([
         gap,
         SystemPanel(
@@ -204,17 +241,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final retryOk = retry == null || today.date.compareTo(retry) >= 0;
     final next = nextRankEligible(p);
     if (next != null && retryOk) {
-      trialCard(SystemCopy.rankTrial(rankLabel(next)),
-          () => ctl.startQuest(QuestKind.rankTrial));
+      trialCard(
+        SystemCopy.rankTrial(rankLabel(next)),
+        () => ctl.startQuest(QuestKind.rankTrial),
+      );
     }
     if (jobChangeUnlocked(p)) {
-      trialCard(SystemCopy.jobChange, () => ctl.startQuest(QuestKind.jobChange));
+      trialCard(
+        SystemCopy.jobChange,
+        () => ctl.startQuest(QuestKind.jobChange),
+      );
     }
     if (monarchTrialUnlocked(p, today.date) &&
         !p.titles.contains('Monarch') &&
         retryOk) {
-      trialCard(SystemCopy.monarchTrial, ctl.startMonarchTrial,
-          accent: AriseColors.gold);
+      trialCard(
+        SystemCopy.monarchTrial,
+        ctl.startMonarchTrial,
+        accent: AriseColors.gold,
+      );
     }
     return cards;
   }

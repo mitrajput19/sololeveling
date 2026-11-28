@@ -159,6 +159,7 @@ class SystemCopy {
     if (e is StateError) return _errors[e.message] ?? '[SYSTEM] ${e.message}.';
     return actionFailed;
   }
+
   static const rankTrialCard = 'Rank trial';
 
   /// Sign-in failure copy for a FirebaseAuth error code. Null means stay
