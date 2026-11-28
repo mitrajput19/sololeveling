@@ -77,4 +77,64 @@ class SystemCopy {
       'You have earned the title: $title.';
   static SystemLine titleAcquired(String title) =>
       SystemLine(titleAcquiredTitle, titleAcquiredBody(title));
+
+  // UI labels (System voice, short).
+  static const statusTitle = 'STATUS';
+  static const playerName = 'PLAYER';
+  static const dailyQuestTitle = '[DAILY QUEST]';
+  static const penaltyZoneLabel = 'PENALTY ZONE';
+  static const returnLabel = 'RETURN OF THE HUNTER';
+  static const penaltyStillOwed =
+      'The Daily Quest is recorded. The penalty is not forgiven. Survive it.';
+  static const begin = 'Begin';
+  static const beginPenalty = 'Enter the Penalty Zone';
+  static const continueQuest = 'Continue';
+  static const fatigued = "I'm fatigued";
+  static const emergencyButton = 'Emergency Quest';
+  static const startTrial = 'Accept';
+  static const awakeningChip = 'Awakening ritual';
+  static const restChip = 'Rest check-in';
+  static const setComplete = 'Set complete';
+  static const finishQuest = 'Complete quest';
+  static const endEarly = 'End with logged sets';
+  static String setOf(int i, int n) => 'SET $i / $n';
+  static const target = 'TARGET';
+  static const reps = 'reps';
+  static const seconds = 'sec';
+  static const startTimer = 'Start timer';
+  static const stopTimer = 'Stop timer';
+  static const walkRunTitle = '[DISTANCE]';
+  static const walkRunBody = 'Report the distance covered in the walk-run.';
+  static const walkRunField = 'Kilometres';
+  static const submit = 'Submit';
+  static const acknowledge = 'Acknowledge';
+  static const cancel = 'Cancel';
+  static const confirm = 'Confirm';
+  static String xpGained(int xp) => '+$xp XP';
+  static const unspentPoints = 'Unspent points';
+  static const allocateTitle = '[ALLOCATE]';
+  static const streak = 'Streak';
+  static const level = 'LV';
+  static const rank = 'RANK';
+  static const noTitle = 'No title';
+  static const progressTitle = '[RECORD]';
+  static const ladderTitle = '[PATH]';
+  static const titlesTitle = '[TITLES]';
+  static const trialHistoryTitle = '[TRIAL HISTORY]';
+  static const noTitles = 'No titles earned. Yet.';
+  static const legendCleared = 'Cleared';
+  static const legendFatigued = 'Fatigued';
+  static const legendEmergency = 'Emergency';
+  static const legendMissed = 'Missed';
+  static const legendNone = 'No record';
+  static const settingsTitle = '[SETTINGS]';
+  static const awakeningToggle = 'Awakening reminder';
+  static const account = 'Account';
+  static const signOut = 'Sign out';
+  static const navHome = 'Home';
+  static const navStats = 'Stats';
+  static const navProgress = 'Progress';
+  static const navSettings = 'Settings';
+  static const actionFailed = 'The System rejected the action.';
+  static const rankTrialCard = 'Rank trial';
 }

@@ -1,0 +1,68 @@
+import 'dart:io';
+
+import 'package:arise/core/clock.dart';
+import 'package:arise/core/local_date.dart';
+import 'package:arise/data/memory_repository.dart';
+import 'package:arise/domain/exercise_library.dart';
+import 'package:arise/domain/models.dart';
+import 'package:arise/domain/progression.dart';
+import 'package:arise/state/game_controller.dart';
+import 'package:arise/state/providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class ThrowingNotifier implements SystemNotifier {
+  @override
+  Future<void> requestPermission() async => throw Exception('perm');
+  @override
+  Future<void> reschedule({
+    required LocalDate today,
+    required Set<LocalDate> clearedDates,
+  }) async =>
+      throw Exception('schedule');
+}
+
+void main() {
+  final now = DateTime(2026, 11, 28, 10);
+  final lib = ExerciseLibrary.fromJson(
+    File('assets/exercises.json').readAsStringSync(),
+  );
+
+  test('notification failure never fails refresh or finishQuest', () async {
+    final repo = MemoryRepository();
+    final c = ProviderContainer(overrides: [
+      clockProvider.overrideWithValue(FixedClock(now)),
+      repositoryProvider.overrideWithValue(repo),
+      libraryProvider.overrideWith((ref) async => lib),
+      notificationServiceProvider.overrideWithValue(ThrowingNotifier()),
+    ]);
+    addTearDown(c.dispose);
+    final ctl = c.read(gameControllerProvider.notifier);
+    await c.read(gameControllerProvider.future);
+    await ctl.refresh();
+    await ctl.startQuest(QuestKind.normal);
+    await ctl.logSet(0, reps: 5, seconds: 5);
+    await ctl.finishQuest();
+    expect(repo.days.values.single.outcome, DayOutcome.cleared);
+  });
+
+  test('rebuild clears queued events', () async {
+    final repo = MemoryRepository()
+      ..player = PlayerState.initial(now)
+          .copyWith(totalXp: cumulativeXpForLevel(2) - 1);
+    final c = ProviderContainer(overrides: [
+      clockProvider.overrideWithValue(FixedClock(now)),
+      repositoryProvider.overrideWithValue(repo),
+      libraryProvider.overrideWith((ref) async => lib),
+    ]);
+    addTearDown(c.dispose);
+    await c.read(gameControllerProvider.future);
+    await c.read(gameControllerProvider.notifier).completeAwakening();
+    expect((await c.read(gameControllerProvider.future)).pendingEvents,
+        contains('levelUp:2'));
+    // Rebuild (as on a user switch) must drop the queued events.
+    c.invalidate(gameControllerProvider);
+    expect((await c.read(gameControllerProvider.future)).pendingEvents,
+        isEmpty);
+  });
+}

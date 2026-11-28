@@ -78,7 +78,8 @@ class NotificationService implements SystemNotifier {
     FlutterLocalNotificationsPlugin? plugin,
   }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
-  final bool awakeningEnabled;
+  /// Mutable so the Settings toggle applies on the next reschedule.
+  bool awakeningEnabled;
   final FlutterLocalNotificationsPlugin _plugin;
   bool _ready = false;
 

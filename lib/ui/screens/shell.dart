@@ -1,0 +1,85 @@
+import 'package:arise/domain/system_copy.dart';
+import 'package:arise/state/game_controller.dart';
+import 'package:arise/state/providers.dart';
+import 'package:arise/ui/screens/events.dart';
+import 'package:arise/ui/screens/home_screen.dart';
+import 'package:arise/ui/screens/progress_screen.dart';
+import 'package:arise/ui/screens/settings_screen.dart';
+import 'package:arise/ui/screens/stats_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Signed-in shell: bottom navigation over the four main screens.
+class MainShell extends ConsumerStatefulWidget {
+  const MainShell({super.key});
+
+  @override
+  ConsumerState<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends ConsumerState<MainShell> {
+  int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Once per signed-in session; iOS only prompts the first time.
+    Future.microtask(() async {
+      try {
+        await ref.read(notificationServiceProvider).requestPermission();
+      } catch (e) {
+        debugPrint('requestPermission failed: $e');
+      }
+    });
+  }
+
+  void _maybePresent(GameView? v) {
+    if (v == null || v.pendingEvents.isEmpty) return;
+    // Only when the shell is on top; the quest runner presents its own.
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) presentEvents(context, ref);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<AsyncValue<GameView>>(
+      gameControllerProvider,
+      (_, next) => _maybePresent(next.value),
+    );
+    return Scaffold(
+      body: IndexedStack(
+        index: _index,
+        children: const [
+          HomeScreen(),
+          StatsScreen(),
+          ProgressScreen(),
+          SettingsScreen(),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (i) => setState(() => _index = i),
+        destinations: const [
+          NavigationDestination(
+              icon: Icon(Icons.shield_outlined),
+              selectedIcon: Icon(Icons.shield),
+              label: SystemCopy.navHome),
+          NavigationDestination(
+              icon: Icon(Icons.bar_chart_outlined),
+              selectedIcon: Icon(Icons.bar_chart),
+              label: SystemCopy.navStats),
+          NavigationDestination(
+              icon: Icon(Icons.calendar_month_outlined),
+              selectedIcon: Icon(Icons.calendar_month),
+              label: SystemCopy.navProgress),
+          NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings),
+              label: SystemCopy.navSettings),
+        ],
+      ),
+    );
+  }
+}

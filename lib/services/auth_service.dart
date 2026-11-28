@@ -17,6 +17,13 @@ class FirebaseAuthService implements AuthService {
       : _auth = auth ?? FirebaseAuth.instance;
   final FirebaseAuth _auth;
 
+  /// Email, display name, or a generic Apple label; null when signed out.
+  String? get accountLabel {
+    final u = _auth.currentUser;
+    if (u == null) return null;
+    return u.email ?? u.displayName ?? 'Apple ID';
+  }
+
   @override
   Stream<String?> uidChanges() => _auth.authStateChanges().map((u) => u?.uid);
 
@@ -60,6 +67,13 @@ class DnsConnectivityProbe implements ConnectivityProbe {
 
 final authServiceProvider =
     Provider<AuthService>((ref) => FirebaseAuthService());
+
+/// Optional account label for Settings; null for test fakes.
+final accountLabelProvider = Provider<String?>((ref) {
+  ref.watch(authUidProvider);
+  final a = ref.watch(authServiceProvider);
+  return a is FirebaseAuthService ? a.accountLabel : null;
+});
 
 final connectivityProvider =
     Provider<ConnectivityProbe>((ref) => const DnsConnectivityProbe());

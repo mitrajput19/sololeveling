@@ -3,6 +3,7 @@ import 'package:arise/data/firestore_repository.dart';
 import 'package:arise/firebase_options.dart';
 import 'package:arise/services/notification_service.dart';
 import 'package:arise/state/providers.dart';
+import 'package:arise/state/settings.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,7 +19,9 @@ Future<void> main() async {
     return;
   }
   FirestoreRepository.configure();
-  final notifications = NotificationService();
+  final notifications = NotificationService(
+    awakeningEnabled: await loadAwakeningEnabled(),
+  );
   try {
     await notifications.init();
   } catch (_) {

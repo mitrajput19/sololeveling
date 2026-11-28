@@ -43,6 +43,7 @@ dependencies:
   timezone: ^0.10.1
   flutter_timezone: ^5.1.1
   google_fonts: ^6.3.2
+  shared_preferences: ^2.5.3
 
 dev_dependencies:
   flutter_test:

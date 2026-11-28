@@ -8,6 +8,7 @@ import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/rollover.dart';
 import 'package:arise/domain/trials.dart';
 import 'package:arise/state/providers.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Schedules the System's reminders/warnings (implemented in Task 11).
@@ -39,6 +40,7 @@ class GameView {
     required this.today,
     required this.activeQuest,
     required this.pendingEvents,
+    this.days = const {},
   });
 
   final PlayerState player;
@@ -47,6 +49,9 @@ class GameView {
 
   /// 'levelUp:12', 'rankTrialAvailable:d', 'penalty', 'return', 'jobChange'.
   final List<String> pendingEvents;
+
+  /// Loaded day records (about the last 60 days), keyed by game day.
+  final Map<LocalDate, DayRecord> days;
 }
 
 const _clearedOutcomes = {
@@ -69,6 +74,8 @@ class GameController extends AsyncNotifier<GameView> {
   Future<GameView> build() async {
     // Watch so a user switch rebuilds the controller with fresh state.
     ref.watch(repositoryProvider);
+    // A user switch must never surface the previous user's events.
+    _events.clear();
     await _load();
     return _view();
   }
@@ -567,21 +574,30 @@ class GameController extends AsyncNotifier<GameView> {
     _days[rec.date] = rec;
   }
 
-  Future<void> _reschedule() => ref
-      .read(notificationServiceProvider)
-      .reschedule(
-        today: _today.date,
-        clearedDates: {
-          for (final d in _days.values)
-            if (_clearedOutcomes.contains(d.outcome)) d.date,
-        },
-      );
+  /// Best-effort: a notification failure must never fail an action whose
+  /// state has already been saved.
+  Future<void> _reschedule() async {
+    try {
+      await ref
+          .read(notificationServiceProvider)
+          .reschedule(
+            today: _today.date,
+            clearedDates: {
+              for (final d in _days.values)
+                if (_clearedOutcomes.contains(d.outcome)) d.date,
+            },
+          );
+    } catch (e) {
+      debugPrint('reschedule failed: $e');
+    }
+  }
 
   GameView _view() => GameView(
     player: _player,
     today: _today,
     activeQuest: _active,
     pendingEvents: List.unmodifiable(_events),
+    days: Map.unmodifiable(_days),
   );
 
   void _emit() => state = AsyncData(_view());

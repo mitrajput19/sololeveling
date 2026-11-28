@@ -1,0 +1,258 @@
+import 'package:arise/domain/models.dart';
+import 'package:arise/domain/progression.dart';
+import 'package:arise/domain/system_copy.dart';
+import 'package:arise/domain/trials.dart';
+import 'package:arise/state/game_controller.dart';
+import 'package:arise/state/providers.dart';
+import 'package:arise/ui/screens/events.dart';
+import 'package:arise/ui/screens/quest_runner_screen.dart';
+import 'package:arise/ui/screens/status_window.dart';
+import 'package:arise/ui/theme/tokens.dart';
+import 'package:arise/ui/widgets/system_message.dart';
+import 'package:arise/ui/widgets/system_panel.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+class HomeScreen extends ConsumerWidget {
+  const HomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(gameControllerProvider);
+    return Scaffold(
+      body: SafeArea(
+        child: async.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => Center(child: Text('$e')),
+          data: (v) => RefreshIndicator(
+            onRefresh: () => ref.read(gameControllerProvider.notifier).refresh(),
+            child: ListView(
+              padding: const EdgeInsets.all(AriseSpace.lg),
+              children: [
+                StatusWindow(player: v.player),
+                const SizedBox(height: AriseSpace.lg),
+                _Chips(view: v),
+                const SizedBox(height: AriseSpace.lg),
+                ..._questCards(context, ref, v),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _questCards(BuildContext context, WidgetRef ref, GameView v) {
+    final ctl = ref.read(gameControllerProvider.notifier);
+    final p = v.player;
+    final today = v.today;
+    final now = ref.read(clockProvider).now();
+    final inPenalty =
+        p.todayStatus == TodayStatus.penaltyZone && !today.penaltyCleared;
+    final cleared = today.outcome != null;
+    final active = v.activeQuest;
+    final blocked = inPenalty || cleared;
+
+    Future<void> start(Future<void> Function() action) async {
+      final ok = await runAction(context, action);
+      if (ok && context.mounted) await openRunner(context, ref);
+    }
+
+    final cards = <Widget>[];
+    const gap = SizedBox(height: AriseSpace.lg);
+
+    if (inPenalty) {
+      final penaltyActive = active != null && active.kind == QuestKind.penalty;
+      cards.addAll([
+        SystemPanel(
+          title: SystemCopy.penaltyZoneLabel,
+          accent: AriseColors.danger,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SystemMessage(
+                cleared ? SystemCopy.penaltyStillOwed : SystemCopy.penalty.body,
+              ),
+              const SizedBox(height: AriseSpace.lg),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                    backgroundColor: AriseColors.danger),
+                onPressed: () => penaltyActive
+                    ? openRunner(context, ref)
+                    : start(() => ctl.startQuest(QuestKind.penalty)),
+                child: Text(penaltyActive
+                    ? SystemCopy.continueQuest
+                    : SystemCopy.beginPenalty),
+              ),
+            ],
+          ),
+        ),
+        gap,
+      ]);
+    }
+
+    final isReturn = p.todayStatus == TodayStatus.returnOfHunter;
+    final emergencyWindow = now.hour >= 22 || now.hour < 1;
+    final mainActive = active != null && active.kind != QuestKind.penalty;
+    cards.add(
+      SystemPanel(
+        title: cleared
+            ? SystemCopy.questCleared.title
+            : isReturn
+                ? SystemCopy.returnLabel
+                : SystemCopy.dailyQuestTitle,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              cleared
+                  ? SystemCopy.questCleared.body
+                  : isReturn
+                      ? SystemCopy.playerReturned.body
+                      : SystemCopy.questArrived.body,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            if (!cleared && today.quest != null) ...[
+              const SizedBox(height: AriseSpace.sm),
+              Text(
+                '${today.quest!.sets.length} sets · ~${today.quest!.estimatedMinutes} min',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+            ],
+            if (!cleared) ...[
+              const SizedBox(height: AriseSpace.lg),
+              if (mainActive)
+                FilledButton(
+                  onPressed: inPenalty ? null : () => openRunner(context, ref),
+                  child: const Text(SystemCopy.continueQuest),
+                )
+              else ...[
+                FilledButton(
+                  onPressed: blocked
+                      ? null
+                      : () => start(() => ctl.startQuest(
+                          isReturn ? QuestKind.returnOfHunter : QuestKind.normal)),
+                  child: const Text(SystemCopy.begin),
+                ),
+                const SizedBox(height: AriseSpace.sm),
+                OutlinedButton(
+                  onPressed: blocked
+                      ? null
+                      : () => start(() => ctl.startQuest(QuestKind.fatigued)),
+                  child: const Text(SystemCopy.fatigued),
+                ),
+                if (emergencyWindow) ...[
+                  const SizedBox(height: AriseSpace.sm),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AriseColors.gold),
+                    ),
+                    onPressed: blocked
+                        ? null
+                        : () =>
+                            start(() => ctl.startQuest(QuestKind.emergency)),
+                    child: const Text(SystemCopy.emergencyButton),
+                  ),
+                ],
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+
+    if (cleared || mainActive) return cards;
+
+    void trialCard(SystemLine line, Future<void> Function() action,
+        {Color? accent}) {
+      cards.addAll([
+        gap,
+        SystemPanel(
+          title: line.title,
+          accent: accent,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(line.body, style: Theme.of(context).textTheme.bodyMedium),
+              const SizedBox(height: AriseSpace.lg),
+              OutlinedButton(
+                onPressed: inPenalty ? null : () => start(action),
+                child: const Text(SystemCopy.startTrial),
+              ),
+            ],
+          ),
+        ),
+      ]);
+    }
+
+    final retry = p.trialRetryAfter;
+    final retryOk = retry == null || today.date.compareTo(retry) >= 0;
+    final next = nextRankEligible(p);
+    if (next != null && retryOk) {
+      trialCard(SystemCopy.rankTrial(rankLabel(next)),
+          () => ctl.startQuest(QuestKind.rankTrial));
+    }
+    if (jobChangeUnlocked(p)) {
+      trialCard(SystemCopy.jobChange, () => ctl.startQuest(QuestKind.jobChange));
+    }
+    if (monarchTrialUnlocked(p, today.date) &&
+        !p.titles.contains('Monarch') &&
+        retryOk) {
+      trialCard(SystemCopy.monarchTrial, ctl.startMonarchTrial,
+          accent: AriseColors.gold);
+    }
+    return cards;
+  }
+}
+
+Future<void> openRunner(BuildContext context, WidgetRef ref) async {
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => const QuestRunnerScreen(),
+    ),
+  );
+  if (context.mounted) await presentEvents(context, ref);
+}
+
+class _Chips extends ConsumerWidget {
+  const _Chips({required this.view});
+
+  final GameView view;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ctl = ref.read(gameControllerProvider.notifier);
+    final now = ref.read(clockProvider).now();
+    final restWindow = (now.hour == 23 && now.minute >= 30) || now.hour < 1;
+    final chips = <Widget>[
+      if (!view.today.awakeningDone)
+        ActionChip(
+          avatar: const Icon(Icons.wb_twilight_outlined, size: 18),
+          label: const Text(SystemCopy.awakeningChip),
+          onPressed: () async {
+            if (await runAction(context, ctl.completeAwakening) &&
+                context.mounted) {
+              await presentEvents(context, ref);
+            }
+          },
+        ),
+      if (restWindow && !view.today.restCheckIn)
+        ActionChip(
+          avatar: const Icon(Icons.bedtime_outlined, size: 18),
+          label: const Text(SystemCopy.restChip),
+          onPressed: () async {
+            if (await runAction(context, ctl.restCheckIn) && context.mounted) {
+              await presentEvents(context, ref);
+            }
+          },
+        ),
+    ];
+    if (chips.isEmpty) return const SizedBox.shrink();
+    return Wrap(
+      spacing: AriseSpace.sm,
+      runSpacing: AriseSpace.sm,
+      children: chips,
+    );
+  }
+}

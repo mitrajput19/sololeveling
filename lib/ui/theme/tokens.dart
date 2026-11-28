@@ -92,5 +92,46 @@ ThemeData ariseTheme({bool useGoogleFonts = true}) {
           AriseType.body(useGoogleFonts: useGoogleFonts).copyWith(fontSize: 14),
       labelLarge: AriseType.system(useGoogleFonts: useGoogleFonts),
     ),
+    // labelLarge is accent-coloured; buttons set their foreground explicitly
+    // so text stays >= 4.5:1 on the button fill (background on accent ~6:1).
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: AriseColors.accent,
+        foregroundColor: AriseColors.background,
+        disabledBackgroundColor: AriseColors.panelFill,
+        disabledForegroundColor: AriseColors.textSecondary,
+        minimumSize: const Size(44, 48),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AriseRadius.sharp),
+        ),
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AriseColors.accent,
+        foregroundColor: AriseColors.background,
+        minimumSize: const Size(44, 48),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AriseColors.textPrimary,
+        side: const BorderSide(color: AriseColors.accent),
+        minimumSize: const Size(44, 48),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AriseRadius.sharp),
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: AriseColors.textPrimary,
+        minimumSize: const Size(44, 48),
+      ),
+    ),
+    navigationBarTheme: const NavigationBarThemeData(
+      backgroundColor: AriseColors.background,
+      indicatorColor: AriseColors.accentGlow,
+    ),
   );
 }
