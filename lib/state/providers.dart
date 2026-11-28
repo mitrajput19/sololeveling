@@ -11,7 +11,8 @@ final clockProvider = Provider<Clock>((ref) => const SystemClock());
 
 /// Builds the repository for a signed-in uid. Tests override this.
 final repositoryFactoryProvider = Provider<GameRepository Function(String)>(
-  (ref) => (uid) => FirestoreRepository(uid),
+  (ref) =>
+      (uid) => FirestoreRepository(uid),
 );
 
 /// Repository bound to the signed-in user; rebuilds when the uid changes.
@@ -26,7 +27,7 @@ final libraryProvider = FutureProvider<ExerciseLibrary>((ref) async {
   return ExerciseLibrary.fromJson(src);
 });
 
-/// Real notifications arrive in Task 11.
+/// Noop by default (tests); main.dart overrides with the real service.
 final notificationServiceProvider = Provider<SystemNotifier>(
   (ref) => const NoopSystemNotifier(),
 );

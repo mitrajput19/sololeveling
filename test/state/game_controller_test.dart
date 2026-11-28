@@ -14,6 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 class FakeNotifier implements SystemNotifier {
   final calls = <LocalDate>[];
   @override
+  Future<void> requestPermission() async {}
+  @override
   Future<void> reschedule({
     required LocalDate today,
     required Set<LocalDate> clearedDates,

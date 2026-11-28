@@ -12,6 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Schedules the System's reminders/warnings (implemented in Task 11).
 abstract class SystemNotifier {
+  Future<void> requestPermission();
+
   Future<void> reschedule({
     required LocalDate today,
     required Set<LocalDate> clearedDates,
@@ -20,6 +22,9 @@ abstract class SystemNotifier {
 
 class NoopSystemNotifier implements SystemNotifier {
   const NoopSystemNotifier();
+
+  @override
+  Future<void> requestPermission() async {}
 
   @override
   Future<void> reschedule({

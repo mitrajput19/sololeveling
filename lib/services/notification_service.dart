@@ -1,0 +1,140 @@
+import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/system_copy.dart';
+import 'package:arise/state/game_controller.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
+
+class ScheduledMessage {
+  const ScheduledMessage({
+    required this.id,
+    required this.at,
+    required this.title,
+    required this.body,
+  });
+  final int id;
+  final DateTime at;
+  final String title;
+  final String body;
+}
+
+class _Slot {
+  const _Slot(this.hour, this.minute, this.line, {this.warning = true});
+  final int hour;
+  final int minute;
+  final SystemLine line;
+  final bool warning; // dropped once the day's quest is cleared
+}
+
+const _slots = <_Slot>[
+  _Slot(7, 20, SystemCopy.awakening, warning: false),
+  _Slot(19, 50, SystemCopy.questArrived),
+  _Slot(21, 30, SystemCopy.warning2h),
+  _Slot(22, 0, SystemCopy.emergency),
+  _Slot(22, 30, SystemCopy.warningPenalty),
+  _Slot(23, 30, SystemCopy.finalWarning),
+];
+
+final _epoch = DateTime.utc(1970);
+
+/// Pure: plans System messages for [days] days starting at [from].
+/// Ids are `daysSinceEpoch * 10 + slot` (fits int32 for any realistic date).
+List<ScheduledMessage> planMessages({
+  required LocalDate from,
+  required int days,
+  required Set<LocalDate> clearedDates,
+  required bool awakeningEnabled,
+}) {
+  final out = <ScheduledMessage>[];
+  for (var i = 0; i < days; i++) {
+    final date = from.addDays(i);
+    final cleared = clearedDates.contains(date);
+    final dayNum = DateTime.utc(
+      date.year,
+      date.month,
+      date.day,
+    ).difference(_epoch).inDays;
+    for (var s = 0; s < _slots.length; s++) {
+      final slot = _slots[s];
+      if (cleared && slot.warning) continue;
+      if (s == 0 && !awakeningEnabled) continue;
+      out.add(
+        ScheduledMessage(
+          id: dayNum * 10 + s,
+          at: DateTime(date.year, date.month, date.day, slot.hour, slot.minute),
+          title: slot.line.title,
+          body: slot.line.body,
+        ),
+      );
+    }
+  }
+  return out;
+}
+
+class NotificationService implements SystemNotifier {
+  NotificationService({
+    this.awakeningEnabled = true,
+    FlutterLocalNotificationsPlugin? plugin,
+  }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+
+  final bool awakeningEnabled;
+  final FlutterLocalNotificationsPlugin _plugin;
+  bool _ready = false;
+
+  static const horizonDays = 7;
+
+  Future<void> init() async {
+    tzdata.initializeTimeZones();
+    final info = await FlutterTimezone.getLocalTimezone();
+    tz.setLocalLocation(tz.getLocation(info.identifier));
+    await _plugin.initialize(
+      settings: const InitializationSettings(
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
+      ),
+    );
+    _ready = true;
+  }
+
+  @override
+  Future<void> requestPermission() async {
+    final ios = _plugin
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >();
+    await ios?.requestPermissions(alert: true, badge: true, sound: true);
+  }
+
+  @override
+  Future<void> reschedule({
+    required LocalDate today,
+    required Set<LocalDate> clearedDates,
+  }) async {
+    if (!_ready) return;
+    final msgs = planMessages(
+      from: today,
+      days: horizonDays,
+      clearedDates: clearedDates,
+      awakeningEnabled: awakeningEnabled,
+    );
+    await _plugin.cancelAll();
+    final now = DateTime.now();
+    for (final m in msgs) {
+      if (!m.at.isAfter(now)) continue;
+      await _plugin.zonedSchedule(
+        id: m.id,
+        title: m.title,
+        body: m.body,
+        scheduledDate: tz.TZDateTime.from(m.at, tz.local),
+        notificationDetails: const NotificationDetails(
+          iOS: DarwinNotificationDetails(),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
+  }
+}

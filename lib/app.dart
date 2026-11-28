@@ -1,4 +1,5 @@
 import 'package:arise/services/auth_service.dart';
+import 'package:arise/state/providers.dart';
 import 'package:arise/ui/screens/connect_screen.dart';
 import 'package:arise/ui/screens/sign_in_screen.dart';
 import 'package:flutter/material.dart';
@@ -20,8 +21,9 @@ class AriseApp extends StatelessWidget {
 class _AuthGate extends ConsumerWidget {
   const _AuthGate();
 
-  static const _loading =
-      Scaffold(body: Center(child: CircularProgressIndicator()));
+  static const _loading = Scaffold(
+    body: Center(child: CircularProgressIndicator()),
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -45,8 +47,22 @@ class _AuthGate extends ConsumerWidget {
 }
 
 /// Placeholder; Task 13 builds the real status screen.
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Once per signed-in session; iOS only prompts the first time.
+    Future.microtask(
+      () => ref.read(notificationServiceProvider).requestPermission(),
+    );
+  }
 
   @override
   Widget build(BuildContext context) =>
