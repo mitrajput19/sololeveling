@@ -22,6 +22,18 @@ class FakeNotifier implements SystemNotifier {
   }
 }
 
+class FlakyRepository extends MemoryRepository {
+  bool failNext = false;
+  @override
+  Future<void> saveDayAndPlayer(DayRecord d, PlayerState p) async {
+    if (failNext) {
+      failNext = false;
+      throw Exception('write failed');
+    }
+    await super.saveDayAndPlayer(d, p);
+  }
+}
+
 void main() {
   late ExerciseLibrary lib;
   setUpAll(() {
@@ -336,5 +348,103 @@ void main() {
     expect(v.player.stats.sen, 6);
     expect(v.player.stats.vit, 6);
     await expectLater(ctl(c).restCheckIn(), throwsStateError);
+  });
+
+  test('finish at 01:05 after 23:50 start credits the new game day', () async {
+    final repo = MemoryRepository();
+    final clock = FixedClock(DateTime(2026, 11, 26, 23, 50));
+    final c = make(repo, clock);
+    await view(c);
+    await ctl(c).startQuest(QuestKind.normal);
+    await logAll(c);
+    clock.time = DateTime(2026, 11, 27, 1, 5);
+    await ctl(c).finishQuest();
+    final v = await view(c);
+    expect(v.today.date, LocalDate(2026, 11, 27));
+    expect(repo.days[LocalDate(2026, 11, 26)]!.outcome, DayOutcome.missed);
+    expect(repo.days[LocalDate(2026, 11, 27)]!.outcome, DayOutcome.cleared);
+    expect(v.player.todayStatus, TodayStatus.penaltyZone);
+    expect(v.player.totalClears, 1);
+    expect(v.today.startedAt, isNull);
+    // The new day's penalty is still owed and can be cleared.
+    await ctl(c).startQuest(QuestKind.penalty);
+    expect((await view(c)).activeQuest!.kind, QuestKind.penalty);
+    await logAll(c);
+    await ctl(c).finishQuest();
+    final v2 = await view(c);
+    expect(v2.today.penaltyCleared, isTrue);
+    expect(v2.today.outcome, DayOutcome.cleared);
+    expect(v2.player.totalClears, 1);
+    // Next day closes 27 as cleared, so the chain ends.
+    clock.time = DateTime(2026, 11, 28, 10);
+    await ctl(c).refresh();
+    expect((await view(c)).player.todayStatus, TodayStatus.normal);
+  });
+
+  test('finishing with zero logged sets throws (trials allowed)', () async {
+    final repo = MemoryRepository()
+      ..player = seeded(created: DateTime(2026, 11, 25, 9));
+    final c = make(repo, FixedClock(day1));
+    await view(c);
+    await ctl(c).startQuest(QuestKind.penalty);
+    await expectLater(ctl(c).finishQuest(), throwsStateError);
+
+    final repo2 = MemoryRepository();
+    final c2 = make(repo2, FixedClock(day1));
+    await view(c2);
+    await ctl(c2).startQuest(QuestKind.normal);
+    await expectLater(ctl(c2).finishQuest(), throwsStateError);
+    expect((await view(c2)).today.outcome, isNull);
+
+    final repo3 = MemoryRepository()
+      ..player = seeded(xp: cumulativeXpForLevel(10));
+    final c3 = make(repo3, FixedClock(day1));
+    await view(c3);
+    await ctl(c3).startQuest(QuestKind.rankTrial);
+    await ctl(c3).finishQuest();
+    expect((await view(c3)).player.trialRetryAfter, LocalDate(2026, 11, 29));
+  });
+
+  test('failed write leaves state unchanged and retry rewards once', () async {
+    final repo = FlakyRepository();
+    final c = make(repo, FixedClock(day1));
+    await view(c);
+    await ctl(c).startQuest(QuestKind.normal);
+    await logAll(c);
+    repo.failNext = true;
+    await expectLater(ctl(c).finishQuest(), throwsException);
+    var v = await view(c);
+    expect(v.player.totalXp, 0);
+    expect(v.today.outcome, isNull);
+    expect(repo.player!.totalXp, 0);
+    await ctl(c).finishQuest();
+    await ctl(c).finishQuest(); // repeated finish is a no-op
+    v = await view(c);
+    expect(v.player.totalXp, rewardXp(QuestKind.normal, streak: 0));
+    expect(v.player.totalClears, 1);
+    expect(repo.player!.totalClears, 1);
+  });
+
+  test('rankTrialAvailable fires only on the transition', () async {
+    final repo = MemoryRepository()
+      ..player = seeded(xp: cumulativeXpForLevel(10));
+    final c = make(repo, FixedClock(day1));
+    await view(c);
+    await ctl(c).startQuest(QuestKind.normal);
+    await logAll(c);
+    await ctl(c).finishQuest();
+    expect(
+      (await view(c)).pendingEvents.where((e) => e.startsWith('rankTrial')),
+      isEmpty,
+    );
+
+    final repo2 = MemoryRepository()
+      ..player = seeded(xp: cumulativeXpForLevel(10) - 50);
+    final c2 = make(repo2, FixedClock(day1));
+    await view(c2);
+    await ctl(c2).startQuest(QuestKind.normal);
+    await logAll(c2);
+    await ctl(c2).finishQuest();
+    expect((await view(c2)).pendingEvents, contains('rankTrialAvailable:d'));
   });
 }

@@ -162,8 +162,11 @@ class GameController extends AsyncNotifier<GameView> {
       _player.todayStatus == TodayStatus.penaltyZone && !_today.penaltyCleared;
 
   QuestPlan? get _active {
-    if (_today.outcome != null || _today.startedAt == null) return null;
-    return _inPenalty ? _today.penaltyQuest : _today.quest;
+    if (_today.startedAt == null) return null;
+    // A pending penalty stays startable even after a carried-over clear.
+    if (_inPenalty) return _today.penaltyQuest;
+    if (_today.outcome != null) return null;
+    return _today.quest;
   }
 
   static bool _isMonarch(QuestPlan q) =>
@@ -185,7 +188,7 @@ class GameController extends AsyncNotifier<GameView> {
 
   Future<void> startQuest(QuestKind kind) async {
     await _sync();
-    _checkStartable();
+    if (kind != QuestKind.penalty) _checkStartable();
     if (_inPenalty && kind != QuestKind.penalty) {
       throw StateError('Penalty Zone: clear the penalty quest first');
     }
@@ -285,12 +288,43 @@ class GameController extends AsyncNotifier<GameView> {
   Future<void> finishQuest({double? walkRunKm}) async {
     await future;
     final active = _active;
-    if (active == null) throw StateError('No active quest');
+    if (active == null) {
+      // Retrying a finish that already committed is a no-op.
+      if (_today.outcome != null || _today.penaltyCleared) return;
+      throw StateError('No active quest');
+    }
+    final isPenalty = _inPenalty;
+    if (active.kind != QuestKind.rankTrial && !active.sets.any((s) => s.done)) {
+      throw StateError('Log at least one set before finishing');
+    }
     final now = _now();
+
+    // Game day moved on while the quest was open: let rollover close the old
+    // day under its normal rules, then credit the session to the new day.
+    if (gameDay(now) != _today.date) {
+      final startedAt = _today.startedAt;
+      await _load();
+      if (isPenalty) {
+        if (!_inPenalty) {
+          _emit();
+          throw StateError('Penalty quest expired with its game day');
+        }
+        await _saveToday(
+          _today.copyWith(penaltyQuest: active, startedAt: startedAt),
+        );
+      } else {
+        if (_today.outcome != null) {
+          _emit();
+          throw StateError('Today is already cleared');
+        }
+        await _saveToday(_today.copyWith(quest: active, startedAt: startedAt));
+      }
+    }
+
     final before = _player;
     var p = _player;
 
-    if (_inPenalty) {
+    if (isPenalty) {
       p = p.copyWith(
         totalXp: p.totalXp + rewardXp(QuestKind.penalty, streak: p.streak),
         stats: _addStats(
@@ -298,9 +332,10 @@ class GameController extends AsyncNotifier<GameView> {
           statGainsFor(QuestKind.penalty, active.focus),
         ),
       );
-      await _setPlayer(before, p);
       // startedAt is reset so the day's main quest can be started afresh.
-      await _saveToday(
+      await _commit(
+        before,
+        p,
         _today.copyWith(
           penaltyQuest: active,
           penaltyCleared: true,
@@ -311,14 +346,17 @@ class GameController extends AsyncNotifier<GameView> {
       _emit();
       return;
     }
+    final quest = active;
+    final rankBefore = nextRankEligible(p);
+    final jobBefore = jobChangeUnlocked(p);
 
     final lib = await _lib();
-    final kind = active.kind;
+    final kind = quest.kind;
     final today = _today.date;
 
     int best(Set<String> ids, {bool seconds = false}) {
       var v = 0;
-      for (final s in active.sets) {
+      for (final s in quest.sets) {
         if (!ids.contains(s.exerciseId)) continue;
         final x = (seconds ? s.loggedSeconds : s.loggedReps) ?? 0;
         if (x > v) v = x;
@@ -328,7 +366,7 @@ class GameController extends AsyncNotifier<GameView> {
 
     switch (kind) {
       case QuestKind.rankTrial:
-        if (_isMonarch(active)) {
+        if (_isMonarch(quest)) {
           final passed = monarchTrialPassed(
             pushReps: best({'push_up'}),
             archerPerSide: best({'archer_push_up'}) ~/ 2,
@@ -356,8 +394,8 @@ class GameController extends AsyncNotifier<GameView> {
     }
 
     p = p.copyWith(
-      stats: _addStats(p.stats, statGainsFor(kind, active.focus)),
-      ladders: _advanceLadders(p.ladders, active, lib),
+      stats: _addStats(p.stats, statGainsFor(kind, quest.focus)),
+      ladders: _advanceLadders(p.ladders, quest, lib),
       rotationIndex:
           const {
             QuestKind.normal,
@@ -376,13 +414,24 @@ class GameController extends AsyncNotifier<GameView> {
       QuestKind.emergency => DayOutcome.clearedEmergency,
       _ => DayOutcome.cleared,
     };
-    await _saveToday(
-      _today.copyWith(outcome: outcome, finishedAt: now, quest: active),
-    );
-    await _setPlayer(before, p);
     final next = nextRankEligible(p);
-    if (next != null) _events.add('rankTrialAvailable:${next.name}');
-    if (jobChangeUnlocked(p)) _events.add('jobChange');
+    final pending = _inPenalty;
+    await _commit(
+      before,
+      p,
+      _today.copyWith(
+        outcome: outcome,
+        finishedAt: now,
+        quest: quest,
+        // Penalty still owed: free startedAt so the penalty can be started.
+        startedAt: pending ? null : _today.startedAt,
+      ),
+      extraEvents: [
+        if (next != null && rankBefore == null)
+          'rankTrialAvailable:${next.name}',
+        if (jobChangeUnlocked(p) && !jobBefore) 'jobChange',
+      ],
+    );
     await _reschedule();
     _emit();
   }
@@ -396,8 +445,7 @@ class GameController extends AsyncNotifier<GameView> {
           rewardXp(QuestKind.awakening, streak: _player.streak),
       stats: _player.stats.add(StatType.sen, 1),
     );
-    await _saveToday(_today.copyWith(awakeningDone: true));
-    await _setPlayer(_player, p);
+    await _commit(_player, p, _today.copyWith(awakeningDone: true));
     _emit();
   }
 
@@ -413,21 +461,19 @@ class GameController extends AsyncNotifier<GameView> {
           rewardXp(QuestKind.awakening, streak: _player.streak),
       stats: _player.stats.add(StatType.vit, 1),
     );
-    await _saveToday(_today.copyWith(restCheckIn: true));
-    await _setPlayer(_player, p);
+    await _commit(_player, p, _today.copyWith(restCheckIn: true));
     _emit();
   }
 
   Future<void> allocatePoint(StatType t) async {
     await future;
     if (_player.unspentPoints <= 0) throw StateError('No unspent points');
-    await _setPlayer(
-      _player,
-      _player.copyWith(
-        stats: _player.stats.add(t, 1),
-        unspentPoints: _player.unspentPoints - 1,
-      ),
+    final p = _player.copyWith(
+      stats: _player.stats.add(t, 1),
+      unspentPoints: _player.unspentPoints - 1,
     );
+    await _repo.savePlayer(p);
+    _player = p;
     _emit();
   }
 
@@ -479,27 +525,39 @@ class GameController extends AsyncNotifier<GameView> {
     sen: a.sen + b.sen,
   );
 
-  /// Saves [after], crediting stat points and events for levels gained.
-  Future<void> _setPlayer(PlayerState before, PlayerState after) async {
+  /// Atomically saves the player and the day, crediting stat points and
+  /// events for levels gained. Memory is updated only after the write.
+  Future<void> _commit(
+    PlayerState before,
+    PlayerState after,
+    DayRecord rec, {
+    List<String> extraEvents = const [],
+  }) async {
     final from = levelForXp(before.totalXp);
     final to = levelForXp(after.totalXp);
     var p = after;
+    final events = <String>[];
     if (to > from) {
       p = p.copyWith(
         unspentPoints: p.unspentPoints + (to - from) * pointsPerLevel,
       );
       for (var l = from + 1; l <= to; l++) {
-        _events.add('levelUp:$l');
+        events.add('levelUp:$l');
       }
     }
+    await _repo.saveDayAndPlayer(rec, p);
     _player = p;
-    await _repo.savePlayer(p);
+    _today = rec;
+    _days[rec.date] = rec;
+    _events
+      ..addAll(events)
+      ..addAll(extraEvents);
   }
 
   Future<void> _saveToday(DayRecord rec) async {
+    await _repo.saveDay(rec);
     _today = rec;
     _days[rec.date] = rec;
-    await _repo.saveDay(rec);
   }
 
   Future<void> _reschedule() => ref

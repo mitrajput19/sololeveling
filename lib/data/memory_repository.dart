@@ -22,4 +22,10 @@ class MemoryRepository implements GameRepository {
 
   @override
   Future<void> saveDay(DayRecord d) async => days[d.date] = d;
+
+  @override
+  Future<void> saveDayAndPlayer(DayRecord d, PlayerState p) async {
+    days[d.date] = d;
+    player = p;
+  }
 }
