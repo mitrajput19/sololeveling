@@ -1,1 +1,993 @@
-{"exercises": [], "ladders": []}
+{
+ "exercises": [
+  {
+   "id": "wall_push_up",
+   "name": "Wall Push-Up",
+   "cue": "Body in one line, chest to the wall, elbows about 45 degrees.",
+   "muscles": [
+    "chest",
+    "triceps"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "incline_push_up",
+   "name": "Incline Push-Up",
+   "cue": "Hands on a sturdy table or chair, squeeze glutes, no sagging hips.",
+   "muscles": [
+    "chest",
+    "triceps"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "knee_push_up",
+   "name": "Knee Push-Up",
+   "cue": "Straight line from knees to head, lower chest to a fist above the floor.",
+   "muscles": [
+    "chest",
+    "triceps"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "push_up",
+   "name": "Push-Up",
+   "cue": "Brace your core, elbows 45 degrees, full range down and up.",
+   "muscles": [
+    "chest",
+    "triceps",
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "slow_push_up",
+   "name": "Slow Push-Up (3s down)",
+   "cue": "Lower for a slow 3-count, then press up smoothly.",
+   "muscles": [
+    "chest",
+    "triceps",
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "decline_push_up",
+   "name": "Decline Push-Up",
+   "cue": "Feet on a chair, keep hips level with shoulders.",
+   "muscles": [
+    "chest",
+    "shoulders",
+    "triceps"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "diamond_push_up",
+   "name": "Diamond Push-Up",
+   "cue": "Hands under chest forming a diamond, elbows brushing your ribs.",
+   "muscles": [
+    "triceps",
+    "chest"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "assisted_archer_push_up",
+   "name": "Assisted Archer Push-Up",
+   "cue": "Shift toward one arm while the other stays long and lightly assists.",
+   "muscles": [
+    "chest",
+    "triceps",
+    "shoulders"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "archer_push_up",
+   "name": "Archer Push-Up",
+   "cue": "Lower over one arm, keep the other straight, alternate sides.",
+   "muscles": [
+    "chest",
+    "triceps",
+    "shoulders"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "decline_archer_push_up",
+   "name": "Decline Archer Push-Up",
+   "cue": "Feet raised, move slowly over one arm and keep hips square.",
+   "muscles": [
+    "chest",
+    "triceps",
+    "shoulders"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "pseudo_planche_push_up",
+   "name": "Pseudo-Planche Push-Up",
+   "cue": "Hands by your hips, lean forward over them, protract the shoulders.",
+   "muscles": [
+    "chest",
+    "shoulders",
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "bodyweight_squat",
+   "name": "Bodyweight Squat",
+   "cue": "Weight on mid-foot, chest tall, knees track over toes.",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "goblet_squat_5",
+   "name": "Goblet Squat (5 kg)",
+   "cue": "Hold the dumbbell at your chest, elbows inside knees at the bottom.",
+   "muscles": [
+    "quads",
+    "glutes",
+    "core"
+   ],
+   "equipment": "db5",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "goblet_squat_11",
+   "name": "Goblet Squat (11.3 kg)",
+   "cue": "Hold the dumbbell at your chest, sit between your heels, stay tall.",
+   "muscles": [
+    "quads",
+    "glutes",
+    "core"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "split_squat",
+   "name": "Split Squat",
+   "cue": "Long stance, drop the back knee straight down, front heel planted.",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "split_squat_11",
+   "name": "Split Squat (11.3 kg)",
+   "cue": "Dumbbells at your sides, torso upright, drive through the front heel.",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "bulgarian_split_squat",
+   "name": "Bulgarian Split Squat",
+   "cue": "Back foot on a chair, front foot far enough forward, lower under control.",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "bulgarian_split_squat_11",
+   "name": "Bulgarian Split Squat (11.3 kg)",
+   "cue": "Back foot on a chair, hold the dumbbell at your chest, stay balanced.",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "skater_squat",
+   "name": "Skater Squat",
+   "cue": "Hinge on one leg, trailing knee taps softly behind you.",
+   "muscles": [
+    "quads",
+    "glutes",
+    "balance"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "agi"
+  },
+  {
+   "id": "box_pistol_squat",
+   "name": "Box Pistol Squat",
+   "cue": "Sit back onto a chair on one leg, stand without a bounce.",
+   "muscles": [
+    "quads",
+    "glutes",
+    "balance"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "agi"
+  },
+  {
+   "id": "assisted_pistol_squat",
+   "name": "Assisted Pistol Squat",
+   "cue": "Hold a doorframe lightly, lower slowly on one leg.",
+   "muscles": [
+    "quads",
+    "glutes",
+    "balance"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "agi"
+  },
+  {
+   "id": "pistol_squat",
+   "name": "Pistol Squat",
+   "cue": "Heel flat, extended leg forward, control the whole descent.",
+   "muscles": [
+    "quads",
+    "glutes",
+    "balance"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "agi"
+  },
+  {
+   "id": "glute_bridge",
+   "name": "Glute Bridge",
+   "cue": "Heels close to hips, drive up and squeeze glutes at the top.",
+   "muscles": [
+    "glutes",
+    "hamstrings"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "single_leg_glute_bridge",
+   "name": "Single-Leg Glute Bridge",
+   "cue": "One leg extended, hips level, push through the planted heel.",
+   "muscles": [
+    "glutes",
+    "hamstrings"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "rdl_11",
+   "name": "Romanian Deadlift (11.3 kg)",
+   "cue": "Soft knees, push hips back, dumbbells slide down your thighs.",
+   "muscles": [
+    "hamstrings",
+    "glutes",
+    "back"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "slow_rdl_11",
+   "name": "Slow Romanian Deadlift (11.3 kg)",
+   "cue": "Lower for a 3-count, flat back, stand by driving hips forward.",
+   "muscles": [
+    "hamstrings",
+    "glutes",
+    "back"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "single_leg_rdl_5",
+   "name": "Single-Leg RDL (5 kg)",
+   "cue": "Hinge on one leg, back leg and torso move together, hips square.",
+   "muscles": [
+    "hamstrings",
+    "glutes",
+    "balance"
+   ],
+   "equipment": "db5",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "single_leg_rdl_11",
+   "name": "Single-Leg RDL (11.3 kg)",
+   "cue": "Hinge on one leg, neutral spine, keep the weight close.",
+   "muscles": [
+    "hamstrings",
+    "glutes",
+    "balance"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "single_leg_rdl_11_pause",
+   "name": "Single-Leg RDL Pause (11.3 kg)",
+   "cue": "Pause 2 seconds at the bottom, then stand tall without wobbling.",
+   "muscles": [
+    "hamstrings",
+    "glutes",
+    "balance"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "assisted_nordic_negative",
+   "name": "Assisted Nordic Negative",
+   "cue": "Anchor feet under a heavy couch, lower slowly and catch yourself with your hands.",
+   "muscles": [
+    "hamstrings"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "db_row_5",
+   "name": "Two-Arm Dumbbell Row (5 kg)",
+   "cue": "Hinge forward with flat back, pull elbows to your hips.",
+   "muscles": [
+    "back",
+    "biceps"
+   ],
+   "equipment": "db5",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "db_row_11",
+   "name": "Two-Arm Dumbbell Row (11.3 kg)",
+   "cue": "Flat back, pull elbows past your ribs, pause and lower slowly.",
+   "muscles": [
+    "back",
+    "biceps"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "single_arm_row_11",
+   "name": "Single-Arm Row (11.3 kg)",
+   "cue": "Free hand on a chair, keep hips square, pull to your hip.",
+   "muscles": [
+    "back",
+    "biceps"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "slow_row_11",
+   "name": "Slow-Eccentric Row (11.3 kg)",
+   "cue": "Pull in one second, lower for three seconds.",
+   "muscles": [
+    "back",
+    "biceps"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "table_row",
+   "name": "Table Row",
+   "cue": "Lie under a sturdy table, body straight, pull your chest to the edge.",
+   "muscles": [
+    "back",
+    "biceps"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "table_row_feet_elevated",
+   "name": "Table Row (Feet Elevated)",
+   "cue": "Feet on a chair, body rigid, pull chest to the edge.",
+   "muscles": [
+    "back",
+    "biceps",
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "pause_single_arm_row_11",
+   "name": "Pause Single-Arm Row (11.3 kg)",
+   "cue": "Hold the top for 2 seconds, keep your torso still.",
+   "muscles": [
+    "back",
+    "biceps"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "assisted_single_arm_table_row",
+   "name": "Assisted Single-Arm Table Row",
+   "cue": "Pull with one arm, the other hand lightly helps, stay rigid.",
+   "muscles": [
+    "back",
+    "biceps",
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "plank",
+   "name": "Plank",
+   "cue": "Forearms down, ribs tucked, squeeze glutes, breathe steadily.",
+   "muscles": [
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "vit"
+  },
+  {
+   "id": "long_lever_plank",
+   "name": "Long-Lever Plank",
+   "cue": "Elbows ahead of shoulders, keep the body in one line.",
+   "muscles": [
+    "core",
+    "shoulders"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "vit"
+  },
+  {
+   "id": "hollow_hold",
+   "name": "Hollow Hold",
+   "cue": "Lower back pressed to the floor, arms and legs reaching long.",
+   "muscles": [
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "vit"
+  },
+  {
+   "id": "dead_bug",
+   "name": "Dead Bug",
+   "cue": "Lower back flat, move opposite arm and leg slowly.",
+   "muscles": [
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "vit"
+  },
+  {
+   "id": "lying_leg_raise",
+   "name": "Lying Leg Raise",
+   "cue": "Back flat, lower legs slowly without arching.",
+   "muscles": [
+    "core",
+    "hip flexors"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "vit"
+  },
+  {
+   "id": "hollow_rock",
+   "name": "Hollow Rock",
+   "cue": "Hold the hollow shape and rock as one solid piece.",
+   "muscles": [
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "vit"
+  },
+  {
+   "id": "side_plank",
+   "name": "Side Plank",
+   "cue": "Stack feet, lift hips high, body in a straight line.",
+   "muscles": [
+    "obliques",
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "vit"
+  },
+  {
+   "id": "l_sit_tuck_chairs",
+   "name": "L-Sit Tuck on Chairs",
+   "cue": "Press down on two chairs, shoulders low, knees tucked up.",
+   "muscles": [
+    "core",
+    "triceps"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "vit"
+  },
+  {
+   "id": "jumping_jacks",
+   "name": "Jumping Jacks",
+   "cue": "Land softly on the balls of your feet, steady rhythm.",
+   "muscles": [
+    "full body"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "agi"
+  },
+  {
+   "id": "high_knees",
+   "name": "High Knees",
+   "cue": "Drive knees to hip height, stay tall, quick light feet.",
+   "muscles": [
+    "legs",
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "agi"
+  },
+  {
+   "id": "mountain_climbers",
+   "name": "Mountain Climbers",
+   "cue": "Shoulders over wrists, drive knees in quickly, hips low.",
+   "muscles": [
+    "core",
+    "legs"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "agi"
+  },
+  {
+   "id": "squat_thrusts",
+   "name": "Squat Thrusts",
+   "cue": "Hands under shoulders, jump feet back and in, keep hips low.",
+   "muscles": [
+    "full body"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "agi"
+  },
+  {
+   "id": "burpees",
+   "name": "Burpees",
+   "cue": "Chest to the floor, jump up, land softly with soft knees.",
+   "muscles": [
+    "full body"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "agi"
+  },
+  {
+   "id": "burpee_tuck",
+   "name": "Burpee with Tuck Jump",
+   "cue": "Tuck the knees up at the jump, land softly and reset.",
+   "muscles": [
+    "full body"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "agi"
+  },
+  {
+   "id": "interval_walk_run",
+   "name": "Interval Walk-Run",
+   "cue": "Run easy for the interval, then walk to recover, relaxed breathing.",
+   "muscles": [
+    "legs",
+    "heart"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "vit"
+  },
+  {
+   "id": "run",
+   "name": "Run",
+   "cue": "Easy conversational pace, light steps, relaxed shoulders.",
+   "muscles": [
+    "legs",
+    "heart"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "vit"
+  },
+  {
+   "id": "lateral_raise_2",
+   "name": "Lateral Raise (2 kg)",
+   "cue": "Soft elbows, raise to shoulder height, no shrugging.",
+   "muscles": [
+    "shoulders"
+   ],
+   "equipment": "db2",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "front_raise_2",
+   "name": "Front Raise (2 kg)",
+   "cue": "Raise to eye level, no swinging, lower slowly.",
+   "muscles": [
+    "shoulders"
+   ],
+   "equipment": "db2",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "db_press_5",
+   "name": "Dumbbell Press (5 kg)",
+   "cue": "Ribs down, press overhead in a slight arc, lock out gently.",
+   "muscles": [
+    "shoulders",
+    "triceps"
+   ],
+   "equipment": "db5",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "arnold_press_5",
+   "name": "Arnold Press (5 kg)",
+   "cue": "Rotate palms as you press, smooth and controlled.",
+   "muscles": [
+    "shoulders",
+    "triceps"
+   ],
+   "equipment": "db5",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "pike_push_up",
+   "name": "Pike Push-Up",
+   "cue": "Hips high, head moves between the hands, elbows forward.",
+   "muscles": [
+    "shoulders",
+    "triceps"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "elevated_pike_push_up",
+   "name": "Elevated Pike Push-Up",
+   "cue": "Feet on a chair, hips over shoulders, lower head toward floor.",
+   "muscles": [
+    "shoulders",
+    "triceps"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "wall_walk_hold",
+   "name": "Wall-Walk Hold",
+   "cue": "Walk feet up the wall, hold with ribs tucked and arms straight.",
+   "muscles": [
+    "shoulders",
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "str"
+  },
+  {
+   "id": "wall_handstand_hold",
+   "name": "Wall Handstand Hold",
+   "cue": "Belly to the wall, push tall through the shoulders, squeeze glutes.",
+   "muscles": [
+    "shoulders",
+    "core"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "str"
+  },
+  {
+   "id": "curl_5",
+   "name": "Dumbbell Curl (5 kg)",
+   "cue": "Elbows pinned to your sides, no swinging.",
+   "muscles": [
+    "biceps"
+   ],
+   "equipment": "db5",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "hammer_curl_5",
+   "name": "Hammer Curl (5 kg)",
+   "cue": "Palms facing in, elbows still, lower under control.",
+   "muscles": [
+    "biceps",
+    "forearms"
+   ],
+   "equipment": "db5",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "curl_11",
+   "name": "Dumbbell Curl (11.3 kg)",
+   "cue": "Keep elbows fixed, squeeze at the top, lower slowly.",
+   "muscles": [
+    "biceps"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "chair_dip",
+   "name": "Chair Dip",
+   "cue": "Hands on a chair edge, elbows back, shoulders away from ears.",
+   "muscles": [
+    "triceps",
+    "chest"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "close_push_up",
+   "name": "Close Push-Up",
+   "cue": "Hands under shoulders, elbows brushing your sides.",
+   "muscles": [
+    "triceps",
+    "chest"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "tempo_curl_11",
+   "name": "Tempo Curl (11.3 kg)",
+   "cue": "Curl up in 1 second, lower in 3 seconds.",
+   "muscles": [
+    "biceps"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "slow_chair_dip",
+   "name": "Slow Chair Dip",
+   "cue": "Lower for a 3-count, press up without locking hard.",
+   "muscles": [
+    "triceps",
+    "chest"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "diamond_to_close_push_up",
+   "name": "Diamond-to-Close Push-Up",
+   "cue": "Do diamond reps, then widen to close hands without resting.",
+   "muscles": [
+    "triceps",
+    "chest"
+   ],
+   "equipment": "bodyweight",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
+   "id": "brisk_walk",
+   "name": "Brisk Walk",
+   "cue": "Walk fast enough to talk but not sing, arms swinging.",
+   "muscles": [
+    "legs",
+    "heart"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "vit"
+  },
+  {
+   "id": "mobility_flow",
+   "name": "Mobility Flow",
+   "cue": "Move slowly through each position and breathe out into the stretch.",
+   "muscles": [
+    "full body"
+   ],
+   "equipment": "bodyweight",
+   "measure": "seconds",
+   "stat": "sen"
+  }
+ ],
+ "ladders": [
+  {
+   "id": "push",
+   "family": "push",
+   "steps": [
+    "wall_push_up",
+    "incline_push_up",
+    "knee_push_up",
+    "push_up",
+    "slow_push_up",
+    "decline_push_up",
+    "diamond_push_up",
+    "assisted_archer_push_up",
+    "archer_push_up",
+    "decline_archer_push_up",
+    "pseudo_planche_push_up"
+   ]
+  },
+  {
+   "id": "squat",
+   "family": "squat",
+   "steps": [
+    "bodyweight_squat",
+    "goblet_squat_5",
+    "goblet_squat_11",
+    "split_squat",
+    "split_squat_11",
+    "bulgarian_split_squat",
+    "bulgarian_split_squat_11",
+    "skater_squat",
+    "box_pistol_squat",
+    "assisted_pistol_squat",
+    "pistol_squat"
+   ]
+  },
+  {
+   "id": "hinge",
+   "family": "hinge",
+   "steps": [
+    "glute_bridge",
+    "single_leg_glute_bridge",
+    "rdl_11",
+    "slow_rdl_11",
+    "single_leg_rdl_5",
+    "single_leg_rdl_11",
+    "single_leg_rdl_11_pause",
+    "assisted_nordic_negative"
+   ]
+  },
+  {
+   "id": "pull",
+   "family": "pull",
+   "steps": [
+    "db_row_5",
+    "db_row_11",
+    "single_arm_row_11",
+    "slow_row_11",
+    "table_row",
+    "table_row_feet_elevated",
+    "pause_single_arm_row_11",
+    "assisted_single_arm_table_row"
+   ]
+  },
+  {
+   "id": "core",
+   "family": "core",
+   "steps": [
+    "plank",
+    "long_lever_plank",
+    "hollow_hold",
+    "dead_bug",
+    "lying_leg_raise",
+    "hollow_rock",
+    "side_plank",
+    "l_sit_tuck_chairs"
+   ]
+  },
+  {
+   "id": "conditioning",
+   "family": "conditioning",
+   "steps": [
+    "jumping_jacks",
+    "high_knees",
+    "mountain_climbers",
+    "squat_thrusts",
+    "burpees",
+    "burpee_tuck",
+    "interval_walk_run",
+    "run"
+   ]
+  },
+  {
+   "id": "shoulder",
+   "family": "shoulder",
+   "steps": [
+    "lateral_raise_2",
+    "front_raise_2",
+    "db_press_5",
+    "arnold_press_5",
+    "pike_push_up",
+    "elevated_pike_push_up",
+    "wall_walk_hold",
+    "wall_handstand_hold"
+   ]
+  },
+  {
+   "id": "arms",
+   "family": "arms",
+   "steps": [
+    "curl_5",
+    "hammer_curl_5",
+    "curl_11",
+    "chair_dip",
+    "close_push_up",
+    "tempo_curl_11",
+    "slow_chair_dip",
+    "diamond_to_close_push_up"
+   ]
+  }
+ ]
+}
