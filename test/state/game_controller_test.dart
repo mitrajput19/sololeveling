@@ -6,6 +6,8 @@ import 'package:arise/data/memory_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
+import 'package:arise/domain/system_directive.dart';
+import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,10 +22,26 @@ class FakeNotifier implements SystemNotifier {
   Future<void> reschedule({
     required LocalDate today,
     required Set<LocalDate> clearedDates,
+    Map<String, String> todayWarnings = const {},
   }) async {
     calls.add(today);
     lastCleared = clearedDates;
   }
+}
+
+class FakeBrain implements SystemBrain {
+  FakeBrain(this.directive, {this.verdictText});
+  final SystemDirective? directive;
+  final String? verdictText;
+  int directiveCalls = 0;
+  @override
+  Future<SystemDirective?> dailyDirective(Map<String, dynamic> c) async {
+    directiveCalls++;
+    return directive;
+  }
+
+  @override
+  Future<String?> verdict(Map<String, dynamic> c) async => verdictText;
 }
 
 class CountingRepository extends MemoryRepository {
@@ -59,6 +77,7 @@ void main() {
     MemoryRepository repo,
     FixedClock clock, [
     SystemNotifier? n,
+    SystemBrain? brain,
   ]) {
     final c = ProviderContainer(
       overrides: [
@@ -66,6 +85,7 @@ void main() {
         repositoryProvider.overrideWithValue(repo),
         libraryProvider.overrideWith((ref) async => lib),
         notificationServiceProvider.overrideWithValue(n ?? FakeNotifier()),
+        if (brain != null) systemBrainProvider.overrideWithValue(brain),
       ],
     );
     addTearDown(c.dispose);
@@ -94,6 +114,65 @@ void main() {
 
   PlayerState seeded({DateTime? created, int xp = 0}) =>
       PlayerState.initial(created ?? day1).copyWith(totalXp: xp);
+
+  group('AI System', () {
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+    test('directive reshapes the unstarted quest once per day', () async {
+      final repo = MemoryRepository();
+      final brain = FakeBrain(
+        const SystemDirective(
+          brief: 'Your streak is noted.',
+          repScale: 1.25,
+          warnings: {'finalWarning': 'Last chance.'},
+        ),
+      );
+      final n = _WarningNotifier();
+      final c = make(repo, FixedClock(day1), n, brain);
+      final before = (await view(c)).today.quest!;
+      await settle();
+      await ctl(c).refresh();
+      await settle();
+      final v = await view(c);
+      expect(v.today.directive!.brief, 'Your streak is noted.');
+      expect(v.today.quest, isNot(before));
+      expect(brain.directiveCalls, 1);
+      expect(n.lastWarnings, {'finalWarning': 'Last chance.'});
+      final saved = (await repo.loadDays(from: v.today.date))[v.today.date]!;
+      expect(saved.directive, v.today.directive);
+    });
+
+    test('null directive keeps the rule-based quest', () async {
+      final c = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        null,
+        FakeBrain(null),
+      );
+      final before = (await view(c)).today.quest;
+      await settle();
+      final v = await view(c);
+      expect(v.today.directive, isNull);
+      expect(v.today.quest, before);
+    });
+
+    test('verdict after finishing raises an event', () async {
+      final c = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        null,
+        FakeBrain(null, verdictText: 'Targets met. Barely.'),
+      );
+      await view(c);
+      await ctl(c).startQuest(QuestKind.normal);
+      await logAll(c);
+      await ctl(c).finishQuest();
+      await settle();
+      final v = await view(c);
+      expect(v.today.directive!.verdict, 'Targets met. Barely.');
+      expect(v.pendingEvents, contains('verdict'));
+    });
+  });
 
   test('fresh player gets normal push quest day 1', () async {
     final repo = MemoryRepository();
@@ -474,21 +553,25 @@ void main() {
     expect(repo.playerWrites, 0);
   });
 
-  test('logSet after the game day rolled over never writes the old day',
-      () async {
-    final repo = MemoryRepository();
-    final clock = FixedClock(day1);
-    final c = make(repo, clock);
-    await view(c);
-    await ctl(c).startQuest(QuestKind.normal);
-    await ctl(c).logSet(0, reps: 5);
-    final oldDay = repo.days[LocalDate(2026, 11, 26)]!;
-    clock.time = DateTime(2026, 11, 27, 10);
-    await expectLater(ctl(c).logSet(1, reps: 5), throwsStateError);
-    expect(repo.days[LocalDate(2026, 11, 26)]!.quest!.sets[1].loggedReps,
-        oldDay.quest!.sets[1].loggedReps);
-    expect((await view(c)).today.date, LocalDate(2026, 11, 27));
-  });
+  test(
+    'logSet after the game day rolled over never writes the old day',
+    () async {
+      final repo = MemoryRepository();
+      final clock = FixedClock(day1);
+      final c = make(repo, clock);
+      await view(c);
+      await ctl(c).startQuest(QuestKind.normal);
+      await ctl(c).logSet(0, reps: 5);
+      final oldDay = repo.days[LocalDate(2026, 11, 26)]!;
+      clock.time = DateTime(2026, 11, 27, 10);
+      await expectLater(ctl(c).logSet(1, reps: 5), throwsStateError);
+      expect(
+        repo.days[LocalDate(2026, 11, 26)]!.quest!.sets[1].loggedReps,
+        oldDay.quest!.sets[1].loggedReps,
+      );
+      expect((await view(c)).today.date, LocalDate(2026, 11, 27));
+    },
+  );
 
   test('owed penalty keeps today out of clearedDates', () async {
     final repo = MemoryRepository();
@@ -525,4 +608,17 @@ void main() {
       before.totalXp + rewardXp(QuestKind.normal, streak: before.streak),
     );
   });
+}
+
+class _WarningNotifier extends FakeNotifier {
+  Map<String, String> lastWarnings = const {};
+  @override
+  Future<void> reschedule({
+    required LocalDate today,
+    required Set<LocalDate> clearedDates,
+    Map<String, String> todayWarnings = const {},
+  }) async {
+    lastWarnings = todayWarnings;
+    await super.reschedule(today: today, clearedDates: clearedDates);
+  }
 }

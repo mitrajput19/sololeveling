@@ -25,7 +25,8 @@ void main() {
   test('PlayerState initial round-trips', () {
     final p = PlayerState.initial(DateTime(2026, 11, 28));
     final back = PlayerState.fromJson(
-        jsonDecode(jsonEncode(p.toJson())) as Map<String, dynamic>);
+      jsonDecode(jsonEncode(p.toJson())) as Map<String, dynamic>,
+    );
     expect(back, equals(p));
   });
 
@@ -38,7 +39,9 @@ void main() {
       streak: 12,
       totalClears: 40,
       rotationIndex: 2,
-      ladders: {'pushup': const LadderPosition(step: 2, reps: 15, hitStreak: 1)},
+      ladders: {
+        'pushup': const LadderPosition(step: 2, reps: 15, hitStreak: 1),
+      },
       titles: {'b', 'a'},
       lastClosedDate: const LocalDate(2026, 11, 27),
       todayStatus: TodayStatus.penaltyZone,
@@ -63,12 +66,17 @@ void main() {
   test('ExerciseSet done / amrap', () {
     expect(const ExerciseSet(exerciseId: 'x', targetReps: 10).done, false);
     expect(
-        const ExerciseSet(exerciseId: 'x', targetReps: 10, loggedReps: 8).done,
-        true);
+      const ExerciseSet(exerciseId: 'x', targetReps: 10, loggedReps: 8).done,
+      true,
+    );
     expect(
-        const ExerciseSet(exerciseId: 'x', targetSeconds: 30, loggedSeconds: 30)
-            .done,
-        true);
+      const ExerciseSet(
+        exerciseId: 'x',
+        targetSeconds: 30,
+        loggedSeconds: 30,
+      ).done,
+      true,
+    );
     expect(const ExerciseSet(exerciseId: 'x').amrap, false);
   });
 
@@ -96,14 +104,20 @@ void main() {
       restCheckIn: true,
     );
     final back = DayRecord.fromJson(
-        jsonDecode(jsonEncode(r.toJson())) as Map<String, dynamic>);
+      jsonDecode(jsonEncode(r.toJson())) as Map<String, dynamic>,
+    );
     expect(back, equals(r));
     expect(back.hashCode, r.hashCode);
 
-    final empty = DayRecord(date: const LocalDate(2026, 11, 29), timeZone: 'UTC');
+    final empty = DayRecord(
+      date: const LocalDate(2026, 11, 29),
+      timeZone: 'UTC',
+    );
     expect(
-        DayRecord.fromJson(
-            jsonDecode(jsonEncode(empty.toJson())) as Map<String, dynamic>),
-        equals(empty));
+      DayRecord.fromJson(
+        jsonDecode(jsonEncode(empty.toJson())) as Map<String, dynamic>,
+      ),
+      equals(empty),
+    );
   });
 }

@@ -18,8 +18,8 @@ class ThrowingNotifier implements SystemNotifier {
   Future<void> reschedule({
     required LocalDate today,
     required Set<LocalDate> clearedDates,
-  }) async =>
-      throw Exception('schedule');
+    Map<String, String> todayWarnings = const {},
+  }) async => throw Exception('schedule');
 }
 
 void main() {
@@ -30,12 +30,14 @@ void main() {
 
   test('notification failure never fails refresh or finishQuest', () async {
     final repo = MemoryRepository();
-    final c = ProviderContainer(overrides: [
-      clockProvider.overrideWithValue(FixedClock(now)),
-      repositoryProvider.overrideWithValue(repo),
-      libraryProvider.overrideWith((ref) async => lib),
-      notificationServiceProvider.overrideWithValue(ThrowingNotifier()),
-    ]);
+    final c = ProviderContainer(
+      overrides: [
+        clockProvider.overrideWithValue(FixedClock(now)),
+        repositoryProvider.overrideWithValue(repo),
+        libraryProvider.overrideWith((ref) async => lib),
+        notificationServiceProvider.overrideWithValue(ThrowingNotifier()),
+      ],
+    );
     addTearDown(c.dispose);
     final ctl = c.read(gameControllerProvider.notifier);
     await c.read(gameControllerProvider.future);
@@ -48,21 +50,28 @@ void main() {
 
   test('rebuild clears queued events', () async {
     final repo = MemoryRepository()
-      ..player = PlayerState.initial(now)
-          .copyWith(totalXp: cumulativeXpForLevel(2) - 1);
-    final c = ProviderContainer(overrides: [
-      clockProvider.overrideWithValue(FixedClock(now)),
-      repositoryProvider.overrideWithValue(repo),
-      libraryProvider.overrideWith((ref) async => lib),
-    ]);
+      ..player = PlayerState.initial(
+        now,
+      ).copyWith(totalXp: cumulativeXpForLevel(2) - 1);
+    final c = ProviderContainer(
+      overrides: [
+        clockProvider.overrideWithValue(FixedClock(now)),
+        repositoryProvider.overrideWithValue(repo),
+        libraryProvider.overrideWith((ref) async => lib),
+      ],
+    );
     addTearDown(c.dispose);
     await c.read(gameControllerProvider.future);
     await c.read(gameControllerProvider.notifier).completeAwakening();
-    expect((await c.read(gameControllerProvider.future)).pendingEvents,
-        contains('levelUp:2'));
+    expect(
+      (await c.read(gameControllerProvider.future)).pendingEvents,
+      contains('levelUp:2'),
+    );
     // Rebuild (as on a user switch) must drop the queued events.
     c.invalidate(gameControllerProvider);
-    expect((await c.read(gameControllerProvider.future)).pendingEvents,
-        isEmpty);
+    expect(
+      (await c.read(gameControllerProvider.future)).pendingEvents,
+      isEmpty,
+    );
   });
 }

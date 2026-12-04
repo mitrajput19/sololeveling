@@ -24,16 +24,17 @@ const Map<String, int> sessionsPerWeek = {
   'squat': 2,
   'hinge': 2,
   'pull': 2,
-  'conditioning': 2,
+  'conditioning': 6,
   'shoulder': 4,
   'arms': 4,
-  'core': 6,
 };
 
 const Map<Focus, List<String>> _composition = {
-  Focus.push: ['push', 'shoulder', 'core', 'arms'],
-  Focus.legs: ['squat', 'hinge', 'core', 'conditioning'],
-  Focus.pull: ['pull', 'shoulder', 'arms', 'core'],
+  // No direct core work by design: fat loss comes from conditioning and
+  // diet, and compound moves train the trunk anyway.
+  Focus.push: ['push', 'shoulder', 'arms', 'conditioning'],
+  Focus.legs: ['squat', 'hinge', 'conditioning'],
+  Focus.pull: ['pull', 'shoulder', 'arms', 'conditioning'],
 };
 
 const int _finisherRounds = 3;
@@ -142,15 +143,6 @@ List<ExerciseSet> _flatten(List<_Block> blocks, Focus focus) {
       sets.add(b.make());
     }
   }
-  // Start tiny: on push/pull days one core set goes first; legs already
-  // start with the squat ladder.
-  if (focus == Focus.push || focus == Focus.pull) {
-    final core = blocks.where((b) => b.ladderId == 'core').firstOrNull;
-    if (core != null) {
-      final i = sets.indexWhere((s) => s.exerciseId == core.exerciseId);
-      if (i > 0) sets.insert(0, sets.removeAt(i));
-    }
-  }
   for (final b in blocks.where((b) => b.strength)) {
     final last = sets.lastIndexWhere((s) => s.exerciseId == b.exerciseId);
     if (last > 0) sets[last] = sets[last].copyWith(amrap: true);
@@ -169,7 +161,7 @@ QuestPlan buildQuest(
   bool recoveryWeek = false,
 }) {
   // Validate fixed-circuit ids at build time (throws on a bad id).
-  final plank = lib.byId('plank').id;
+  final highKnees = lib.byId('high_knees').id;
   final burpees = lib.byId('burpees').id;
   final bwSquat = lib.byId('bodyweight_squat').id;
   switch (kind) {
@@ -191,7 +183,7 @@ QuestPlan buildQuest(
         for (var r = 0; r < 3; r++) ...[
           ExerciseSet(exerciseId: push.exerciseId, targetReps: 8),
           ExerciseSet(exerciseId: squat.exerciseId, targetReps: 10),
-          ExerciseSet(exerciseId: plank, targetSeconds: 20),
+          ExerciseSet(exerciseId: highKnees, targetSeconds: 20),
         ],
       ]);
     case QuestKind.penalty:
@@ -199,7 +191,7 @@ QuestPlan buildQuest(
         for (var r = 0; r < 4; r++) ...[
           ExerciseSet(exerciseId: burpees, targetReps: 8),
           ExerciseSet(exerciseId: bwSquat, targetReps: 15),
-          ExerciseSet(exerciseId: plank, targetSeconds: 30),
+          ExerciseSet(exerciseId: highKnees, targetSeconds: 30),
         ],
       ]);
     case QuestKind.normal:

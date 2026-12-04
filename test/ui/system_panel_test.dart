@@ -20,12 +20,12 @@ double contrast(Color a, Color b) {
 }
 
 Widget _wrap(Widget child, {bool disableAnimations = false}) => MaterialApp(
-      theme: ariseTheme(useGoogleFonts: false),
-      home: MediaQuery(
-        data: MediaQueryData(disableAnimations: disableAnimations),
-        child: Scaffold(body: child),
-      ),
-    );
+  theme: ariseTheme(useGoogleFonts: false),
+  home: MediaQuery(
+    data: MediaQueryData(disableAnimations: disableAnimations),
+    child: Scaffold(body: child),
+  ),
+);
 
 void main() {
   setUp(() {
@@ -33,33 +33,47 @@ void main() {
   });
 
   test('button text on danger/gold/accent fills is at least 4.5:1', () {
-    expect(contrast(AriseColors.onDanger, AriseColors.danger),
-        greaterThanOrEqualTo(4.5));
-    expect(contrast(AriseColors.onGold, AriseColors.gold),
-        greaterThanOrEqualTo(4.5));
-    expect(contrast(AriseColors.background, AriseColors.accent),
-        greaterThanOrEqualTo(4.5));
+    expect(
+      contrast(AriseColors.onDanger, AriseColors.danger),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      contrast(AriseColors.onGold, AriseColors.gold),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      contrast(AriseColors.background, AriseColors.accent),
+      greaterThanOrEqualTo(4.5),
+    );
   });
 
   test('text contrast vs background is at least 4.5:1', () {
-    expect(contrast(AriseColors.textPrimary, AriseColors.background),
-        greaterThanOrEqualTo(4.5));
-    expect(contrast(AriseColors.textSecondary, AriseColors.background),
-        greaterThanOrEqualTo(4.5));
+    expect(
+      contrast(AriseColors.textPrimary, AriseColors.background),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      contrast(AriseColors.textSecondary, AriseColors.background),
+      greaterThanOrEqualTo(4.5),
+    );
   });
 
   testWidgets('SystemPanel renders title and child', (tester) async {
     await tester.pumpWidget(
-        _wrap(const SystemPanel(title: 'QUEST INFO', child: Text('x'))));
+      _wrap(const SystemPanel(title: 'QUEST INFO', child: Text('x'))),
+    );
     await tester.pumpAndSettle();
     expect(find.text('QUEST INFO'), findsOneWidget);
     expect(find.text('x'), findsOneWidget);
   });
 
   testWidgets('SystemPanel has no animation when disabled', (tester) async {
-    await tester.pumpWidget(_wrap(
+    await tester.pumpWidget(
+      _wrap(
         const SystemPanel(title: 'T', child: Text('x')),
-        disableAnimations: true));
+        disableAnimations: true,
+      ),
+    );
     expect(tester.hasRunningAnimations, isFalse);
   });
 
@@ -69,10 +83,12 @@ void main() {
     expect(find.text('[SYSTEM] hi'), findsOneWidget);
   });
 
-  testWidgets('SystemMessage shows full text immediately when disabled',
-      (tester) async {
+  testWidgets('SystemMessage shows full text immediately when disabled', (
+    tester,
+  ) async {
     await tester.pumpWidget(
-        _wrap(const SystemMessage('[SYSTEM] hi'), disableAnimations: true));
+      _wrap(const SystemMessage('[SYSTEM] hi'), disableAnimations: true),
+    );
     expect(find.text('[SYSTEM] hi'), findsOneWidget);
   });
 }

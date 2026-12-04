@@ -1,3 +1,4 @@
+import 'package:arise/domain/system_directive.dart';
 import 'package:arise/core/local_date.dart';
 
 enum StatType { str, agi, vit, sen }
@@ -256,6 +257,7 @@ class DayRecord {
     required this.timeZone,
     this.awakeningDone = false,
     this.restCheckIn = false,
+    this.directive,
   });
 
   factory DayRecord.fromJson(Map<String, dynamic> j) => DayRecord(
@@ -277,6 +279,11 @@ class DayRecord {
     timeZone: j['timeZone'] as String,
     awakeningDone: (j['awakeningDone'] as bool?) ?? false,
     restCheckIn: (j['restCheckIn'] as bool?) ?? false,
+    directive: j['directive'] is Map
+        ? SystemDirective.fromJson(
+            Map<String, dynamic>.from(j['directive'] as Map),
+          )
+        : null,
   );
 
   final LocalDate date;
@@ -290,6 +297,9 @@ class DayRecord {
   final bool awakeningDone;
   final bool restCheckIn;
 
+  /// The AI System's orders for this day (null: rule-based day).
+  final SystemDirective? directive;
+
   DayRecord copyWith({
     LocalDate? date,
     Object? outcome = _unset,
@@ -301,6 +311,7 @@ class DayRecord {
     String? timeZone,
     bool? awakeningDone,
     bool? restCheckIn,
+    Object? directive = _unset,
   }) => DayRecord(
     date: date ?? this.date,
     outcome: identical(outcome, _unset) ? this.outcome : outcome as DayOutcome?,
@@ -318,6 +329,9 @@ class DayRecord {
     timeZone: timeZone ?? this.timeZone,
     awakeningDone: awakeningDone ?? this.awakeningDone,
     restCheckIn: restCheckIn ?? this.restCheckIn,
+    directive: identical(directive, _unset)
+        ? this.directive
+        : directive as SystemDirective?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -331,6 +345,7 @@ class DayRecord {
     'timeZone': timeZone,
     'awakeningDone': awakeningDone,
     'restCheckIn': restCheckIn,
+    'directive': directive?.toJson(),
   };
 
   @override
@@ -345,10 +360,12 @@ class DayRecord {
       other.finishedAt == finishedAt &&
       other.timeZone == timeZone &&
       other.awakeningDone == awakeningDone &&
-      other.restCheckIn == restCheckIn;
+      other.restCheckIn == restCheckIn &&
+      other.directive == directive;
 
   @override
   int get hashCode => Object.hash(
+    directive,
     date,
     outcome,
     quest,

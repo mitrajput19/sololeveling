@@ -11,8 +11,11 @@ class FakeAuth implements AuthService {
   @override
   Future<void> signInWithApple() async {}
   @override
-  Future<void> signInWithEmail(String email, String password,
-      {bool create = false}) async {}
+  Future<void> signInWithEmail(
+    String email,
+    String password, {
+    bool create = false,
+  }) async {}
   @override
   Future<void> signOut() async {}
 }
@@ -29,12 +32,12 @@ class FakeProbe implements ConnectivityProbe {
 }
 
 Widget app(FakeProbe probe) => ProviderScope(
-      overrides: [
-        authServiceProvider.overrideWithValue(FakeAuth()),
-        connectivityProvider.overrideWithValue(probe),
-      ],
-      child: const AriseApp(useGoogleFonts: false),
-    );
+  overrides: [
+    authServiceProvider.overrideWithValue(FakeAuth()),
+    connectivityProvider.overrideWithValue(probe),
+  ],
+  child: const AriseApp(useGoogleFonts: false),
+);
 
 void main() {
   testWidgets('offline first launch shows connect screen', (tester) async {
@@ -44,8 +47,9 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Retry'), findsOneWidget);
   });
 
-  testWidgets('retry re-probes and moves to sign in when online',
-      (tester) async {
+  testWidgets('retry re-probes and moves to sign in when online', (
+    tester,
+  ) async {
     final probe = FakeProbe(false);
     await tester.pumpWidget(app(probe));
     await tester.pumpAndSettle();

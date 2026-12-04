@@ -150,7 +150,25 @@ void main() {
       expect(legs.sets.first.exerciseId, 'bodyweight_squat');
       expect(ladderOf(legs.sets.last.exerciseId), 'conditioning');
       final push = buildQuest(QuestKind.normal, base, Focus.push, lib);
-      expect(ladderOf(push.sets.first.exerciseId), 'core');
+      expect(ladderOf(push.sets.first.exerciseId), 'push');
+    });
+
+    test('no direct core work in any generated quest', () {
+      for (final kind in [
+        QuestKind.normal,
+        QuestKind.fatigued,
+        QuestKind.returnOfHunter,
+        QuestKind.emergency,
+        QuestKind.penalty,
+      ]) {
+        for (final f in [Focus.push, Focus.legs, Focus.pull]) {
+          final q = buildQuest(kind, at(Rank.b), f, lib);
+          for (final s in q.sets) {
+            expect(ladderOf(s.exerciseId), isNot('core'), reason: '$kind $f');
+            expect(s.exerciseId, isNot('plank'), reason: '$kind $f');
+          }
+        }
+      }
     });
 
     test('defaults: push starts at knee_push_up with repFloor', () {

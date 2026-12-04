@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:arise/core/local_date.dart';
 import 'package:arise/data/game_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
@@ -6,6 +8,7 @@ import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
 import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/rollover.dart';
+import 'package:arise/domain/system_directive.dart';
 import 'package:arise/domain/trials.dart';
 import 'package:arise/state/providers.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -15,9 +18,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 abstract class SystemNotifier {
   Future<void> requestPermission();
 
+  /// [todayWarnings] replaces today's warning texts (keys from
+  /// [directiveWarningKeys]); missing keys keep the built-in copy.
   Future<void> reschedule({
     required LocalDate today,
     required Set<LocalDate> clearedDates,
+    Map<String, String> todayWarnings = const {},
   });
 }
 
@@ -31,6 +37,7 @@ class NoopSystemNotifier implements SystemNotifier {
   Future<void> reschedule({
     required LocalDate today,
     required Set<LocalDate> clearedDates,
+    Map<String, String> todayWarnings = const {},
   }) async {}
 }
 
@@ -47,7 +54,8 @@ class GameView {
   final DayRecord today;
   final QuestPlan? activeQuest;
 
-  /// 'levelUp:12', 'rankUp:c', 'rankTrialAvailable:d', 'penalty', 'return', 'jobChange'.
+  /// 'levelUp:12', 'rankUp:c', 'rankTrialAvailable:d', 'penalty', 'return',
+  /// 'jobChange', 'verdict'.
   final List<String> pendingEvents;
 
   /// Loaded day records (about the last 60 days), keyed by game day.
@@ -77,6 +85,7 @@ class GameController extends AsyncNotifier<GameView> {
     // A user switch must never surface the previous user's events.
     _events.clear();
     await _load();
+    _consultLater();
     return _view();
   }
 
@@ -94,6 +103,7 @@ class GameController extends AsyncNotifier<GameView> {
         await _load();
         _emit();
       });
+      _consultLater();
     } finally {
       _refreshing = false;
     }
@@ -160,6 +170,64 @@ class GameController extends AsyncNotifier<GameView> {
   Future<void> _sync() async {
     await future;
     if (gameDay(_now()) != _today.date) await _load();
+  }
+
+  // ------------------------------------------------------------ AI System
+
+  LocalDate? _consultedFor;
+
+  void _consultLater() => unawaited(
+    _serial(_consult).catchError((Object e) {
+      debugPrint('System consult failed: $e');
+    }),
+  );
+
+  /// Asks the AI System for today's orders once per game day. The rule-based
+  /// quest stays in force when the AI is unreachable or out of bounds.
+  Future<void> _consult() async {
+    await future;
+    final date = _today.date;
+    if (_today.directive != null || _consultedFor == date) return;
+    _consultedFor = date;
+    final d = await ref
+        .read(systemBrainProvider)
+        .dailyDirective(_context(_today.quest));
+    if (d == null || _today.date != date || _today.directive != null) return;
+    final lib = await _lib();
+    var rec = _today.copyWith(directive: d);
+    // Only reshape quests the Player has not started yet.
+    if (rec.startedAt == null) {
+      if (rec.quest != null && rec.outcome == null) {
+        rec = rec.copyWith(quest: applyDirectiveToQuest(rec.quest!, d, lib));
+      }
+      if (rec.penaltyQuest != null && !rec.penaltyCleared) {
+        rec = rec.copyWith(
+          penaltyQuest: applyDirectiveToPenalty(rec.penaltyQuest!, d),
+        );
+      }
+    }
+    await _saveToday(rec);
+    await _reschedule();
+    _emit();
+  }
+
+  Map<String, dynamic> _context(QuestPlan? quest) => brainContext(
+    player: _player,
+    days: _days,
+    today: _today.date,
+    todaysQuest: quest,
+    penaltyOwed: _inPenalty,
+  );
+
+  /// Asks for a verdict on the quest just finished on [date].
+  Future<void> _judge(LocalDate date, QuestPlan quest) async {
+    await future;
+    final v = await ref.read(systemBrainProvider).verdict(_context(quest));
+    if (v == null || _today.date != date) return;
+    final d = (_today.directive ?? const SystemDirective()).withVerdict(v);
+    await _saveToday(_today.copyWith(directive: d));
+    _events.add('verdict');
+    _emit();
   }
 
   // ------------------------------------------------------------ plan logic
@@ -483,6 +551,12 @@ class GameController extends AsyncNotifier<GameView> {
     );
     await _reschedule();
     _emit();
+    final judgedDate = _today.date;
+    unawaited(
+      _serial(() => _judge(judgedDate, quest)).catchError((Object e) {
+        debugPrint('System verdict failed: $e');
+      }),
+    );
   }
 
   Future<void> completeAwakening() => _serial(() => _completeAwakening());
@@ -631,6 +705,7 @@ class GameController extends AsyncNotifier<GameView> {
                     !(d.date == _today.date && _inPenalty))
                   d.date,
             },
+            todayWarnings: _today.directive?.warnings ?? const {},
           );
     } catch (e) {
       debugPrint('reschedule failed: $e');

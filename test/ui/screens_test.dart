@@ -23,7 +23,11 @@ class FakeAuth implements AuthService {
   @override
   Future<void> signInWithApple() async {}
   @override
-  Future<void> signInWithEmail(String e, String p, {bool create = false}) async {}
+  Future<void> signInWithEmail(
+    String e,
+    String p, {
+    bool create = false,
+  }) async {}
   @override
   Future<void> signOut() async {}
 }
@@ -52,8 +56,9 @@ void main() {
           clockProvider.overrideWithValue(FixedClock(now)),
           repositoryProvider.overrideWithValue(repo),
           libraryProvider.overrideWith((ref) async => lib),
-          notificationServiceProvider
-              .overrideWithValue(const NoopSystemNotifier()),
+          notificationServiceProvider.overrideWithValue(
+            const NoopSystemNotifier(),
+          ),
           authServiceProvider.overrideWithValue(FakeAuth()),
         ],
         child: MaterialApp(
@@ -75,10 +80,13 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  testWidgets('penalty zone shown; Begin disabled until penalty cleared',
-      (tester) async {
+  testWidgets('penalty zone shown; Begin disabled until penalty cleared', (
+    tester,
+  ) async {
     await pumpApp(
-        tester, (p) => p.copyWith(todayStatus: TodayStatus.penaltyZone));
+      tester,
+      (p) => p.copyWith(todayStatus: TodayStatus.penaltyZone),
+    );
     expect(find.text(SystemCopy.penaltyZoneLabel), findsOneWidget);
     expect(filled(tester, SystemCopy.begin).onPressed, isNull);
 
@@ -91,16 +99,14 @@ void main() {
     expect(filled(tester, SystemCopy.begin).onPressed, isNotNull);
   });
 
-  testWidgets('runner shows only the first set, advances on Set complete',
-      (tester) async {
+  testWidgets('runner shows only the first set, advances on Set complete', (
+    tester,
+  ) async {
     await pumpApp(tester, (p) => p);
     await tapText(tester, SystemCopy.begin);
     final n = (await ProviderScope.containerOf(
-                tester.element(find.byType(MainShell, skipOffstage: false)))
-            .read(gameControllerProvider.future))
-        .activeQuest!
-        .sets
-        .length;
+      tester.element(find.byType(MainShell, skipOffstage: false)),
+    ).read(gameControllerProvider.future)).activeQuest!.sets.length;
     expect(find.text(SystemCopy.setOf(1, n)), findsOneWidget);
     expect(find.text(SystemCopy.setOf(2, n)), findsNothing);
     await tapText(tester, SystemCopy.setComplete);
@@ -108,8 +114,9 @@ void main() {
     expect(find.text(SystemCopy.setOf(2, n)), findsOneWidget);
   });
 
-  testWidgets('double-tapping Begin pushes exactly one runner route',
-      (tester) async {
+  testWidgets('double-tapping Begin pushes exactly one runner route', (
+    tester,
+  ) async {
     await pumpApp(tester, (p) => p);
     await tester.ensureVisible(find.text(SystemCopy.begin));
     await tester.tap(find.text(SystemCopy.begin));
@@ -123,7 +130,8 @@ void main() {
 
   test('StateError maps to System voice without "Bad state"', () {
     final m = SystemCopy.errorMessage(
-        StateError('Log at least one set before finishing'));
+      StateError('Log at least one set before finishing'),
+    );
     expect(m, startsWith('[SYSTEM]'));
     expect(m, isNot(contains('Bad state')));
   });
@@ -147,10 +155,13 @@ void main() {
     expect(find.text(SystemCopy.awakeningChip), findsNothing);
   });
 
-  testWidgets('level-up overlay appears after a finish that levels up',
-      (tester) async {
-    await pumpApp(tester,
-        (p) => p.copyWith(totalXp: cumulativeXpForLevel(2) - 1));
+  testWidgets('level-up overlay appears after a finish that levels up', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      (p) => p.copyWith(totalXp: cumulativeXpForLevel(2) - 1),
+    );
     await tapText(tester, SystemCopy.begin);
     await tapText(tester, SystemCopy.setComplete);
     await tapText(tester, SystemCopy.endEarly);

@@ -26,30 +26,47 @@ void main() {
   });
 
   test('trialPassed requires all', () {
-    expect(trialPassed(Rank.d, pushReps: 10, squats: 40, plankSeconds: 45),
-        isTrue);
-    expect(trialPassed(Rank.d, pushReps: 9, squats: 40, plankSeconds: 45),
-        isFalse);
-    expect(trialPassed(Rank.d, pushReps: 10, squats: 39, plankSeconds: 45),
-        isFalse);
-    expect(trialPassed(Rank.d, pushReps: 10, squats: 40, plankSeconds: 44),
-        isFalse);
     expect(
-        trialPassed(Rank.national,
-            pushReps: 50, squats: 110, plankSeconds: 210),
-        isFalse);
+      trialPassed(Rank.d, pushReps: 10, squats: 40, plankSeconds: 45),
+      isTrue,
+    );
     expect(
-        trialPassed(Rank.national,
-            pushReps: 50,
-            squats: 110,
-            plankSeconds: 210,
-            archerPerSide: 5,
-            elevatedPikeReps: 8),
-        isTrue);
+      trialPassed(Rank.d, pushReps: 9, squats: 40, plankSeconds: 45),
+      isFalse,
+    );
     expect(
-        trialPassed(Rank.monarch,
-            pushReps: 50, squats: 120, plankSeconds: 240, archerPerSide: 7),
-        isFalse);
+      trialPassed(Rank.d, pushReps: 10, squats: 39, plankSeconds: 45),
+      isFalse,
+    );
+    expect(
+      trialPassed(Rank.d, pushReps: 10, squats: 40, plankSeconds: 44),
+      isFalse,
+    );
+    expect(
+      trialPassed(Rank.national, pushReps: 50, squats: 110, plankSeconds: 210),
+      isFalse,
+    );
+    expect(
+      trialPassed(
+        Rank.national,
+        pushReps: 50,
+        squats: 110,
+        plankSeconds: 210,
+        archerPerSide: 5,
+        elevatedPikeReps: 8,
+      ),
+      isTrue,
+    );
+    expect(
+      trialPassed(
+        Rank.monarch,
+        pushReps: 50,
+        squats: 120,
+        plankSeconds: 240,
+        archerPerSide: 7,
+      ),
+      isFalse,
+    );
   });
 
   test('buildTrial plans', () {
@@ -61,11 +78,21 @@ void main() {
     expect(sq.targetSeconds, 120);
     expect(buildTrial(Rank.c, lib).sets.first.exerciseId, 'push_up');
     final nat = buildTrial(Rank.national, lib);
-    expect(nat.sets.map((s) => s.exerciseId),
-        containsAll(['archer_push_up', 'elevated_pike_push_up']));
+    expect(
+      nat.sets.map((s) => s.exerciseId),
+      containsAll(['archer_push_up', 'elevated_pike_push_up']),
+    );
     final mon = buildTrial(Rank.monarch, lib);
     expect(mon.sets.map((s) => s.exerciseId), contains('archer_push_up'));
-    for (final r in [Rank.d, Rank.c, Rank.b, Rank.a, Rank.s, Rank.national, Rank.monarch]) {
+    for (final r in [
+      Rank.d,
+      Rank.c,
+      Rank.b,
+      Rank.a,
+      Rank.s,
+      Rank.national,
+      Rank.monarch,
+    ]) {
       expect(buildTrial(r, lib).estimatedMinutes, lessThanOrEqualTo(35));
     }
   });
@@ -74,8 +101,7 @@ void main() {
     final p = base.copyWith(streak: 3);
     final win = applyTrialResult(p, Rank.d, true, today);
     expect(win.rank, Rank.d);
-    expect(win.totalXp,
-        p.totalXp + rewardXp(QuestKind.rankTrial, streak: 3));
+    expect(win.totalXp, p.totalXp + rewardXp(QuestKind.rankTrial, streak: 3));
     expect(win.titles, contains('Rank D Hunter'));
     final lose = applyTrialResult(p, Rank.d, false, today);
     expect(lose.rank, Rank.e);
@@ -86,9 +112,9 @@ void main() {
     expect(jobChangeUnlocked(base.copyWith(totalClears: 13)), isFalse);
     expect(jobChangeUnlocked(base.copyWith(totalClears: 14)), isTrue);
     expect(
-        jobChangeUnlocked(
-            base.copyWith(totalClears: 14, jobChangeDone: true)),
-        isFalse);
+      jobChangeUnlocked(base.copyWith(totalClears: 14, jobChangeDone: true)),
+      isFalse,
+    );
   });
 
   test('buildJobChange', () {
@@ -125,14 +151,21 @@ void main() {
       expect(monarchTrialUnlocked(m, start.addDays(363)), isFalse); // day 364
       expect(monarchTrialUnlocked(m, start.addDays(364)), isTrue); // day 365
       expect(
-          monarchTrialUnlocked(
-              base.copyWith(rank: Rank.national), start.addDays(400)),
-          isFalse);
+        monarchTrialUnlocked(
+          base.copyWith(rank: Rank.national),
+          start.addDays(400),
+        ),
+        isFalse,
+      );
     });
     test('pass only if all', () {
       bool t({int push = 50, int a = 10, int pi = 1, double km = 5.0}) =>
           monarchTrialPassed(
-              pushReps: push, archerPerSide: a, pistolPerLeg: pi, walkRunKm: km);
+            pushReps: push,
+            archerPerSide: a,
+            pistolPerLeg: pi,
+            walkRunKm: km,
+          );
       expect(t(), isTrue);
       expect(t(push: 49), isFalse);
       expect(t(a: 9), isFalse);
@@ -141,8 +174,11 @@ void main() {
     });
     test('plan and result', () {
       final q = buildMonarchTrial(lib);
-      expect(q.sets.map((s) => s.exerciseId),
-          ['push_up', 'archer_push_up', 'pistol_squat']);
+      expect(q.sets.map((s) => s.exerciseId), [
+        'push_up',
+        'archer_push_up',
+        'pistol_squat',
+      ]);
       expect(q.sets.every((s) => s.amrap), isTrue);
       final w = applyMonarchTrialResult(m, true, today);
       expect(w.titles, contains('Monarch'));

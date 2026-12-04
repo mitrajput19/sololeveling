@@ -29,8 +29,11 @@ class StreamAuth implements AuthService {
   @override
   Future<void> signInWithApple() async {}
   @override
-  Future<void> signInWithEmail(String email, String password,
-      {bool create = false}) async {}
+  Future<void> signInWithEmail(
+    String email,
+    String password, {
+    bool create = false,
+  }) async {}
   @override
   Future<void> signOut() async => emit(null);
 }
@@ -45,19 +48,24 @@ void main() {
   late ExerciseLibrary lib;
   setUpAll(() {
     lib = ExerciseLibrary.fromJson(
-        File('assets/exercises.json').readAsStringSync());
+      File('assets/exercises.json').readAsStringSync(),
+    );
   });
 
   testWidgets('signed-in uid routes to home placeholder', (tester) async {
     final auth = StreamAuth()..current = 'u1';
-    await tester.pumpWidget(ProviderScope(
-      overrides: [
-        authServiceProvider.overrideWithValue(auth),
-        connectivityProvider.overrideWithValue(OnlineProbe()),
-        repositoryFactoryProvider.overrideWithValue((_) => MemoryRepository()),
-      ],
-      child: const AriseApp(useGoogleFonts: false),
-    ));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authServiceProvider.overrideWithValue(auth),
+          connectivityProvider.overrideWithValue(OnlineProbe()),
+          repositoryFactoryProvider.overrideWithValue(
+            (_) => MemoryRepository(),
+          ),
+        ],
+        child: const AriseApp(useGoogleFonts: false),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('STATUS'), findsOneWidget);
   });
@@ -68,15 +76,19 @@ void main() {
     final b = MemoryRepository()
       ..player = PlayerState.initial(day1).copyWith(totalXp: 500);
     final auth = StreamAuth()..current = 'A';
-    final c = ProviderContainer(overrides: [
-      authServiceProvider.overrideWithValue(auth),
-      repositoryFactoryProvider
-          .overrideWithValue((uid) => uid == 'A' ? a : b),
-      clockProvider.overrideWithValue(FixedClock(day1)),
-      libraryProvider.overrideWith((ref) async => lib),
-      notificationServiceProvider
-          .overrideWithValue(const NoopSystemNotifier()),
-    ]);
+    final c = ProviderContainer(
+      overrides: [
+        authServiceProvider.overrideWithValue(auth),
+        repositoryFactoryProvider.overrideWithValue(
+          (uid) => uid == 'A' ? a : b,
+        ),
+        clockProvider.overrideWithValue(FixedClock(day1)),
+        libraryProvider.overrideWith((ref) async => lib),
+        notificationServiceProvider.overrideWithValue(
+          const NoopSystemNotifier(),
+        ),
+      ],
+    );
     addTearDown(c.dispose);
     c.listen(gameControllerProvider, (_, _) {});
     await c.read(authUidProvider.future);

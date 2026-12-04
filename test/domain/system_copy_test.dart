@@ -37,8 +37,10 @@ void main() {
   });
   test('auth error codes map to System copy', () {
     expect(SystemCopy.authErrorMessage('canceled'), isNull);
-    expect(SystemCopy.authErrorMessage('invalid-credential'),
-        SystemCopy.authErrorMessage('wrong-password'));
+    expect(
+      SystemCopy.authErrorMessage('invalid-credential'),
+      SystemCopy.authErrorMessage('wrong-password'),
+    );
     for (final code in [
       'wrong-password',
       'user-not-found',
@@ -49,7 +51,9 @@ void main() {
     ]) {
       expect(SystemCopy.authErrorMessage(code), startsWith('[SYSTEM]'));
     }
-    expect(SystemCopy.authErrorMessage('user-not-found'),
-        isNot(SystemCopy.authErrorMessage(null)));
+    expect(
+      SystemCopy.authErrorMessage('user-not-found'),
+      isNot(SystemCopy.authErrorMessage(null)),
+    );
   });
 }

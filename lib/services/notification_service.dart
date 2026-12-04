@@ -1,5 +1,6 @@
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/system_copy.dart';
+import 'package:arise/domain/system_directive.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -45,6 +46,7 @@ List<ScheduledMessage> planMessages({
   required int days,
   required Set<LocalDate> clearedDates,
   required bool awakeningEnabled,
+  Map<String, String> todayWarnings = const {},
 }) {
   final out = <ScheduledMessage>[];
   for (var i = 0; i < days; i++) {
@@ -64,7 +66,9 @@ List<ScheduledMessage> planMessages({
           id: dayNum * 10 + s,
           at: DateTime(date.year, date.month, date.day, slot.hour, slot.minute),
           title: slot.line.title,
-          body: slot.line.body,
+          body: i == 0 && s > 0
+              ? todayWarnings[directiveWarningKeys[s - 1]] ?? slot.line.body
+              : slot.line.body,
         ),
       );
     }
@@ -114,6 +118,7 @@ class NotificationService implements SystemNotifier {
   Future<void> reschedule({
     required LocalDate today,
     required Set<LocalDate> clearedDates,
+    Map<String, String> todayWarnings = const {},
   }) async {
     if (!_ready) return;
     final msgs = planMessages(
@@ -121,6 +126,7 @@ class NotificationService implements SystemNotifier {
       days: horizonDays,
       clearedDates: clearedDates,
       awakeningEnabled: awakeningEnabled,
+      todayWarnings: todayWarnings,
     );
     await _plugin.cancelAll();
     final now = DateTime.now();

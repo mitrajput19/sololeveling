@@ -3,6 +3,7 @@ import 'package:arise/data/firestore_repository.dart';
 import 'package:arise/data/game_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/services/auth_service.dart';
+import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +31,11 @@ final libraryProvider = FutureProvider<ExerciseLibrary>((ref) async {
 /// Noop by default (tests); main.dart overrides with the real service.
 final notificationServiceProvider = Provider<SystemNotifier>(
   (ref) => const NoopSystemNotifier(),
+);
+
+/// Noop by default (tests); main.dart overrides with Gemini.
+final systemBrainProvider = Provider<SystemBrain>(
+  (ref) => const NoopSystemBrain(),
 );
 
 final gameControllerProvider = AsyncNotifierProvider<GameController, GameView>(

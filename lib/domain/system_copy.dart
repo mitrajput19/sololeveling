@@ -60,6 +60,8 @@ class SystemCopy {
     'The task is complete. Rewards have been recorded.',
   );
 
+  static const verdictTitle = '[SYSTEM EVALUATION]';
+
   static const levelUpTitle = '[LEVEL UP!]';
   static String levelUpBody(int n, int p) =>
       'You have reached Level $n. $p stat points are available.';

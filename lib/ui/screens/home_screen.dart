@@ -147,10 +147,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           children: [
             Text(
               cleared
-                  ? SystemCopy.questCleared.body
-                  : isReturn
-                  ? SystemCopy.playerReturned.body
-                  : SystemCopy.questArrived.body,
+                  ? today.directive?.verdict ?? SystemCopy.questCleared.body
+                  : today.directive?.brief ??
+                        (isReturn
+                            ? SystemCopy.playerReturned.body
+                            : SystemCopy.questArrived.body),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             if (!cleared && today.quest != null) ...[

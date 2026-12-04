@@ -2,6 +2,7 @@ import 'package:arise/app.dart';
 import 'package:arise/data/firestore_repository.dart';
 import 'package:arise/firebase_options.dart';
 import 'package:arise/services/notification_service.dart';
+import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/state/settings.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -29,7 +30,10 @@ Future<void> main() async {
   }
   runApp(
     ProviderScope(
-      overrides: [notificationServiceProvider.overrideWithValue(notifications)],
+      overrides: [
+        notificationServiceProvider.overrideWithValue(notifications),
+        systemBrainProvider.overrideWithValue(GeminiSystemBrain()),
+      ],
       child: const AriseApp(),
     ),
   );

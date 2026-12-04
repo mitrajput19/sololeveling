@@ -24,8 +24,13 @@ void main() {
     expect(week(100), inInclusiveRange(47, 52));
   });
   test('recovery weeks', () {
-    expect([for (var w = 1; w <= 18; w++) if (isRecoveryWeek(w)) w],
-        [6, 12, 18]);
+    expect(
+      [
+        for (var w = 1; w <= 18; w++)
+          if (isRecoveryWeek(w)) w,
+      ],
+      [6, 12, 18],
+    );
   });
   test('programWeek', () {
     final p = PlayerState.initial(DateTime(2026, 1, 1, 15));
@@ -42,12 +47,12 @@ void main() {
     final high = p.copyWith(totalXp: cumulativeXpForLevel(70));
     expect(nextRankEligible(high), Rank.d);
     expect(nextRankEligible(high.copyWith(rank: Rank.a)), Rank.s);
-    expect(
-        nextRankEligible(high.copyWith(rank: Rank.b)), Rank.a);
+    expect(nextRankEligible(high.copyWith(rank: Rank.b)), Rank.a);
   });
   test('nextRankEligible monarch', () {
-    final p = PlayerState.initial(DateTime(2026, 1, 1))
-        .copyWith(rank: Rank.monarch, totalXp: cumulativeXpForLevel(100));
+    final p = PlayerState.initial(
+      DateTime(2026, 1, 1),
+    ).copyWith(rank: Rank.monarch, totalXp: cumulativeXpForLevel(100));
     expect(nextRankEligible(p), isNull);
   });
   test('reward with streak bonus caps at +20%', () {
@@ -64,22 +69,38 @@ void main() {
     expect(xpLoss(cumulativeXpForLevel(5) + 150), 100);
   });
   test('statGainsFor', () {
-    expect(statGainsFor(QuestKind.normal, Focus.push),
-        const Stats(str: 1, agi: 0, vit: 0, sen: 0));
-    expect(statGainsFor(QuestKind.normal, Focus.legs),
-        const Stats(str: 1, agi: 1, vit: 0, sen: 0));
-    expect(statGainsFor(QuestKind.normal, Focus.recovery),
-        const Stats(str: 0, agi: 0, vit: 1, sen: 1));
-    expect(statGainsFor(QuestKind.emergency, Focus.legs),
-        const Stats(str: 1, agi: 0, vit: 0, sen: 0));
-    expect(statGainsFor(QuestKind.fatigued, Focus.recovery),
-        const Stats(str: 0, agi: 0, vit: 1, sen: 0));
-    expect(statGainsFor(QuestKind.penalty, Focus.push),
-        const Stats(str: 0, agi: 0, vit: 1, sen: 0));
-    expect(statGainsFor(QuestKind.awakening, Focus.push),
-        const Stats(str: 0, agi: 0, vit: 0, sen: 1));
-    expect(statGainsFor(QuestKind.rankTrial, Focus.pull),
-        const Stats(str: 1, agi: 0, vit: 0, sen: 0));
+    expect(
+      statGainsFor(QuestKind.normal, Focus.push),
+      const Stats(str: 1, agi: 0, vit: 0, sen: 0),
+    );
+    expect(
+      statGainsFor(QuestKind.normal, Focus.legs),
+      const Stats(str: 1, agi: 1, vit: 0, sen: 0),
+    );
+    expect(
+      statGainsFor(QuestKind.normal, Focus.recovery),
+      const Stats(str: 0, agi: 0, vit: 1, sen: 1),
+    );
+    expect(
+      statGainsFor(QuestKind.emergency, Focus.legs),
+      const Stats(str: 1, agi: 0, vit: 0, sen: 0),
+    );
+    expect(
+      statGainsFor(QuestKind.fatigued, Focus.recovery),
+      const Stats(str: 0, agi: 0, vit: 1, sen: 0),
+    );
+    expect(
+      statGainsFor(QuestKind.penalty, Focus.push),
+      const Stats(str: 0, agi: 0, vit: 1, sen: 0),
+    );
+    expect(
+      statGainsFor(QuestKind.awakening, Focus.push),
+      const Stats(str: 0, agi: 0, vit: 0, sen: 1),
+    );
+    expect(
+      statGainsFor(QuestKind.rankTrial, Focus.pull),
+      const Stats(str: 1, agi: 0, vit: 0, sen: 0),
+    );
     expect(pointsPerLevel, 3);
   });
 }

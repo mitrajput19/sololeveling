@@ -79,6 +79,19 @@ Future<void> presentEvents(BuildContext context, WidgetRef ref) async {
           await showSystemDialog(context, SystemCopy.playerReturned);
         case 'jobChange':
           await showSystemDialog(context, SystemCopy.jobChange);
+        case 'verdict':
+          final v = ref
+              .read(gameControllerProvider)
+              .value
+              ?.today
+              .directive
+              ?.verdict;
+          if (v != null) {
+            await showSystemDialog(
+              context,
+              SystemLine(SystemCopy.verdictTitle, v),
+            );
+          }
         case 'rankTrialAvailable':
           final rank = Rank.values.byName(parts[1]);
           await showSystemDialog(
