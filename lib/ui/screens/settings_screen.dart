@@ -1,6 +1,7 @@
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/services/auth_service.dart';
 import 'package:arise/state/appearance.dart';
+import 'package:arise/state/providers.dart';
 import 'package:arise/state/settings.dart';
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/theme/tokens.dart';
@@ -57,6 +58,8 @@ class SettingsScreen extends ConsumerWidget {
                     value: look.value?.sound ?? true,
                     onChanged: look.hasValue ? lookNotifier.setSound : null,
                   ),
+                  const Divider(height: AriseSpace.xl),
+                  const _AiStatus(),
                   const Divider(height: AriseSpace.xl),
                   Text('Background', style: t.labelLarge),
                   const SizedBox(height: AriseSpace.xs),
@@ -127,6 +130,76 @@ class SettingsScreen extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Shows whether the Gemini System is live: no key in this build, key loaded
+/// but no answer yet today, or today's orders received from Gemini.
+class _AiStatus extends ConsumerWidget {
+  const _AiStatus();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    final enabled = ref.watch(systemBrainProvider).enabled;
+    final view = ref.watch(gameControllerProvider).value;
+    final live = view?.today.directive != null;
+    final waiting = view?.awaitingSystem ?? false;
+    final (Color color, String label, String detail) = !enabled
+        ? (
+            AriseColors.textSecondary,
+            'Offline',
+            'No Gemini key in this build. Quests are rule-based.',
+          )
+        : live
+        ? (
+            AriseColors.accent,
+            'Live',
+            "Gemini key loaded. Today's orders came from the System.",
+          )
+        : waiting
+        ? (
+            AriseColors.gold,
+            'Waiting',
+            'Gemini key loaded. No answer from the System yet today.',
+          )
+        : (
+            AriseColors.gold,
+            'No answer today',
+            'Gemini key loaded, but today runs on the rule-based quest.',
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text('AI System', style: t.labelLarge),
+            const Spacer(),
+            Icon(Icons.circle, size: 10, color: color),
+            const SizedBox(width: AriseSpace.xs),
+            Text(label, style: t.bodyMedium?.copyWith(color: color)),
+          ],
+        ),
+        const SizedBox(height: AriseSpace.xs),
+        Text(
+          detail,
+          style: t.bodyMedium?.copyWith(color: AriseColors.textSecondary),
+        ),
+        if (enabled && waiting) ...[
+          const SizedBox(height: AriseSpace.sm),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => runAction(
+                context,
+                ref.read(gameControllerProvider.notifier).retrySystem,
+              ),
+              child: const Text(SystemCopy.retrySystem),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
