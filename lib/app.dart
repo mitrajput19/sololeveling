@@ -16,6 +16,7 @@ class AriseApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'ARISE',
+      debugShowCheckedModeBanner: false,
       theme: ariseTheme(useGoogleFonts: useGoogleFonts),
       builder: (context, child) =>
           AriseBackground(child: child ?? const SizedBox.shrink()),
