@@ -8,7 +8,9 @@ import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
 import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/rollover.dart';
+import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/system_directive.dart';
+import 'package:arise/services/system_brain.dart';
 import 'package:arise/domain/trials.dart';
 import 'package:arise/state/providers.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -48,6 +50,7 @@ class GameView {
     required this.activeQuest,
     required this.pendingEvents,
     this.days = const {},
+    this.awaitingSystem = false,
   });
 
   final PlayerState player;
@@ -60,6 +63,9 @@ class GameView {
 
   /// Loaded day records (about the last 60 days), keyed by game day.
   final Map<LocalDate, DayRecord> days;
+
+  /// Today's quest is still being prepared by the AI System.
+  final bool awaitingSystem;
 }
 
 const _clearedOutcomes = {
@@ -174,36 +180,71 @@ class GameController extends AsyncNotifier<GameView> {
 
   // ------------------------------------------------------------ AI System
 
-  LocalDate? _consultedFor;
+  DateTime? _lastConsult;
+  static const _consultCooldown = Duration(minutes: 10);
 
-  void _consultLater() => unawaited(
-    _serial(_consult).catchError((Object e) {
+  void _consultLater({bool force = false}) => unawaited(
+    _serial(() => _consult(force: force)).catchError((Object e) {
       debugPrint('System consult failed: $e');
     }),
   );
 
-  /// Asks the AI System for today's orders once per game day. The rule-based
-  /// quest stays in force when the AI is unreachable or out of bounds.
-  Future<void> _consult() async {
+  /// Manual "ask the System again" from the waiting card.
+  Future<void> retrySystem() => _serial(() => _consult(force: true));
+
+  /// True while today's main quest waits for the AI System (until 20:30;
+  /// after that the stored rule-based quest takes over).
+  bool get _awaitingSystem =>
+      ref.read(systemBrainProvider).enabled &&
+      _today.directive == null &&
+      _today.startedAt == null &&
+      _today.outcome == null &&
+      !pastAiCutoff(_now());
+
+  /// Asks the AI System for today's orders (and the weekly rank review).
+  /// Repeats on resume, at most every 10 minutes, until it answers or the
+  /// 20:30 cutoff passes. The stored rule-based quest is the fallback.
+  Future<void> _consult({bool force = false}) async {
     await future;
+    final brain = ref.read(systemBrainProvider);
+    if (!brain.enabled) return;
+    final now = _now();
+    if (!force &&
+        _lastConsult != null &&
+        now.difference(_lastConsult!) < _consultCooldown) {
+      return;
+    }
+    _lastConsult = now;
+    await _reviewRank(brain);
+    if (_today.directive != null || pastAiCutoff(now)) return;
+
     final date = _today.date;
-    if (_today.directive != null || _consultedFor == date) return;
-    _consultedFor = date;
-    final d = await ref
-        .read(systemBrainProvider)
-        .dailyDirective(_context(_today.quest));
-    if (d == null || _today.date != date || _today.directive != null) return;
-    final lib = await _lib();
-    var rec = _today.copyWith(directive: d);
-    // Only reshape quests the Player has not started yet.
-    if (rec.startedAt == null) {
-      if (rec.quest != null && rec.outcome == null) {
-        rec = rec.copyWith(quest: applyDirectiveToQuest(rec.quest!, d, lib));
-      }
-      if (rec.penaltyQuest != null && !rec.penaltyCleared) {
-        rec = rec.copyWith(
-          penaltyQuest: applyDirectiveToPenalty(rec.penaltyQuest!, d),
+    final orders = await brain.dailyOrders(_context(_today.quest));
+    if (orders == null || _today.date != date || _today.directive != null) {
+      _emit();
+      return;
+    }
+    var rec = _today.copyWith(directive: orders.directive);
+    // Only replace quests the Player has not started, and never after the
+    // cutoff (the fallback may already be in the Player's hands).
+    if (rec.startedAt == null && !pastAiCutoff(_now())) {
+      final base = rec.quest;
+      if (base != null && rec.outcome == null) {
+        final q = parseAiQuest(
+          orders.quest,
+          kind: base.kind,
+          focus: base.focus,
         );
+        if (q != null) rec = rec.copyWith(quest: q);
+      }
+      final pen = rec.penaltyQuest;
+      if (pen != null && !rec.penaltyCleared) {
+        final q = parseAiQuest(
+          orders.penalty,
+          kind: QuestKind.penalty,
+          focus: pen.focus,
+        );
+        if (q != null) rec = rec.copyWith(penaltyQuest: q);
       }
     }
     await _saveToday(rec);
@@ -211,13 +252,46 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Map<String, dynamic> _context(QuestPlan? quest) => brainContext(
-    player: _player,
-    days: _days,
-    today: _today.date,
-    todaysQuest: quest,
-    penaltyOwed: _inPenalty,
-  );
+  /// Weekly: the AI judges the rank against its own stored rulebook.
+  Future<void> _reviewRank(SystemBrain brain) async {
+    final today = _today.date;
+    if (!_player.memory.reviewDue(today)) return;
+    final mem = _player.memory;
+    final review = await brain.rankReview({
+      ..._context(null),
+      'rulebook': mem.rulebook,
+      'pastVerdicts': [for (final v in mem.verdicts) v.toJson()],
+    });
+    if (review == null || _today.date != today) return;
+    final before = _player;
+    final after = before.copyWith(
+      rank: review.rank,
+      memory: mem.record(
+        RankVerdict(date: today, rank: review.rank, reason: review.reason),
+        rulebook: mem.rulebook == null ? review.rulebook : null,
+      ),
+    );
+    await _commit(
+      before,
+      after,
+      _today,
+      extraEvents: [if (review.rank == before.rank) 'rankHeld'],
+    );
+    _emit();
+  }
+
+  Map<String, dynamic> _context(QuestPlan? quest) => {
+    ...brainContext(
+      player: _player,
+      days: _days,
+      today: _today.date,
+      todaysQuest: quest,
+      penaltyOwed: _inPenalty,
+    ),
+    'stats': _player.stats.toJson(),
+    'titles': _player.titles.toList(),
+    'awakeningDoneToday': _today.awakeningDone,
+  };
 
   /// Asks for a verdict on the quest just finished on [date].
   Future<void> _judge(LocalDate date, QuestPlan quest) async {
@@ -303,10 +377,16 @@ class GameController extends AsyncNotifier<GameView> {
       case QuestKind.penalty:
         if (!_inPenalty) throw StateError('No penalty quest pending');
       case QuestKind.normal:
+        if (_awaitingSystem) {
+          throw StateError('The System is preparing the quest');
+        }
         if (_player.todayStatus == TodayStatus.returnOfHunter) {
           throw StateError('Return of the Hunter day: normal quest locked');
         }
       case QuestKind.returnOfHunter:
+        if (_awaitingSystem) {
+          throw StateError('The System is preparing the quest');
+        }
         if (_player.todayStatus != TodayStatus.returnOfHunter) {
           throw StateError('Not a Return of the Hunter day');
         }
@@ -443,10 +523,12 @@ class GameController extends AsyncNotifier<GameView> {
 
     if (isPenalty) {
       p = p.copyWith(
-        totalXp: p.totalXp + rewardXp(QuestKind.penalty, streak: p.streak),
+        totalXp:
+            p.totalXp +
+            (active.xp ?? rewardXp(QuestKind.penalty, streak: p.streak)),
         stats: _addStats(
           p.stats,
-          statGainsFor(QuestKind.penalty, active.focus),
+          active.stats ?? statGainsFor(QuestKind.penalty, active.focus),
         ),
       );
       // startedAt is reset so the day's main quest can be started afresh.
@@ -507,11 +589,13 @@ class GameController extends AsyncNotifier<GameView> {
       case QuestKind.jobChange:
         p = applyJobChangeClear(p);
       default:
-        p = p.copyWith(totalXp: p.totalXp + rewardXp(kind, streak: p.streak));
+        p = p.copyWith(
+          totalXp: p.totalXp + (quest.xp ?? rewardXp(kind, streak: p.streak)),
+        );
     }
 
     p = p.copyWith(
-      stats: _addStats(p.stats, statGainsFor(kind, quest.focus)),
+      stats: _addStats(p.stats, quest.stats ?? statGainsFor(kind, quest.focus)),
       ladders: _advanceLadders(p.ladders, quest, lib),
       rotationIndex:
           const {
@@ -718,6 +802,7 @@ class GameController extends AsyncNotifier<GameView> {
     activeQuest: _active,
     pendingEvents: List.unmodifiable(_events),
     days: Map.unmodifiable(_days),
+    awaitingSystem: _awaitingSystem,
   );
 
   void _emit() => state = AsyncData(_view());

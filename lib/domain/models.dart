@@ -1,3 +1,4 @@
+import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/core/local_date.dart';
 
@@ -114,6 +115,8 @@ class ExerciseSet {
     this.loggedReps,
     this.loggedSeconds,
     this.amrap = false,
+    this.name,
+    this.cue,
   });
 
   factory ExerciseSet.fromJson(Map<String, dynamic> j) => ExerciseSet(
@@ -123,9 +126,15 @@ class ExerciseSet {
     loggedReps: j['loggedReps'] as int?,
     loggedSeconds: j['loggedSeconds'] as int?,
     amrap: (j['amrap'] as bool?) ?? false,
+    name: j['name'] as String?,
+    cue: j['cue'] as String?,
   );
 
   final String exerciseId;
+
+  /// Display name/cue for AI-chosen exercises outside the library.
+  final String? name;
+  final String? cue;
   final int? targetReps;
   final int? targetSeconds;
   final int? loggedReps;
@@ -144,6 +153,8 @@ class ExerciseSet {
     Object? loggedSeconds = _unset,
     bool? amrap,
   }) => ExerciseSet(
+    name: name,
+    cue: cue,
     exerciseId: exerciseId ?? this.exerciseId,
     targetReps: identical(targetReps, _unset)
         ? this.targetReps
@@ -167,6 +178,8 @@ class ExerciseSet {
     'loggedReps': loggedReps,
     'loggedSeconds': loggedSeconds,
     'amrap': amrap,
+    if (name != null) 'name': name,
+    if (cue != null) 'cue': cue,
   };
 
   @override
@@ -177,7 +190,9 @@ class ExerciseSet {
       other.targetSeconds == targetSeconds &&
       other.loggedReps == loggedReps &&
       other.loggedSeconds == loggedSeconds &&
-      other.amrap == amrap;
+      other.amrap == amrap &&
+      other.name == name &&
+      other.cue == cue;
 
   @override
   int get hashCode => Object.hash(
@@ -187,6 +202,8 @@ class ExerciseSet {
     loggedReps,
     loggedSeconds,
     amrap,
+    name,
+    cue,
   );
 }
 
@@ -196,6 +213,8 @@ class QuestPlan {
     required this.focus,
     required this.sets,
     required this.estimatedMinutes,
+    this.xp,
+    this.stats,
   });
 
   factory QuestPlan.fromJson(Map<String, dynamic> j) => QuestPlan(
@@ -206,12 +225,22 @@ class QuestPlan {
         ExerciseSet.fromJson(Map<String, dynamic>.from(s as Map)),
     ],
     estimatedMinutes: j['estimatedMinutes'] as int,
+    xp: j['xp'] as int?,
+    stats: j['stats'] is Map
+        ? Stats.fromJson(Map<String, dynamic>.from(j['stats'] as Map))
+        : null,
   );
 
   final QuestKind kind;
   final Focus focus;
   final List<ExerciseSet> sets;
   final int estimatedMinutes;
+
+  /// Rewards set by the AI System. Null: rule-based rewards.
+  final int? xp;
+  final Stats? stats;
+
+  bool get byAi => xp != null;
 
   QuestPlan copyWith({
     QuestKind? kind,
@@ -223,6 +252,8 @@ class QuestPlan {
     focus: focus ?? this.focus,
     sets: sets ?? this.sets,
     estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,
+    xp: xp,
+    stats: stats,
   );
 
   Map<String, dynamic> toJson() => {
@@ -230,6 +261,8 @@ class QuestPlan {
     'focus': focus.name,
     'sets': [for (final s in sets) s.toJson()],
     'estimatedMinutes': estimatedMinutes,
+    if (xp != null) 'xp': xp,
+    if (stats != null) 'stats': stats!.toJson(),
   };
 
   @override
@@ -238,11 +271,19 @@ class QuestPlan {
       other.kind == kind &&
       other.focus == focus &&
       other.estimatedMinutes == estimatedMinutes &&
+      other.xp == xp &&
+      other.stats == stats &&
       _listEq(other.sets, sets);
 
   @override
-  int get hashCode =>
-      Object.hash(kind, focus, estimatedMinutes, Object.hashAll(sets));
+  int get hashCode => Object.hash(
+    kind,
+    focus,
+    estimatedMinutes,
+    xp,
+    stats,
+    Object.hashAll(sets),
+  );
 }
 
 class DayRecord {
@@ -436,6 +477,7 @@ class PlayerState {
     this.trialRetryAfter,
     required this.jobChangeDone,
     required this.createdAt,
+    this.memory = const SystemMemory(),
   });
 
   factory PlayerState.initial(DateTime createdAt) => PlayerState(
@@ -475,6 +517,9 @@ class PlayerState {
     trialRetryAfter: _date(j['trialRetryAfter']),
     jobChangeDone: j['jobChangeDone'] as bool,
     createdAt: DateTime.parse(j['createdAt'] as String),
+    memory: j['memory'] is Map
+        ? SystemMemory.fromJson(Map<String, dynamic>.from(j['memory'] as Map))
+        : const SystemMemory(),
   );
 
   final int totalXp;
@@ -492,6 +537,9 @@ class PlayerState {
   final bool jobChangeDone;
   final DateTime createdAt;
 
+  /// The AI System's rulebook and past rank verdicts.
+  final SystemMemory memory;
+
   PlayerState copyWith({
     int? totalXp,
     Stats? stats,
@@ -507,7 +555,9 @@ class PlayerState {
     Object? trialRetryAfter = _unset,
     bool? jobChangeDone,
     DateTime? createdAt,
+    SystemMemory? memory,
   }) => PlayerState(
+    memory: memory ?? this.memory,
     totalXp: totalXp ?? this.totalXp,
     stats: stats ?? this.stats,
     unspentPoints: unspentPoints ?? this.unspentPoints,
@@ -543,6 +593,7 @@ class PlayerState {
     'trialRetryAfter': trialRetryAfter?.toKey(),
     'jobChangeDone': jobChangeDone,
     'createdAt': createdAt.toIso8601String(),
+    'memory': memory.toJson(),
   };
 
   @override
@@ -562,7 +613,8 @@ class PlayerState {
       other.todayStatus == todayStatus &&
       other.trialRetryAfter == trialRetryAfter &&
       other.jobChangeDone == jobChangeDone &&
-      other.createdAt == createdAt;
+      other.createdAt == createdAt &&
+      other.memory == memory;
 
   @override
   int get hashCode => Object.hash(
@@ -582,5 +634,6 @@ class PlayerState {
     trialRetryAfter,
     jobChangeDone,
     createdAt,
+    memory,
   );
 }

@@ -265,13 +265,16 @@ void main() {
       }
     });
 
-    test('awakening is a 2-min mobility ritual', () {
+    test('awakening is a short morning burner', () {
+      const round = [
+        ExerciseSet(exerciseId: 'jumping_jacks', targetSeconds: 30),
+        ExerciseSet(exerciseId: 'high_knees', targetSeconds: 30),
+        ExerciseSet(exerciseId: 'bodyweight_squat', targetReps: 15),
+      ];
       for (final f in Focus.values) {
         final q = buildQuest(QuestKind.awakening, at(Rank.monarch), f, lib);
-        expect(q.sets, [
-          const ExerciseSet(exerciseId: 'mobility_flow', targetSeconds: 120),
-        ]);
-        expect(q.estimatedMinutes, 2);
+        expect(q.sets, [...round, ...round]);
+        expect(q.estimatedMinutes, lessThanOrEqualTo(4));
       }
     });
 

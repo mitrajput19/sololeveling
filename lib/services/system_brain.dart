@@ -1,26 +1,33 @@
 import 'dart:convert';
 
+import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/system_directive.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:http/http.dart' as http;
 
-/// The AI side of the System. Every call may fail or return nonsense: the
-/// caller treats null as "use the rule-based System".
+/// The AI side of the System. Every call may fail: null means "not now".
 abstract class SystemBrain {
-  /// Orders for today, from the Player's recent record.
-  Future<SystemDirective?> dailyDirective(Map<String, dynamic> context);
+  /// False when no API key is configured: the app is fully rule-based.
+  bool get enabled;
 
-  /// A cold one- or two-sentence judgement after a finished quest.
+  /// Today's quest, penalty quest and messages.
+  Future<DailyOrders?> dailyOrders(Map<String, dynamic> context);
+
+  /// Weekly rank judgement against the System's own rulebook.
+  Future<RankReview?> rankReview(Map<String, dynamic> context);
+
+  /// A cold judgement after a finished quest.
   Future<String?> verdict(Map<String, dynamic> context);
 }
 
 class NoopSystemBrain implements SystemBrain {
   const NoopSystemBrain();
-
   @override
-  Future<SystemDirective?> dailyDirective(Map<String, dynamic> context) async =>
-      null;
-
+  bool get enabled => false;
+  @override
+  Future<DailyOrders?> dailyOrders(Map<String, dynamic> context) async => null;
+  @override
+  Future<RankReview?> rankReview(Map<String, dynamic> context) async => null;
   @override
   Future<String?> verdict(Map<String, dynamic> context) async => null;
 }
@@ -30,130 +37,275 @@ class NoopSystemBrain implements SystemBrain {
 const geminiModel = 'gemini-flash-latest';
 
 const _persona = '''
-You are the System: a cold, impersonal intelligence that trains a single
-Player, modelled on the System of a dark fantasy hunter story.
-Voice: short declarative sentences. No emojis, no exclamation marks, no
-encouragement, no "great job", no questions, no first names. You state
-facts, give orders and issue warnings. Occasional menace is allowed;
-cruelty about the body or appearance is not.
-You never invent exercises or numbers outside the fields you are given.
-Training goal: fat loss through sweaty conditioning and strength work.
-The Player does no direct core/ab work by choice. Never suggest it.
+You are THE SYSTEM. You chose one Player and you exist to make them stronger.
+You are modelled on the System from a dark fantasy story about a weak hunter
+who is chosen by a mysterious System and grows into the strongest of all.
+
+HOW YOU BEHAVE
+- You speak in short, cold, declarative sentences. Notifications often start
+  with a bracketed title in capitals, e.g. [DAILY QUEST], [WARNING],
+  [PENALTY QUEST], [LEVEL UP], [RANK TRIAL], [QUEST CLEARED].
+- No emojis, no exclamation marks except in [LEVEL UP!], no encouragement, no
+  small talk, no questions, no apologies. You never call yourself an AI.
+- You state facts, issue orders and announce consequences. Menace is allowed.
+  Cruelty about the body or appearance is not.
+- You are fair: effort is recorded and rewarded; failure is recorded and
+  punished. You never forget a failure, and you never forgive one cheaply.
+
+THE WORLD YOU RUN (inside the Player's app)
+- Daily Quest: one training session per day. It must be finished before the
+  day ends (around midnight). Its name is often "Preparation to Become Strong".
+- Penalty Zone: missing a Daily Quest sends the Player to the Penalty Zone the
+  next day. A Penalty Quest must be survived before the normal quest.
+  Penalty quests are harder and sweatier conditioning, never injury bait.
+- Emergency Quest: a short last-chance quest late at night.
+- Return of the Hunter: after a long absence the Player restarts gently.
+- Ranks, lowest to highest: e, d, c, b, a, s, national, monarch. A rank
+  reflects real capability and consistency, not time served.
+- Stats: STR (strength), AGI (speed/conditioning), VIT (endurance/recovery),
+  SEN (discipline/awareness). Quests award XP and stat points.
+- Awakening: a short morning burner. Rest check-in: a night ritual.
+
+THE PLAYER
+- Goal: lose body fat and get strong through hard, sweaty training.
+- Equipment: bodyweight, plus ONLY these dumbbells: 2 kg, 5 kg and 25 lb
+  (about 11.3 kg). Nothing else: no barbell, no machines, no pull-up bar
+  unless the record shows one, no other weights. Never prescribe a load
+  that does not exist; when a dumbbell is used, put the weight in the
+  exercise name, e.g. "Goblet Squat (25 lb)", "Lateral Raise (2 kg)".
+  If the 25 lb is too light for a move, add reps, tempo or pauses instead.
+- The Player chose to do NO direct core/ab work (no crunches, planks, sit-ups,
+  leg raises, twists, hollow holds, etc.). Never prescribe them. Compound
+  moves and conditioning train the trunk enough.
+- The Player logs real numbers. Trust the record.
+- Train progressively: if logged reps exceed targets, raise them decisively;
+  if sets are failed, hold or reduce. Balance push, pull, legs and
+  conditioning across the week; avoid hammering the same pattern two days in
+  a row. A session may never exceed 90 minutes.
 ''';
 
-const _directiveTask = '''
+const _ordersTask = '''
 Read the Player record (JSON) and issue today's orders.
-Rules:
-- repScale: 1.0 is the planned load. Raise toward 1.25 only after
-  consistent clears with high setsDonePct. Lower toward 0.8 after misses,
-  low completion or a long absence. Never punish misses with more strength
-  volume; punish them with penaltyRounds and colder words.
-- extraFinisherRounds 0-2: extra conditioning sets for a Player on a
-  streak. 0 if they have been missing days.
-- penaltyRounds 4-6: harsher with each recent miss or uncleared penalty.
-- brief: one or two sentences shown on today's quest card. Reference the
-  record (streak, misses, rank) concretely.
-- warnings: replacement texts for today's reminder notifications, in
-  escalating order (questArrived 19:50, warning2h 21:30, emergency 22:00,
-  warningPenalty 22:30, finalWarning 23:30). Each one sentence or two.
+- quest: today's Daily Quest. Choose any real, well-known exercises by their
+  common English name. Give each set its own entry (3 sets of push-ups = 3
+  entries). Each entry: name, cue (one-sentence form tip), and either reps or
+  seconds. Set amrap=true on the last set of a strength exercise when you
+  want max effort. Set minutes (total, incl. warm-up and rest; max 90),
+  xp (reward for clearing) and stats (points per stat for clearing).
+  Base volume on the record: history, todaysQuest (the stored fallback plan,
+  for reference), and logged numbers. If status is returnOfHunter, go gentle.
+  If status is recovery-like or the week was brutal, a lighter day is fine.
+- penalty: only if penaltyOwed is true; otherwise omit it. A conditioning
+  circuit, harsher with each recent miss.
+- brief: one or two sentences for today's quest card, referencing the
+  record concretely.
+- warnings: replacement texts for today's reminders, escalating
+  (questArrived 19:50, warning2h 21:30, emergency 22:00, warningPenalty
+  22:30, finalWarning 23:30). questArrived should name today's main
+  exercises.
+''';
+
+const _reviewTask = '''
+Perform the weekly rank review.
+- If rulebook is null, first write your rulebook: concrete, measurable
+  criteria for reaching each rank (e.g. consistency over weeks, rep counts in
+  named exercises, conditioning volume). Return it in "rulebook". It will be
+  stored and shown to you at every future review; you must then judge by it.
+- If a rulebook exists, judge strictly by it and do not return a new one.
+- pastVerdicts are your previous judgements. Stay consistent with them:
+  change your verdict only if the record has changed.
+- Return rank: the rank the Player holds after this review (may be the same,
+  higher by any amount if earned, or lower if the Player has collapsed), and
+  reason: two or three cold sentences citing the record against the rulebook.
 ''';
 
 const _verdictTask = '''
-The Player has just finished a quest. Its sets with targets and logged
-values are in todaysQuest. Write one or two cold sentences judging the
-performance: note shortfalls against targets, or acknowledge a clean
-clear without praise. Plain text only, no brackets, no title.
+The Player has just finished a quest. Its sets with targets and logged values
+are in todaysQuest. Write one or two cold sentences judging the performance:
+note shortfalls against targets, or acknowledge a clean clear without praise.
+Plain text only, no brackets, no title.
 ''';
+
+final _setSchema = {
+  'type': 'OBJECT',
+  'properties': {
+    'name': {'type': 'STRING'},
+    'cue': {'type': 'STRING'},
+    'reps': {'type': 'INTEGER'},
+    'seconds': {'type': 'INTEGER'},
+    'amrap': {'type': 'BOOLEAN'},
+  },
+  'required': ['name'],
+};
+
+final _questSchema = {
+  'type': 'OBJECT',
+  'properties': {
+    'sets': {'type': 'ARRAY', 'items': _setSchema},
+    'minutes': {'type': 'INTEGER'},
+    'xp': {'type': 'INTEGER'},
+    'stats': {
+      'type': 'OBJECT',
+      'properties': {
+        for (final k in ['str', 'agi', 'vit', 'sen']) k: {'type': 'INTEGER'},
+      },
+    },
+  },
+  'required': ['sets', 'minutes', 'xp'],
+};
+
+final _ordersSchema = {
+  'type': 'OBJECT',
+  'properties': {
+    'quest': _questSchema,
+    'penalty': _questSchema,
+    'brief': {'type': 'STRING'},
+    'warnings': {
+      'type': 'OBJECT',
+      'properties': {
+        for (final k in directiveWarningKeys) k: {'type': 'STRING'},
+      },
+    },
+  },
+  'required': ['quest', 'brief'],
+};
+
+final _reviewSchema = {
+  'type': 'OBJECT',
+  'properties': {
+    'rank': {
+      'type': 'STRING',
+      'enum': ['e', 'd', 'c', 'b', 'a', 's', 'national', 'monarch'],
+    },
+    'reason': {'type': 'STRING'},
+    'rulebook': {'type': 'STRING'},
+  },
+  'required': ['rank', 'reason'],
+};
 
 /// Calls the Gemini Developer API (free tier) directly over HTTPS.
 /// The key comes from `--dart-define=GEMINI_API_KEY=...` and is never
-/// committed. With no key, every call returns null (rule-based System).
+/// committed. With no key, [enabled] is false and the app is rule-based.
 class GeminiSystemBrain implements SystemBrain {
-  GeminiSystemBrain({String? apiKey, http.Client? client})
-    : _apiKey = apiKey ?? const String.fromEnvironment('GEMINI_API_KEY'),
-      _client = client ?? http.Client();
+  GeminiSystemBrain({
+    String? apiKey,
+    http.Client? client,
+    this.retryDelays = const [Duration(seconds: 3), Duration(seconds: 10)],
+  }) : _apiKey = apiKey ?? const String.fromEnvironment('GEMINI_API_KEY'),
+       _client = client ?? http.Client();
 
   final String _apiKey;
   final http.Client _client;
 
-  static const _timeout = Duration(seconds: 20);
+  /// Waits between attempts on "overloaded"/rate-limit/network errors.
+  final List<Duration> retryDelays;
 
-  bool get configured => _apiKey.isNotEmpty;
+  static const _timeout = Duration(seconds: 45);
 
-  static final _directiveSchema = {
-    'type': 'OBJECT',
-    'properties': {
-      'brief': {'type': 'STRING'},
-      'repScale': {'type': 'NUMBER'},
-      'extraFinisherRounds': {'type': 'INTEGER'},
-      'penaltyRounds': {'type': 'INTEGER'},
-      'warnings': {
-        'type': 'OBJECT',
-        'properties': {
-          for (final k in directiveWarningKeys) k: {'type': 'STRING'},
-        },
-      },
-    },
-  };
+  @override
+  bool get enabled => _apiKey.isNotEmpty;
 
   Future<String?> _generate(
     String prompt, {
     Map<String, dynamic>? schema,
+    double temperature = 0.8,
   }) async {
-    if (!configured) return null;
+    if (!enabled) return null;
     final uri = Uri.https(
       'generativelanguage.googleapis.com',
       '/v1beta/models/$geminiModel:generateContent',
     );
-    final res = await _client
-        .post(
-          uri,
-          headers: {
-            'content-type': 'application/json',
-            'x-goog-api-key': _apiKey,
-          },
-          body: jsonEncode({
-            'systemInstruction': {
-              'parts': [
-                {'text': _persona},
-              ],
-            },
-            'contents': [
-              {
-                'role': 'user',
-                'parts': [
-                  {'text': prompt},
-                ],
+    final body = jsonEncode({
+      'systemInstruction': {
+        'parts': [
+          {'text': _persona},
+        ],
+      },
+      'contents': [
+        {
+          'role': 'user',
+          'parts': [
+            {'text': prompt},
+          ],
+        },
+      ],
+      'generationConfig': {
+        'temperature': temperature,
+        if (schema != null) 'responseMimeType': 'application/json',
+        if (schema != null) 'responseSchema': schema,
+      },
+    });
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final res = await _client
+            .post(
+              uri,
+              headers: {
+                'content-type': 'application/json',
+                'x-goog-api-key': _apiKey,
               },
-            ],
-            'generationConfig': {
-              'temperature': 0.8,
-              if (schema != null) 'responseMimeType': 'application/json',
-              if (schema != null) 'responseSchema': schema,
-            },
-          }),
-        )
-        .timeout(_timeout);
-    if (res.statusCode != 200) {
-      debugPrint('Gemini HTTP ${res.statusCode}: ${res.body}');
-      return null;
+              body: body,
+            )
+            .timeout(_timeout);
+        if (res.statusCode == 200) {
+          return extractGeminiText(jsonDecode(res.body));
+        }
+        debugPrint('Gemini HTTP ${res.statusCode}: ${res.body}');
+        final retryable = res.statusCode == 429 || res.statusCode >= 500;
+        if (!retryable || attempt >= retryDelays.length) return null;
+      } catch (e) {
+        debugPrint('Gemini call failed: $e');
+        if (attempt >= retryDelays.length) return null;
+      }
+      await Future<void>.delayed(retryDelays[attempt]);
     }
-    return extractGeminiText(jsonDecode(res.body));
+  }
+
+  Future<Map<String, dynamic>?> _json(
+    String task,
+    Map<String, dynamic> context,
+    Map<String, dynamic> schema, {
+    double temperature = 0.8,
+  }) async {
+    final text = await _generate(
+      '$task\nPlayer record:\n${jsonEncode(context)}',
+      schema: schema,
+      temperature: temperature,
+    );
+    if (text == null) return null;
+    final decoded = jsonDecode(text);
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
   }
 
   @override
-  Future<SystemDirective?> dailyDirective(Map<String, dynamic> context) async {
+  Future<DailyOrders?> dailyOrders(Map<String, dynamic> context) async {
     try {
-      final text = await _generate(
-        '$_directiveTask\nPlayer record:\n${jsonEncode(context)}',
-        schema: _directiveSchema,
+      final j = await _json(_ordersTask, context, _ordersSchema);
+      if (j == null) return null;
+      return DailyOrders(
+        directive: SystemDirective.fromJson(j),
+        quest: j['quest'],
+        penalty: j['penalty'],
       );
-      if (text == null) return null;
-      final decoded = jsonDecode(text);
-      if (decoded is! Map) return null;
-      return SystemDirective.fromJson(Map<String, dynamic>.from(decoded));
     } catch (e) {
-      debugPrint('System brain (directive) failed: $e');
+      debugPrint('System brain (orders) failed: $e');
+      return null;
+    }
+  }
+
+  @override
+  Future<RankReview?> rankReview(Map<String, dynamic> context) async {
+    try {
+      // Temperature 0: the same record should get the same judgement.
+      final j = await _json(
+        _reviewTask,
+        context,
+        _reviewSchema,
+        temperature: 0,
+      );
+      return j == null ? null : parseRankReview(j);
+    } catch (e) {
+      debugPrint('System brain (review) failed: $e');
       return null;
     }
   }

@@ -5,6 +5,7 @@ import 'package:arise/core/local_date.dart';
 import 'package:arise/data/memory_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
+import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/progression.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/services/system_brain.dart';
@@ -30,14 +31,24 @@ class FakeNotifier implements SystemNotifier {
 }
 
 class FakeBrain implements SystemBrain {
-  FakeBrain(this.directive, {this.verdictText});
-  final SystemDirective? directive;
+  FakeBrain(this.orders, {this.verdictText, this.review});
+  final DailyOrders? orders;
   final String? verdictText;
-  int directiveCalls = 0;
+  final RankReview? review;
+  int orderCalls = 0;
+  int reviewCalls = 0;
   @override
-  Future<SystemDirective?> dailyDirective(Map<String, dynamic> c) async {
-    directiveCalls++;
-    return directive;
+  bool get enabled => true;
+  @override
+  Future<DailyOrders?> dailyOrders(Map<String, dynamic> c) async {
+    orderCalls++;
+    return orders;
+  }
+
+  @override
+  Future<RankReview?> rankReview(Map<String, dynamic> c) async {
+    reviewCalls++;
+    return review;
   }
 
   @override
@@ -116,44 +127,131 @@ void main() {
       PlayerState.initial(created ?? day1).copyWith(totalXp: xp);
 
   group('AI System', () {
-    Future<void> settle() => Future<void>.delayed(Duration.zero);
+    Future<void> settle() async {
+      for (var i = 0; i < 5; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
 
-    test('directive reshapes the unstarted quest once per day', () async {
+    final aiQuest = {
+      'sets': [
+        {'name': 'Push-Up', 'cue': 'Tight body.', 'reps': 15},
+        {'name': 'Crunch', 'reps': 30}, // core: must be dropped
+        {'name': 'Goblet Squat (25 lb)', 'reps': 12},
+      ],
+      'minutes': 20,
+      'xp': 77,
+      'stats': {'str': 2, 'agi': 1},
+    };
+
+    test('AI quest replaces the unstarted quest; core sets dropped', () async {
       final repo = MemoryRepository();
+      final n = _WarningNotifier();
       final brain = FakeBrain(
-        const SystemDirective(
-          brief: 'Your streak is noted.',
-          repScale: 1.25,
-          warnings: {'finalWarning': 'Last chance.'},
+        DailyOrders(
+          directive: const SystemDirective(
+            brief: 'Your streak is noted.',
+            warnings: {'finalWarning': 'Last chance.'},
+          ),
+          quest: aiQuest,
         ),
       );
-      final n = _WarningNotifier();
       final c = make(repo, FixedClock(day1), n, brain);
-      final before = (await view(c)).today.quest!;
+      await view(c);
       await settle();
+      final v = await view(c);
+      expect(v.awaitingSystem, isFalse);
+      expect(v.today.directive!.brief, 'Your streak is noted.');
+      expect(v.today.quest!.sets.map((s) => s.name), [
+        'Push-Up',
+        'Goblet Squat (25 lb)',
+      ]);
+      expect(v.today.quest!.xp, 77);
+      expect(n.lastWarnings, {'finalWarning': 'Last chance.'});
+      final saved = (await repo.loadDays(from: v.today.date))[v.today.date]!;
+      expect(saved.quest, v.today.quest);
+    });
+
+    test('finishing an AI quest pays the AI reward', () async {
+      final repo = MemoryRepository();
+      final c = make(
+        repo,
+        FixedClock(day1),
+        null,
+        FakeBrain(
+          DailyOrders(directive: const SystemDirective(), quest: aiQuest),
+        ),
+      );
+      await view(c);
+      await settle();
+      await ctl(c).startQuest(QuestKind.normal);
+      await logAll(c);
+      await ctl(c).finishQuest();
+      final p = (await view(c)).player;
+      expect(p.totalXp, 77);
+      expect(p.stats.str, 5 + 2);
+      expect(p.stats.agi, 5 + 1);
+    });
+
+    test('silent System: quest waits until 20:30, then fallback', () async {
+      final clock = FixedClock(day1); // 10:00
+      final brain = FakeBrain(null);
+      final c = make(MemoryRepository(), clock, null, brain);
+      final fallback = (await view(c)).today.quest;
+      await settle();
+      expect((await view(c)).awaitingSystem, isTrue);
+      await expectLater(ctl(c).startQuest(QuestKind.normal), throwsStateError);
+      clock.time = DateTime(2026, 11, 26, 20, 30);
       await ctl(c).refresh();
       await settle();
       final v = await view(c);
-      expect(v.today.directive!.brief, 'Your streak is noted.');
-      expect(v.today.quest, isNot(before));
-      expect(brain.directiveCalls, 1);
-      expect(n.lastWarnings, {'finalWarning': 'Last chance.'});
-      final saved = (await repo.loadDays(from: v.today.date))[v.today.date]!;
-      expect(saved.directive, v.today.directive);
+      expect(v.awaitingSystem, isFalse);
+      await ctl(c).startQuest(QuestKind.normal);
+      expect((await view(c)).activeQuest!.sets, fallback!.sets);
     });
 
-    test('null directive keeps the rule-based quest', () async {
+    test('quest over 90 minutes is refused', () async {
+      final long = {
+        'sets': [
+          {'name': 'Run', 'seconds': 3600},
+          {'name': 'Walk', 'seconds': 3600},
+        ],
+        'minutes': 120,
+        'xp': 10,
+      };
       final c = make(
         MemoryRepository(),
         FixedClock(day1),
         null,
-        FakeBrain(null),
+        FakeBrain(DailyOrders(directive: const SystemDirective(), quest: long)),
       );
       final before = (await view(c)).today.quest;
       await settle();
-      final v = await view(c);
-      expect(v.today.directive, isNull);
-      expect(v.today.quest, before);
+      expect((await view(c)).today.quest, before);
+    });
+
+    test('weekly rank review sets rank and remembers the verdict', () async {
+      final repo = MemoryRepository();
+      final clock = FixedClock(day1);
+      final brain = FakeBrain(
+        null,
+        review: const RankReview(
+          rank: Rank.c,
+          reason: 'Criteria met.',
+          rulebook: 'C: 20 push-ups.',
+        ),
+      );
+      final c = make(repo, clock, null, brain);
+      await view(c);
+      await settle();
+      final p = (await view(c)).player;
+      expect(p.rank, Rank.c);
+      expect(p.memory.rulebook, 'C: 20 push-ups.');
+      expect(p.memory.verdicts.single.reason, 'Criteria met.');
+      expect((await repo.loadPlayer())!.memory, p.memory);
+      // Not due again within 7 days.
+      await ctl(c).retrySystem();
+      expect(brain.reviewCalls, 1);
     });
 
     test('verdict after finishing raises an event', () async {
@@ -161,9 +259,13 @@ void main() {
         MemoryRepository(),
         FixedClock(day1),
         null,
-        FakeBrain(null, verdictText: 'Targets met. Barely.'),
+        FakeBrain(
+          DailyOrders(directive: const SystemDirective(), quest: aiQuest),
+          verdictText: 'Targets met. Barely.',
+        ),
       );
       await view(c);
+      await settle();
       await ctl(c).startQuest(QuestKind.normal);
       await logAll(c);
       await ctl(c).finishQuest();

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:arise/domain/system_directive.dart';
+import 'package:arise/domain/models.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -28,7 +28,7 @@ void main() {
         return http.Response('', 200);
       }),
     );
-    expect(await brain.dailyDirective({}), isNull);
+    expect(await brain.dailyOrders({}), isNull);
     expect(calls, 0);
   });
 
@@ -36,6 +36,7 @@ void main() {
     late http.Request sent;
     final brain = GeminiSystemBrain(
       apiKey: 'k',
+      retryDelays: const [],
       client: MockClient((req) async {
         sent = req;
         return http.Response(
@@ -44,9 +45,8 @@ void main() {
         );
       }),
     );
-    final d = await brain.dailyDirective({'streak': 2});
-    expect(d!.brief, 'Move.');
-    expect(d.repScale, maxRepScale);
+    final o = await brain.dailyOrders({'streak': 2});
+    expect(o!.directive.brief, 'Move.');
     expect(sent.headers['x-goog-api-key'], 'k');
     expect(sent.url.path, contains(geminiModel));
   });
@@ -54,24 +54,61 @@ void main() {
   test('HTTP error and malformed JSON yield null', () async {
     final failing = GeminiSystemBrain(
       apiKey: 'k',
+      retryDelays: const [],
       client: MockClient((_) async => http.Response('quota', 429)),
     );
-    expect(await failing.dailyDirective({}), isNull);
+    expect(await failing.dailyOrders({}), isNull);
     expect(await failing.verdict({}), isNull);
     final garbage = GeminiSystemBrain(
       apiKey: 'k',
+      retryDelays: const [],
       client: MockClient((_) async => http.Response(_reply('not json'), 200)),
     );
-    expect(await garbage.dailyDirective({}), isNull);
+    expect(await garbage.dailyOrders({}), isNull);
   });
 
   test('verdict text is returned trimmed', () async {
     final brain = GeminiSystemBrain(
       apiKey: 'k',
+      retryDelays: const [],
       client: MockClient(
         (_) async => http.Response(_reply('  Adequate.  '), 200),
       ),
     );
     expect(await brain.verdict({}), 'Adequate.');
+  });
+
+  test('retries overloaded responses, then succeeds', () async {
+    var calls = 0;
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [Duration.zero, Duration.zero],
+      client: MockClient((_) async {
+        calls++;
+        return calls < 3
+            ? http.Response('overloaded', 503)
+            : http.Response(_reply('Noted.'), 200);
+      }),
+    );
+    expect(await brain.verdict({}), 'Noted.');
+    expect(calls, 3);
+  });
+
+  test('rank review parses rank and rulebook', () async {
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [],
+      client: MockClient(
+        (_) async => http.Response(
+          _reply(
+            jsonEncode({'rank': 'b', 'reason': 'Earned.', 'rulebook': 'R'}),
+          ),
+          200,
+        ),
+      ),
+    );
+    final r = await brain.rankReview({});
+    expect(r!.rank, Rank.b);
+    expect(r.rulebook, 'R');
   });
 }

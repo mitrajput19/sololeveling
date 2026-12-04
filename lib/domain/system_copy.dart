@@ -11,7 +11,7 @@ class SystemCopy {
   // Scheduled notifications.
   static const awakening = SystemLine(
     '[AWAKENING]',
-    'A 2-minute ritual is available. Rise, Player.',
+    'The morning burner is available. Three minutes. Rise, Player.',
   );
   static const questArrived = SystemLine(
     '[DAILY QUEST HAS ARRIVED]',
@@ -60,6 +60,15 @@ class SystemCopy {
     'The task is complete. Rewards have been recorded.',
   );
 
+  static const awakeningTitle = '[AWAKENING]';
+  static const awakeningDoneBody =
+      'The body is awake. Rewards have been recorded. The Daily Quest awaits.';
+  static const awaitingSystem =
+      'The System is preparing the quest. If it is silent by 20:30, the stored quest will be issued.';
+  static const retrySystem = 'Summon the System';
+  static const rankHeldTitle = '[RANK REVIEW]';
+  static const watchForm = 'Watch form';
+  static const videoFailed = '[SYSTEM] The archive could not be opened.';
   static const verdictTitle = '[SYSTEM EVALUATION]';
 
   static const levelUpTitle = '[LEVEL UP!]';
@@ -154,6 +163,8 @@ class SystemCopy {
         '[SYSTEM] The Emergency Quest opens at 22:00.',
     'Rest check-in opens at 23:30': '[SYSTEM] Rest check-in opens at 23:30.',
     'No unspent points': '[SYSTEM] No stat points remain.',
+    'The System is preparing the quest':
+        '[SYSTEM] The quest is not yet issued. Wait.',
   };
 
   /// User-facing text for an action error: StateError message, never

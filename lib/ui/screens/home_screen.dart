@@ -4,6 +4,7 @@ import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/trials.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
+import 'package:arise/ui/screens/awakening_screen.dart';
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/quest_runner_screen.dart';
 import 'package:arise/ui/screens/status_window.dart';
@@ -172,8 +173,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: const Text(SystemCopy.continueQuest),
                 )
               else ...[
+                if (v.awaitingSystem && !blocked) ...[
+                  const SystemMessage(SystemCopy.awaitingSystem),
+                  const SizedBox(height: AriseSpace.sm),
+                  OutlinedButton(
+                    onPressed: () => runAction(context, ctl.retrySystem),
+                    child: const Text(SystemCopy.retrySystem),
+                  ),
+                  const SizedBox(height: AriseSpace.sm),
+                ],
                 FilledButton(
-                  onPressed: blocked
+                  onPressed: blocked || v.awaitingSystem
                       ? null
                       : () => start(
                           () => ctl.startQuest(
@@ -304,12 +314,7 @@ class _Chips extends ConsumerWidget {
         ActionChip(
           avatar: const Icon(Icons.wb_twilight_outlined, size: 18),
           label: const Text(SystemCopy.awakeningChip),
-          onPressed: () async {
-            if (await runAction(context, ctl.completeAwakening) &&
-                context.mounted) {
-              await presentEvents(context, ref);
-            }
-          },
+          onPressed: () => AwakeningScreen.open(context, ref),
         ),
       if (restWindow && !view.today.restCheckIn)
         ActionChip(

@@ -4,6 +4,7 @@ import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/state/providers.dart';
+import 'package:arise/ui/form_video.dart';
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/status_window.dart';
 import 'package:arise/ui/theme/tokens.dart';
@@ -227,7 +228,7 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
 
     final s = quest.sets[index];
     _syncValue(index, s);
-    final def = lib.byId(s.exerciseId);
+    final def = lib.describe(s);
     final timed = s.targetReps == null && s.targetSeconds != null;
     final unit = timed ? SystemCopy.seconds : SystemCopy.reps;
     final targetText =
@@ -247,7 +248,15 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
               Text(def.name, style: t.headlineMedium?.copyWith(fontSize: 28)),
               const SizedBox(height: AriseSpace.sm),
               Text(def.cue, style: t.bodyLarge),
-              const SizedBox(height: AriseSpace.lg),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => openFormVideo(context, def.name),
+                  icon: const Icon(Icons.play_circle_outline),
+                  label: const Text(SystemCopy.watchForm),
+                ),
+              ),
+              const SizedBox(height: AriseSpace.sm),
               Text('${SystemCopy.target}  $targetText', style: t.labelLarge),
               const SizedBox(height: AriseSpace.xl),
               Row(

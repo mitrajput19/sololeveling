@@ -1,9 +1,15 @@
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 
+/// Final-set margin that triggers a catch-up jump instead of +1.
+const int catchUpGapReps = 5;
+const int catchUpGapSeconds = 15;
+
 /// Double progression: add a rep (or 5 s) when every target set is met and the
 /// final AMRAP set beats target by 3; promote a step after two consecutive
-/// sessions with the final set at the ceiling.
+/// sessions with the final set at the ceiling. Beating the target by
+/// [catchUpGapReps] (or [catchUpGapSeconds]) jumps it to the final set minus
+/// 2 reps (or 10 s).
 LadderPosition advance(
   LadderPosition pos,
   Ladder ladder, {
@@ -21,7 +27,11 @@ LadderPosition advance(
   final nextTimed = ladder.timedAt(pos.step + 1);
 
   var reps = pos.reps;
-  if (finalSetAmrap >= target + 3) {
+  if (finalSetAmrap >= target + (timed ? catchUpGapSeconds : catchUpGapReps)) {
+    // Catch-up: clearly outperforming, so jump near the real number.
+    final jump = finalSetAmrap - (timed ? 10 : 2);
+    reps = (jump > reps + inc ? jump : reps + inc).clamp(floor, ceil);
+  } else if (finalSetAmrap >= target + 3) {
     reps = (reps + inc).clamp(floor, ceil);
   }
   final streak = finalSetAmrap >= ceil ? pos.hitStreak + 1 : 0;

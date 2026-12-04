@@ -166,12 +166,14 @@ QuestPlan buildQuest(
   final bwSquat = lib.byId('bodyweight_squat').id;
   switch (kind) {
     case QuestKind.awakening:
-      // Spec §6: a 2-min mobility + water ritual, not a workout.
+      // Morning burner: short sweaty circuit, no core work.
+      final jacks = lib.byId('jumping_jacks').id;
       return _plan(kind, focus, [
-        ExerciseSet(
-          exerciseId: lib.byId('mobility_flow').id,
-          targetSeconds: 120,
-        ),
+        for (var r = 0; r < 2; r++) ...[
+          ExerciseSet(exerciseId: jacks, targetSeconds: 30),
+          ExerciseSet(exerciseId: highKnees, targetSeconds: 30),
+          ExerciseSet(exerciseId: bwSquat, targetReps: 15),
+        ],
       ]);
     case QuestKind.rankTrial:
     case QuestKind.jobChange:

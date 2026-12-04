@@ -104,6 +104,15 @@ class ExerciseLibrary {
   ExerciseDef byId(String id) =>
       _byId[id] ?? (throw ArgumentError('Unknown exercise: $id'));
 
+  ExerciseDef? tryById(String id) => _byId[id];
+
+  /// Name and cue for a set: library entry, or the AI's own text.
+  ({String name, String cue}) describe(ExerciseSet s) {
+    final def = _byId[s.exerciseId];
+    if (def != null) return (name: def.name, cue: def.cue);
+    return (name: s.name ?? s.exerciseId, cue: s.cue ?? '');
+  }
+
   Ladder ladder(String id) => ladders.firstWhere(
     (l) => l.id == id,
     orElse: () => throw ArgumentError('Unknown ladder: $id'),

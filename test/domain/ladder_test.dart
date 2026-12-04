@@ -25,6 +25,36 @@ void main() {
     expect(r, pos(0, 11, 0));
   });
 
+  test('catch-up: 15 against a target of 8 jumps to 13', () {
+    final r = advance(
+      pos(0, 8, 0),
+      push,
+      finalSetAmrap: 15,
+      loggedPerSet: [8, 8, 15],
+    );
+    expect(r.reps, 13);
+  });
+
+  test('catch-up never passes the ceiling', () {
+    final r = advance(
+      pos(0, 10, 0),
+      push,
+      finalSetAmrap: 40,
+      loggedPerSet: [10, 10, 40],
+    );
+    expect(r.reps, repCeilFor(push.equipmentAt(0)));
+  });
+
+  test('timed catch-up: 60 s against 30 s jumps to 50 s', () {
+    final r = advance(
+      pos(0, 30, 0),
+      core,
+      finalSetAmrap: 60,
+      loggedPerSet: [30, 30, 60],
+    );
+    expect(r.reps, 50);
+  });
+
   test('all sets hit but AMRAP < target+3 keeps reps', () {
     final r = advance(
       pos(0, 10, 0),
