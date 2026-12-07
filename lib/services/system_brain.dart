@@ -32,9 +32,13 @@ class NoopSystemBrain implements SystemBrain {
   Future<String?> verdict(Map<String, dynamic> context) async => null;
 }
 
-/// Alias for the newest Gemini Flash model on the Gemini Developer API.
+/// Stronger model for training decisions (orders, rank review). Slower
+/// (~15s), so it gets one attempt before falling back to [geminiFastModel].
+const geminiSmartModel = 'gemini-3.5-flash';
+
+/// Fast, reliable model (~1s): the verdict, and the fallback for the rest.
 /// Pin a specific version (see aistudio.google.com) if the alias misbehaves.
-const geminiModel = 'gemini-flash-latest';
+const geminiFastModel = 'gemini-flash-lite-latest';
 
 const _persona = '''
 You are THE SYSTEM. You chose one Player and you exist to make them stronger.
@@ -205,15 +209,56 @@ class GeminiSystemBrain implements SystemBrain {
   @override
   bool get enabled => _apiKey.isNotEmpty;
 
+  /// Tries [smart] first when set: one attempt, no retries, so a slow or
+  /// overloaded big model costs at most one timeout. Then the fast model,
+  /// with retries.
   Future<String?> _generate(
     String prompt, {
     Map<String, dynamic>? schema,
     double temperature = 0.8,
+    bool smart = false,
   }) async {
     if (!enabled) return null;
+    if (smart) {
+      final t = await _call(
+        geminiSmartModel,
+        prompt,
+        schema,
+        temperature,
+        retries: const [],
+      );
+      if (t != null && _usable(t, schema)) return t;
+      debugPrint('Gemini: falling back to $geminiFastModel');
+    }
+    return _call(
+      geminiFastModel,
+      prompt,
+      schema,
+      temperature,
+      retries: retryDelays,
+    );
+  }
+
+  /// A JSON-mode answer that does not parse counts as a failure.
+  static bool _usable(String text, Map<String, dynamic>? schema) {
+    if (schema == null) return text.trim().isNotEmpty;
+    try {
+      return jsonDecode(text) is Map;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String?> _call(
+    String model,
+    String prompt,
+    Map<String, dynamic>? schema,
+    double temperature, {
+    required List<Duration> retries,
+  }) async {
     final uri = Uri.https(
       'generativelanguage.googleapis.com',
-      '/v1beta/models/$geminiModel:generateContent',
+      '/v1beta/models/$model:generateContent',
     );
     final body = jsonEncode({
       'systemInstruction': {
@@ -250,14 +295,14 @@ class GeminiSystemBrain implements SystemBrain {
         if (res.statusCode == 200) {
           return extractGeminiText(jsonDecode(res.body));
         }
-        debugPrint('Gemini HTTP ${res.statusCode}: ${res.body}');
+        debugPrint('Gemini HTTP ${res.statusCode} ($model): ${res.body}');
         final retryable = res.statusCode == 429 || res.statusCode >= 500;
-        if (!retryable || attempt >= retryDelays.length) return null;
+        if (!retryable || attempt >= retries.length) return null;
       } catch (e) {
-        debugPrint('Gemini call failed: $e');
-        if (attempt >= retryDelays.length) return null;
+        debugPrint('Gemini call failed ($model): $e');
+        if (attempt >= retries.length) return null;
       }
-      await Future<void>.delayed(retryDelays[attempt]);
+      await Future<void>.delayed(retries[attempt]);
     }
   }
 
@@ -271,6 +316,7 @@ class GeminiSystemBrain implements SystemBrain {
       '$task\nPlayer record:\n${jsonEncode(context)}',
       schema: schema,
       temperature: temperature,
+      smart: true,
     );
     if (text == null) return null;
     final decoded = jsonDecode(text);

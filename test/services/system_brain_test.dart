@@ -48,7 +48,7 @@ void main() {
     final o = await brain.dailyOrders({'streak': 2});
     expect(o!.directive.brief, 'Move.');
     expect(sent.headers['x-goog-api-key'], 'k');
-    expect(sent.url.path, contains(geminiModel));
+    expect(sent.url.path, contains(geminiSmartModel));
   });
 
   test('HTTP error and malformed JSON yield null', () async {
@@ -110,5 +110,39 @@ void main() {
     final r = await brain.rankReview({});
     expect(r!.rank, Rank.b);
     expect(r.rulebook, 'R');
+  });
+
+  test('orders fall back to the fast model when the smart one fails', () async {
+    final paths = <String>[];
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [Duration.zero],
+      client: MockClient((req) async {
+        paths.add(req.url.path);
+        return req.url.path.contains(geminiSmartModel)
+            ? http.Response('overloaded', 503)
+            : http.Response(_reply(jsonEncode({'brief': 'Lite.'})), 200);
+      }),
+    );
+    final o = await brain.dailyOrders({});
+    expect(o!.directive.brief, 'Lite.');
+    // Smart model tried once (no retries), then the fast model.
+    expect(paths, hasLength(2));
+    expect(paths.first, contains(geminiSmartModel));
+    expect(paths.last, contains(geminiFastModel));
+  });
+
+  test('verdict uses only the fast model', () async {
+    late http.Request sent;
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [],
+      client: MockClient((req) async {
+        sent = req;
+        return http.Response(_reply('Fine.'), 200);
+      }),
+    );
+    await brain.verdict({});
+    expect(sent.url.path, contains(geminiFastModel));
   });
 }
