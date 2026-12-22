@@ -198,6 +198,8 @@ Map<String, dynamic> brainContext({
           'name': setName(s),
           'target': s.targetReps ?? s.targetSeconds,
           'logged': s.loggedReps ?? s.loggedSeconds,
+          if (s.durationSeconds != null) 'seconds': s.durationSeconds,
+          if (s.restTakenSeconds != null) 'rest': s.restTakenSeconds,
         },
   ];
 

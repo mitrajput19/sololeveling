@@ -142,6 +142,49 @@ void main() {
     expect((c['history'] as List).length, 14);
   });
 
+  test('brainContext history sets carry seconds and rest when timed', () {
+    final today = LocalDate(2026, 12, 4);
+    final t = DateTime(2026, 12, 3, 10);
+    final days = {
+      today.addDays(-1): DayRecord(
+        date: today.addDays(-1),
+        timeZone: 'UTC',
+        outcome: DayOutcome.cleared,
+        quest: QuestPlan(
+          kind: QuestKind.normal,
+          focus: Focus.push,
+          estimatedMinutes: 10,
+          sets: [
+            ExerciseSet(
+              exerciseId: 'pushup',
+              targetReps: 10,
+              loggedReps: 10,
+              startedAt: t,
+              finishedAt: t.add(const Duration(seconds: 40)),
+              restTakenSeconds: 55,
+            ),
+            const ExerciseSet(exerciseId: 'pushup', targetReps: 10),
+          ],
+        ),
+      ),
+    };
+    final c = brainContext(
+      player: player,
+      days: days,
+      today: today,
+      todaysQuest: null,
+      penaltyOwed: false,
+    );
+    final h = (c['history'] as List).cast<Map<String, dynamic>>().firstWhere(
+      (e) => e['sets'] != null,
+    );
+    final sets = h['sets'] as List;
+    expect((sets[0] as Map)['seconds'], 40);
+    expect((sets[0] as Map)['rest'], 55);
+    expect((sets[1] as Map).containsKey('seconds'), false);
+    expect((sets[1] as Map).containsKey('rest'), false);
+  });
+
   group('brainContext exercises', () {
     final today = LocalDate(2026, 12, 20);
     ExerciseRecord rec(String k, LocalDate last) => ExerciseRecord(

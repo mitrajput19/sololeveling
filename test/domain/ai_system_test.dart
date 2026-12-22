@@ -54,6 +54,23 @@ void main() {
     );
   });
 
+  test('parseAiQuest clamps restSeconds to 10..300', () {
+    final q = parseAiQuest(
+      {
+        'sets': [
+          {'name': 'Push-Up', 'reps': 10, 'restSeconds': 5},
+          {'name': 'Squat', 'reps': 10, 'restSeconds': 999},
+          {'name': 'Lunge', 'reps': 10, 'restSeconds': 45},
+          {'name': 'Row', 'reps': 10},
+        ],
+      },
+      kind: QuestKind.normal,
+      focus: Focus.push,
+      minSets: 4,
+    )!;
+    expect(q.sets.map((s) => s.restSeconds), [10, 300, 45, null]);
+  });
+
   test('parseAiQuest keeps kind/focus and uses the larger time estimate', () {
     final q = parseAiQuest(
       {

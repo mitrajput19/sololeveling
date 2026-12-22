@@ -506,12 +506,17 @@ class GameController extends AsyncNotifier<GameView> {
     if (index < 0 || index >= active.sets.length) {
       throw RangeError.index(index, active.sets, 'index');
     }
+    if (active.sets[index].startedAt != null || active.sets[index].done) {
+      return; // already started or logged: keep the first timing
+    }
     final now = _now();
     final prev = index > 0 ? active.sets[index - 1].finishedAt : null;
     final sets = [...active.sets];
     sets[index] = sets[index].copyWith(
       startedAt: now,
-      restTakenSeconds: prev == null ? null : now.difference(prev).inSeconds,
+      restTakenSeconds: prev == null
+          ? null
+          : now.difference(prev).inSeconds.clamp(0, 1 << 30),
     );
     final plan = active.copyWith(sets: sets);
     await _saveToday(
@@ -540,7 +545,10 @@ class GameController extends AsyncNotifier<GameView> {
     if (reps != null) s = s.copyWith(loggedReps: reps);
     if (seconds != null) s = s.copyWith(loggedSeconds: seconds);
     final now = _now();
-    s = s.copyWith(startedAt: s.startedAt ?? now, finishedAt: now);
+    s = s.copyWith(
+      startedAt: s.startedAt ?? now,
+      finishedAt: s.finishedAt ?? now,
+    );
     sets[index] = s;
     final plan = active.copyWith(sets: sets);
     await _saveToday(

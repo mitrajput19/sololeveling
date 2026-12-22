@@ -434,14 +434,42 @@ void main() {
     expect(s[1].restTakenSeconds, 60);
   });
 
-  test('logSet without startSet still stamps finishedAt and startedAt', () async {
-    final c = make(MemoryRepository(), FixedClock(day1));
+  test(
+    'logSet without startSet still stamps finishedAt and startedAt',
+    () async {
+      final c = make(MemoryRepository(), FixedClock(day1));
+      await view(c);
+      await ctl(c).startQuest(QuestKind.normal);
+      await ctl(c).logSet(0, reps: 5);
+      final s = (await view(c)).activeQuest!.sets[0];
+      expect(s.finishedAt, day1);
+      expect(s.startedAt, day1);
+    },
+  );
+
+  test('re-logging and re-starting keep the first timing', () async {
+    final clock = FixedClock(DateTime(day1.year, day1.month, day1.day, 10));
+    final c = make(MemoryRepository(), clock);
     await view(c);
     await ctl(c).startQuest(QuestKind.normal);
-    await ctl(c).logSet(0, reps: 5);
-    final s = (await view(c)).activeQuest!.sets[0];
-    expect(s.finishedAt, day1);
-    expect(s.startedAt, day1);
+    await ctl(c).startSet(0);
+    clock.time = clock.time.add(const Duration(seconds: 30));
+    await ctl(c).logSet(0, reps: 8);
+    final t1 = clock.time;
+    clock.time = clock.time.add(const Duration(seconds: 20));
+    await ctl(c).logSet(0, reps: 9);
+    await ctl(c).startSet(0); // done: no-op
+    var s = (await view(c)).activeQuest!.sets;
+    expect(s[0].loggedReps, 9);
+    expect(s[0].finishedAt, t1);
+    expect(s[0].durationSeconds, 30);
+    await ctl(c).startSet(1);
+    final st = clock.time;
+    clock.time = clock.time.add(const Duration(seconds: 15));
+    await ctl(c).startSet(1); // already started: no-op
+    s = (await view(c)).activeQuest!.sets;
+    expect(s[1].startedAt, st);
+    expect(s[1].restTakenSeconds, 20);
   });
 
   test('applyRollover twice', () async {
