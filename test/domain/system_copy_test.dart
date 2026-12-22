@@ -4,12 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('all lines non-empty and bracketed', () {
     final lines = [
-      SystemCopy.questArrived,
       SystemCopy.morningReminder,
       SystemCopy.eveningReminder,
       SystemCopy.eveningHeavy,
       SystemCopy.walkOffer,
-      SystemCopy.emergency,
       SystemCopy.warningPenalty,
       SystemCopy.finalWarning,
       SystemCopy.penalty,

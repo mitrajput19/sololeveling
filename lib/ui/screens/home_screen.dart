@@ -215,7 +215,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ? SystemCopy.assessmentBody
                             : isReturn
                             ? SystemCopy.playerReturned.body
-                            : SystemCopy.questArrived.body),
+                            : SystemCopy.eveningReminder.body),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             if (!cleared && weak != null) ...[

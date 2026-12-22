@@ -36,6 +36,7 @@ class FakeNotifier implements SystemNotifier {
   LocalDate? lastHeavy;
   bool lastWalkInProgress = false;
   Set<LocalDate> lastNoWalk = const {};
+  String? lastLeft;
   @override
   Future<void> reschedule({
     required LocalDate today,
@@ -52,6 +53,7 @@ class FakeNotifier implements SystemNotifier {
     lastHeavy = heavyDay;
     lastWalkInProgress = walkInProgress;
     lastNoWalk = noWalkDates;
+    lastLeft = leftToday;
   }
 }
 
@@ -460,6 +462,23 @@ void main() {
     expect(v.activeQuest!.sets[0].loggedReps, 9);
     expect(v.activeQuest!.sets[1].loggedReps, 7);
   });
+
+  test(
+    'logging a set refreshes the evening reminder\'s what-is-left',
+    () async {
+      final repo = assessedRepo();
+      final n = FakeNotifier();
+      final c = make(repo, FixedClock(day1), n);
+      await view(c);
+      await ctl(c).startQuest(QuestKind.normal);
+      await ctl(c).logSet(0, reps: 9);
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        n.lastLeft,
+        matches(RegExp(r'^\d+ sets? remains?\. About \d+ min\.$')),
+      );
+    },
+  );
 
   test('set timing: start/finish/rest are logged and persisted', () async {
     final repo = assessedRepo();

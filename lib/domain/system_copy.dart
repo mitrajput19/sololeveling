@@ -11,10 +11,6 @@ class SystemCopy {
   const SystemCopy._();
 
   // Scheduled notifications.
-  static const questArrived = SystemLine(
-    '[DAILY QUEST HAS ARRIVED]',
-    'Quest: Preparation to Become Strong. Begin with a single set.',
-  );
   static const morningReminder = SystemLine(
     '[MORNING BLOCK]',
     'Your orders are ready. A short block now lightens tonight.',
@@ -33,10 +29,6 @@ class SystemCopy {
   );
   static String eveningLeft(int sets, int minutes) =>
       '$sets ${sets == 1 ? 'set remains' : 'sets remain'}. About $minutes min.';
-  static const emergency = SystemLine(
-    '[EMERGENCY QUEST]',
-    'Your condition is critical. Complete this before the day ends.',
-  );
   static const warningPenalty = SystemLine(
     '[WARNING]',
     'Failure to complete the Daily Quest will result in an appropriate penalty.',

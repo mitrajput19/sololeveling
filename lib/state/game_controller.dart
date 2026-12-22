@@ -630,6 +630,7 @@ class GameController extends AsyncNotifier<GameView> {
       if (!keep) rec = rec.copyWith(quest: _build(kind, lib, rec.date));
     }
     await _saveToday(rec);
+    unawaited(_reschedule());
     _emit();
   }
 
@@ -726,6 +727,8 @@ class GameController extends AsyncNotifier<GameView> {
           ? _today.copyWith(penaltyQuest: plan)
           : _today.copyWith(quest: plan),
     );
+    // Keeps the evening reminder's "what is left" current.
+    unawaited(_reschedule());
     _emit();
   }
 
@@ -1170,6 +1173,7 @@ class GameController extends AsyncNotifier<GameView> {
       await _repo.saveDay(cleared);
       _days[tomorrow] = cleared;
     }
+    unawaited(_reschedule());
     _emit();
   }
 
