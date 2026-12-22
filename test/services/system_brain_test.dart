@@ -145,4 +145,24 @@ void main() {
     await brain.verdict({});
     expect(sent.url.path, contains(geminiFastModel));
   });
+
+  test('prompts use exercise records, not ladders', () async {
+    final bodies = <String>[];
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [],
+      client: MockClient((req) async {
+        bodies.add(req.body);
+        return http.Response(
+          _reply(jsonEncode({'rank': 'b', 'reason': 'x'})),
+          200,
+        );
+      }),
+    );
+    await brain.dailyOrders({});
+    await brain.rankReview({});
+    expect(bodies[0], contains('Reuse the exact name'));
+    expect(bodies[0], contains('No cheerleading'));
+    expect(bodies[1], contains('Judge by exercises records'));
+  });
 }

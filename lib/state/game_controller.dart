@@ -254,7 +254,7 @@ class GameController extends AsyncNotifier<GameView> {
     if (_today.directive != null || pastAiCutoff(now)) return;
 
     final date = _today.date;
-    final orders = await brain.dailyOrders(_context(_today.quest));
+    final orders = await brain.dailyOrders(await _context(_today.quest));
     if (orders == null || _today.date != date || _today.directive != null) {
       _emit();
       return;
@@ -295,7 +295,7 @@ class GameController extends AsyncNotifier<GameView> {
     if (!_player.memory.reviewDue(today)) return;
     final mem = _player.memory;
     final review = await brain.rankReview({
-      ..._context(null),
+      ...await _context(null),
       'rulebook': mem.rulebook,
       'pastVerdicts': [for (final v in mem.verdicts) v.toJson()],
     });
@@ -317,13 +317,14 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Map<String, dynamic> _context(QuestPlan? quest) => {
+  Future<Map<String, dynamic>> _context(QuestPlan? quest) async => {
     ...brainContext(
       player: _player,
       days: _days,
       today: _today.date,
       todaysQuest: quest,
       penaltyOwed: _inPenalty,
+      lib: await _lib(),
     ),
     'stats': _player.stats.toJson(),
     'titles': _player.titles.toList(),
@@ -333,7 +334,9 @@ class GameController extends AsyncNotifier<GameView> {
   /// Asks for a verdict on the quest just finished on [date].
   Future<void> _judge(LocalDate date, QuestPlan quest) async {
     await future;
-    final v = await ref.read(systemBrainProvider).verdict(_context(quest));
+    final v = await ref
+        .read(systemBrainProvider)
+        .verdict(await _context(quest));
     if (v == null || _today.date != date) return;
     final d = (_today.directive ?? const SystemDirective()).withVerdict(v);
     await _saveToday(_today.copyWith(directive: d));

@@ -4,6 +4,7 @@ import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/quest_generator.dart';
+import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -139,5 +140,101 @@ void main() {
     );
     expect(c['missedLast7Days'], 6);
     expect((c['history'] as List).length, 14);
+  });
+
+  group('brainContext exercises', () {
+    final today = LocalDate(2026, 12, 20);
+    ExerciseRecord rec(String k, LocalDate last) => ExerciseRecord(
+      key: k,
+      name: 'Name $k',
+      unit: RecordUnit.reps,
+      firstDate: today.addDays(-40),
+      lastDate: last,
+      bestDate: last,
+      firstValue: 10,
+      lastValue: 18,
+      bestValue: 20,
+      sessions: 3,
+      recent: [
+        RecordSession(date: last, values: [18, 17]),
+      ],
+    );
+
+    test('sends first/last/best per exercise', () {
+      final p = player.copyWith(records: {'a': rec('a', today.addDays(-1))});
+      final c = brainContext(
+        player: p,
+        days: {},
+        today: today,
+        todaysQuest: null,
+        penaltyOwed: false,
+        lib: lib,
+      );
+      final e = (c['exercises'] as List).single as Map;
+      expect(e['name'], 'Name a');
+      expect(e['unit'], 'reps');
+      expect(e['first'], 10);
+      expect(e['last'], 18);
+      expect(e['best'], 20);
+      expect(e['sessions'], 3);
+      expect((e['recent'] as List).single, {
+        'date': today.addDays(-1).toKey(),
+        'values': [18, 17],
+      });
+    });
+
+    test('caps at 30, dropping the oldest', () {
+      final recs = {
+        for (var i = 0; i < 31; i++) 'k$i': rec('k$i', today.addDays(-i - 1)),
+      };
+      final c = brainContext(
+        player: player.copyWith(records: recs),
+        days: {},
+        today: today,
+        todaysQuest: null,
+        penaltyOwed: false,
+        lib: lib,
+      );
+      final names = [for (final e in c['exercises'] as List) e['name']];
+      expect(names.length, 30);
+      expect(names, isNot(contains('Name k30')));
+      expect(names.first, 'Name k0');
+    });
+
+    test('history sets only for the last 7 days', () {
+      DayRecord day(int ago) => DayRecord(
+        date: today.addDays(-ago),
+        timeZone: 'UTC',
+        outcome: DayOutcome.cleared,
+        quest: const QuestPlan(
+          kind: QuestKind.normal,
+          focus: Focus.push,
+          estimatedMinutes: 30,
+          sets: [
+            ExerciseSet(
+              exerciseId: 'nope',
+              name: 'Push-ups',
+              targetReps: 15,
+              loggedReps: 17,
+            ),
+          ],
+        ),
+      );
+      final c = brainContext(
+        player: player,
+        days: {today.addDays(-3): day(3), today.addDays(-10): day(10)},
+        today: today,
+        todaysQuest: null,
+        penaltyOwed: false,
+        lib: lib,
+      );
+      final h = c['history'] as List;
+      final d3 = h.firstWhere((e) => e['date'] == today.addDays(-3).toKey());
+      final d10 = h.firstWhere((e) => e['date'] == today.addDays(-10).toKey());
+      expect(d3['sets'], [
+        {'name': 'Push-ups', 'target': 15, 'logged': 17},
+      ]);
+      expect(d10.containsKey('sets'), isFalse);
+    });
   });
 }

@@ -3,6 +3,7 @@ import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
 import 'package:arise/domain/quest_generator.dart';
+import 'package:arise/domain/records.dart';
 
 /// Notification slots the System may rewrite for today.
 const directiveWarningKeys = [
@@ -185,7 +186,21 @@ Map<String, dynamic> brainContext({
   required LocalDate today,
   required QuestPlan? todaysQuest,
   required bool penaltyOwed,
+  ExerciseLibrary? lib,
 }) {
+  String setName(ExerciseSet s) =>
+      lib != null ? exerciseName(s, lib) : (s.name ?? s.exerciseId);
+
+  List<Map<String, dynamic>> setsOf(QuestPlan? q) => [
+    if (q != null)
+      for (final s in q.sets)
+        {
+          'name': setName(s),
+          'target': s.targetReps ?? s.targetSeconds,
+          'logged': s.loggedReps ?? s.loggedSeconds,
+        },
+  ];
+
   double completion(QuestPlan? q) {
     if (q == null || q.sets.isEmpty) return 0;
     return q.sets.where((s) => s.done).length / q.sets.length;
@@ -201,6 +216,7 @@ Map<String, dynamic> brainContext({
       if (d?.quest != null) 'questKind': d!.quest!.kind.name,
       if (d?.quest != null) 'setsDonePct': (completion(d!.quest) * 100).round(),
       if (d?.penaltyQuest != null) 'penaltyCleared': d!.penaltyCleared,
+      if (i <= 7 && d?.quest != null) 'sets': setsOf(d!.quest),
     });
   }
   var missedLast7 = 0;
@@ -235,6 +251,21 @@ Map<String, dynamic> brainContext({
             },
         ],
       },
+    'exercises': [
+      for (final r
+          in (player.records.values.toList()
+                ..sort((a, b) => b.lastDate.compareTo(a.lastDate)))
+              .take(30))
+        {
+          'name': r.name,
+          'unit': r.unit.name,
+          'first': r.firstValue,
+          'last': r.lastValue,
+          'best': r.bestValue,
+          'sessions': r.sessions,
+          'recent': [for (final s in r.recent) s.toJson()],
+        },
+    ],
     'history': history,
   };
 }
