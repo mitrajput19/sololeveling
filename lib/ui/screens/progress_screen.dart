@@ -48,9 +48,9 @@ class ProgressScreen extends ConsumerWidget {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final titles = v.player.titles.toList()..sort();
-    final trials = [
-      for (final x in titles)
-        if (x.startsWith('Rank') || x.startsWith('Job') || x == 'Monarch') x,
+    final assessments = [
+      for (final a in v.player.assessments.reversed)
+        '${a.date.toKey()}  ->  ${a.rankAfter.name.toUpperCase()}',
     ];
     const gap = SizedBox(height: AriseSpace.lg);
     return Scaffold(
@@ -80,8 +80,10 @@ class ProgressScreen extends ConsumerWidget {
               ).copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
                 tilePadding: EdgeInsets.zero,
-                title: Text(SystemCopy.trialHistoryTitle, style: t.titleMedium),
-                children: [_lines(t, trials, empty: SystemCopy.noTrials)],
+                title: Text(SystemCopy.assessmentsTitle, style: t.titleMedium),
+                children: [
+                  _lines(t, assessments, empty: SystemCopy.noAssessments),
+                ],
               ),
             ),
             Theme(

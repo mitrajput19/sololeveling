@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:arise/core/clock.dart';
 import 'package:arise/data/memory_repository.dart';
+import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
@@ -72,7 +73,22 @@ void main() {
     tester.view.physicalSize = const Size(900, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final repo = MemoryRepository()..player = edit(PlayerState.initial(now));
+    final repo = MemoryRepository()
+      ..player = edit(
+        PlayerState.initial(now).copyWith(
+          assessments: [
+            AssessmentResult(
+              date: gameDay(now),
+              pushUps: 10,
+              gobletSquats: 10,
+              burpees3min: 10,
+              sen: 0,
+              rankAfter: Rank.e,
+              passed: true,
+            ),
+          ],
+        ),
+      );
     seed?.call(repo);
     await tester.pumpWidget(
       ProviderScope(
@@ -276,6 +292,73 @@ void main() {
         isNotNull,
       );
     });
+  });
+
+  testWidgets('assessment: timed-count set counts down, then asks how many', (
+    tester,
+  ) async {
+    await pumpApp(tester, (p) => p.copyWith(assessments: const []));
+    expect(find.text(SystemCopy.assessmentTitle), findsOneWidget);
+    await tapText(tester, SystemCopy.begin);
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(QuestRunnerScreen)),
+    );
+    for (var i = 0; i < 2; i++) {
+      await tapText(tester, SystemCopy.setComplete);
+      await tapText(tester, SystemCopy.restSkip);
+    }
+    // Burpees: no stepper and no Set complete until the countdown is done.
+    expect(find.text(SystemCopy.setComplete), findsNothing);
+    expect(find.text(SystemCopy.howMany), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('count-start')));
+    await tester.pump();
+    expect(find.text('03:00'), findsWidgets);
+    expect(find.text(SystemCopy.setComplete), findsNothing);
+    (c.read(clockProvider) as FixedClock).time = now.add(
+      const Duration(seconds: 181),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(SystemCopy.howMany), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byTooltip('+1'));
+      await tester.pump();
+    }
+    await tapText(tester, SystemCopy.setComplete);
+    final q = c.read(gameControllerProvider).value!.activeQuest!;
+    expect(q.sets[2].loggedReps, 3);
+    expect(q.sets[2].loggedSeconds, isNull);
+  });
+
+  testWidgets('Progress lists assessments with the rank reached', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      (p) => p.copyWith(
+        assessments: [
+          AssessmentResult(
+            date: LocalDate(2026, 11, 20),
+            pushUps: 26,
+            gobletSquats: 31,
+            burpees3min: 41,
+            sen: 1,
+            rankAfter: Rank.c,
+            passed: true,
+          ),
+        ],
+      ),
+    );
+    await tester.tap(find.text('Progress'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text(SystemCopy.assessmentsTitle),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text(SystemCopy.assessmentsTitle));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2026-11-20'), findsOneWidget);
+    expect(find.textContaining('C'), findsWidgets);
   });
 
   testWidgets('double-tapping Begin pushes exactly one runner route', (

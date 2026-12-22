@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/quest_generator.dart';
@@ -140,6 +141,43 @@ void main() {
     );
     expect(c['missedLast7Days'], 6);
     expect((c['history'] as List).length, 14);
+  });
+
+  test('brainContext carries assessments, nextRank and weakestLink', () {
+    final today = LocalDate(2026, 12, 4);
+    final result = AssessmentResult(
+      date: LocalDate(2026, 11, 30),
+      pushUps: 16,
+      gobletSquats: 12,
+      burpees3min: 31,
+      sen: .9,
+      rankAfter: Rank.d,
+      passed: true,
+    );
+    Map<String, dynamic> ctx(PlayerState p) => brainContext(
+      player: p,
+      days: const {},
+      today: today,
+      todaysQuest: null,
+      penaltyOwed: false,
+    );
+    final none = ctx(player);
+    expect(none['assessments'], isEmpty);
+    expect(none.containsKey('weakestLink'), isFalse);
+    expect((none['nextRank'] as Map)['rank'], 'd');
+
+    final c = ctx(player.copyWith(rank: Rank.d, assessments: [result]));
+    expect(c['assessments'], [result.toJson()]);
+    expect((c['nextRank'] as Map)['pushUps'], 25);
+    // vs C (25/30/40): goblet squats are furthest away.
+    expect(c['weakestLink'], {
+      'test': 'gobletSquats',
+      'current': 12,
+      'target': 30,
+    });
+    final top = ctx(player.copyWith(rank: Rank.monarch, assessments: [result]));
+    expect(top.containsKey('nextRank'), isFalse);
+    expect(top.containsKey('weakestLink'), isFalse);
   });
 
   test('brainContext history sets carry seconds and rest when timed', () {

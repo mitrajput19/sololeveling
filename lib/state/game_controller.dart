@@ -11,9 +11,9 @@ import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/rollover.dart';
 import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/appeals.dart';
+import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/services/health_service.dart';
-import 'package:arise/services/system_brain.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/state/settings.dart';
 import 'package:arise/state/providers.dart';
@@ -230,23 +230,30 @@ class GameController extends AsyncNotifier<GameView> {
     if (p.schemaVersion < PlayerState.currentSchemaVersion) {
       PlayerState? migrated;
       try {
-        final all = await repo.loadDays(from: gameDay(p.createdAt));
-        // Only finished work counts; an in-progress quest is applied on finish.
-        final done = <LocalDate, DayRecord>{
-          for (final e in all.entries)
-            e.key: DayRecord(
-              date: e.key,
-              timeZone: e.value.timeZone,
-              quest: _clearedOutcomes.contains(e.value.outcome)
-                  ? e.value.quest
-                  : null,
-              penaltyQuest: e.value.penaltyCleared
-                  ? e.value.penaltyQuest
-                  : null,
-            ),
-        };
-        final next = p.copyWith(
-          records: rebuildRecords(done, (s) => exerciseName(s, lib)),
+        var next = p;
+        if (p.schemaVersion < 2) {
+          final all = await repo.loadDays(from: gameDay(p.createdAt));
+          // Only finished work counts; an in-progress quest is applied on
+          // finish.
+          final done = <LocalDate, DayRecord>{
+            for (final e in all.entries)
+              e.key: DayRecord(
+                date: e.key,
+                timeZone: e.value.timeZone,
+                quest: _clearedOutcomes.contains(e.value.outcome)
+                    ? e.value.quest
+                    : null,
+                penaltyQuest: e.value.penaltyCleared
+                    ? e.value.penaltyQuest
+                    : null,
+              ),
+          };
+          next = next.copyWith(
+            records: rebuildRecords(done, (s) => exerciseName(s, lib)),
+          );
+        }
+        // v3: the AI rulebook is retired. Nothing else changes.
+        next = next.copyWith(
           memory: SystemMemory(
             lastReview: p.memory.lastReview,
             verdicts: p.memory.verdicts,
@@ -256,8 +263,9 @@ class GameController extends AsyncNotifier<GameView> {
         await repo.savePlayer(next);
         migrated = next;
       } catch (e) {
-        // Stay on v1 and retry next launch rather than blocking the app.
-        debugPrint('Records migration failed: $e');
+        // Stay on the old version and retry next launch rather than
+        // blocking the app.
+        debugPrint('Player migration failed: $e');
       }
       if (migrated != null) p = migrated;
     }
@@ -272,11 +280,22 @@ class GameController extends AsyncNotifier<GameView> {
       ..addAll(days);
 
     var rec = days[today] ?? DayRecord(date: today, timeZone: now.timeZoneName);
+    final assessmentDue =
+        p.todayStatus != TodayStatus.returnOfHunter &&
+        nextAssessmentDue(p.assessments, today).compareTo(today) <= 0;
     if (rec.quest == null) {
       final kind = p.todayStatus == TodayStatus.returnOfHunter
           ? QuestKind.returnOfHunter
+          : assessmentDue
+          ? QuestKind.assessment
           : QuestKind.normal;
       rec = rec.copyWith(quest: _build(kind, lib, today));
+    } else if (assessmentDue &&
+        rec.quest!.kind == QuestKind.normal &&
+        rec.startedAt == null &&
+        rec.outcome == null) {
+      // The assessment replaces a normal quest that has not been started.
+      rec = rec.copyWith(quest: _build(QuestKind.assessment, lib, today));
     }
     if (p.todayStatus == TodayStatus.penaltyZone &&
         !rec.penaltyCleared &&
@@ -314,10 +333,11 @@ class GameController extends AsyncNotifier<GameView> {
       _today.directive == null &&
       _today.startedAt == null &&
       _today.outcome == null &&
+      _today.quest?.kind != QuestKind.assessment &&
       _today.appeal?.outcome != AppealOutcome.reduced &&
       !pastAiCutoff(_now());
 
-  /// Asks the AI System for today's orders (and the weekly rank review).
+  /// Asks the AI System for today's orders.
   /// Repeats on resume, at most every 10 minutes, until it answers or the
   /// 20:30 cutoff passes. The stored rule-based quest is the fallback.
   Future<void> _consult({bool force = false}) async {
@@ -331,7 +351,6 @@ class GameController extends AsyncNotifier<GameView> {
       return;
     }
     _lastConsult = now;
-    await _reviewRank(brain);
     if (_today.directive != null || pastAiCutoff(now)) return;
 
     final date = _today.date;
@@ -352,6 +371,7 @@ class GameController extends AsyncNotifier<GameView> {
       final base = rec.quest;
       // A quest the System reduced after an appeal is never replaced.
       if (base != null &&
+          base.kind != QuestKind.assessment &&
           rec.outcome == null &&
           rec.appeal?.outcome != AppealOutcome.reduced) {
         final q = parseAiQuest(
@@ -388,34 +408,6 @@ class GameController extends AsyncNotifier<GameView> {
     // A target already passed today pays at once.
     if (_healthDate == _today.date) await _payMovement();
     await _reschedule();
-    _emit();
-  }
-
-  /// Weekly: the AI judges the rank against its own stored rulebook.
-  Future<void> _reviewRank(SystemBrain brain) async {
-    final today = _today.date;
-    if (!_player.memory.reviewDue(today)) return;
-    final mem = _player.memory;
-    final review = await brain.rankReview({
-      ...await _context(null),
-      'rulebook': mem.rulebook,
-      'pastVerdicts': [for (final v in mem.verdicts) v.toJson()],
-    });
-    if (review == null || _today.date != today) return;
-    final before = _player;
-    final after = before.copyWith(
-      rank: review.rank,
-      memory: mem.record(
-        RankVerdict(date: today, rank: review.rank, reason: review.reason),
-        rulebook: mem.rulebook == null ? review.rulebook : null,
-      ),
-    );
-    await _commit(
-      before,
-      after,
-      _today,
-      extraEvents: [if (review.rank == before.rank) 'rankHeld'],
-    );
     _emit();
   }
 
@@ -493,8 +485,9 @@ class GameController extends AsyncNotifier<GameView> {
     switch (kind) {
       case QuestKind.rankTrial:
       case QuestKind.jobChange:
-      case QuestKind.assessment:
         throw StateError('$kind cannot be built here');
+      case QuestKind.assessment:
+        return buildAssessment(lib);
       default:
         return buildQuest(
           kind,
@@ -537,6 +530,10 @@ class GameController extends AsyncNotifier<GameView> {
       throw StateError('Penalty Zone: clear the penalty quest first');
     }
     final now = _now();
+    if (_today.quest?.kind == QuestKind.assessment &&
+        (kind == QuestKind.normal || kind == QuestKind.returnOfHunter)) {
+      throw StateError('The Hunter Assessment is due: start it first');
+    }
     switch (kind) {
       case QuestKind.penalty:
         if (!_inPenalty) throw StateError('No penalty quest pending');
@@ -560,9 +557,12 @@ class GameController extends AsyncNotifier<GameView> {
         if (now.hour < 22 && now.hour >= 1) {
           throw StateError('Emergency quest unlocks at 22:00');
         }
+      case QuestKind.assessment:
+        if (_today.quest?.kind != QuestKind.assessment) {
+          throw StateError('No assessment due today');
+        }
       case QuestKind.rankTrial:
       case QuestKind.jobChange:
-      case QuestKind.assessment:
         throw StateError('$kind cannot be started yet');
       case QuestKind.awakening:
         throw StateError('Use completeAwakening()');
@@ -654,9 +654,36 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Future<void> finishQuest() => _serial(_finishQuest);
+  Future<void> finishQuest() async {
+    // The Health read can be slow: do it outside the action queue.
+    final steps = await _assessmentSteps();
+    return _serial(() => _finishQuest(avgSteps: steps));
+  }
 
-  Future<void> _finishQuest() async {
+  /// Average daily steps over the last 14 days, only while an assessment is
+  /// the quest in hand. Null without Health data.
+  Future<int?> _assessmentSteps() async {
+    await future;
+    if (_today.quest?.kind != QuestKind.assessment) return null;
+    try {
+      final source = ref.read(healthSourceProvider);
+      final date = _today.date;
+      final days = await Future.wait([
+        for (var i = 1; i <= 14; i++) source.day(date.addDays(-i)),
+      ]);
+      final steps = [
+        for (final d in days)
+          if (d != null) d.steps,
+      ];
+      if (steps.isEmpty) return null;
+      return (steps.reduce((a, b) => a + b) / steps.length).round();
+    } catch (e) {
+      debugPrint('Assessment steps failed: $e');
+      return null;
+    }
+  }
+
+  Future<void> _finishQuest({int? avgSteps}) async {
     await future;
     final active = _active;
     if (active == null) {
@@ -757,6 +784,26 @@ class GameController extends AsyncNotifier<GameView> {
       QuestKind.emergency => DayOutcome.clearedEmergency,
       _ => DayOutcome.cleared,
     };
+    final extra = <String>[];
+    if (kind == QuestKind.assessment) {
+      final result = scoreAssessment(
+        quest,
+        date: today,
+        sen: senScore(_days, today: today, createdAt: gameDay(p.createdAt)),
+        waistCm: p.bodyChecks.isEmpty
+            ? null
+            : p.bodyChecks
+                  .reduce((a, b) => b.date.compareTo(a.date) >= 0 ? b : a)
+                  .waistCm,
+        avgSteps: avgSteps,
+        current: p.rank,
+      );
+      p = p.copyWith(
+        assessments: [...p.assessments, result],
+        rank: result.rankAfter,
+      );
+      extra.add('assessment');
+    }
     final pending = _inPenalty;
     await _commit(
       before,
@@ -768,7 +815,10 @@ class GameController extends AsyncNotifier<GameView> {
         // Penalty still owed: free startedAt so the penalty can be started.
         startedAt: pending ? null : _today.startedAt,
       ),
-      extraEvents: [..._recordEventStrings(before.records, newRecords)],
+      extraEvents: [
+        ..._recordEventStrings(before.records, newRecords),
+        ...extra,
+      ],
     );
     await _reschedule();
     _emit();

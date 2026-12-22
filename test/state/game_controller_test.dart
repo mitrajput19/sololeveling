@@ -8,6 +8,7 @@ import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/appeals.dart';
+import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/progression.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
@@ -42,22 +43,14 @@ class FakeNotifier implements SystemNotifier {
 }
 
 class FakeBrain implements SystemBrain {
-  FakeBrain(
-    this.orders, {
-    this.verdictText,
-    this.review,
-    this.appealReply,
-    this.appealGate,
-  });
+  FakeBrain(this.orders, {this.verdictText, this.appealReply, this.appealGate});
   final Completer<void>? appealGate;
   final DailyOrders? orders;
   final AppealReply? appealReply;
   final appealContexts = <Map<String, dynamic>>[];
   final orderContexts = <Map<String, dynamic>>[];
   final String? verdictText;
-  final RankReview? review;
   int orderCalls = 0;
-  int reviewCalls = 0;
   @override
   bool get enabled => true;
   @override
@@ -65,12 +58,6 @@ class FakeBrain implements SystemBrain {
     orderCalls++;
     orderContexts.add(c);
     return orders;
-  }
-
-  @override
-  Future<RankReview?> rankReview(Map<String, dynamic> c) async {
-    reviewCalls++;
-    return review;
   }
 
   @override
@@ -175,8 +162,30 @@ void main() {
   // Thursday.
   final day1 = DateTime(2026, 11, 26, 10);
 
-  PlayerState seeded({DateTime? created, int xp = 0}) =>
-      PlayerState.initial(created ?? day1).copyWith(totalXp: xp);
+  /// A player whose assessment is not due for 14 days, so ordinary quests
+  /// are the day's quest.
+  PlayerState seeded({DateTime? created, int xp = 0, bool assessed = true}) {
+    final made = created ?? day1;
+    return PlayerState.initial(made).copyWith(
+      totalXp: xp,
+      assessments: assessed
+          ? [
+              AssessmentResult(
+                date: gameDay(made),
+                pushUps: 10,
+                gobletSquats: 10,
+                burpees3min: 10,
+                sen: 0,
+                rankAfter: Rank.e,
+                passed: true,
+              ),
+            ]
+          : const [],
+    );
+  }
+
+  /// A repository holding an already-assessed player (no assessment due).
+  MemoryRepository assessedRepo() => MemoryRepository()..player = seeded();
 
   group('AI System', () {
     Future<void> settle() async {
@@ -200,7 +209,7 @@ void main() {
     };
 
     test('AI quest replaces the unstarted quest; core sets dropped', () async {
-      final repo = MemoryRepository();
+      final repo = assessedRepo();
       final n = _WarningNotifier();
       final brain = FakeBrain(
         DailyOrders(
@@ -228,7 +237,7 @@ void main() {
     });
 
     test('finishing an AI quest pays the AI reward', () async {
-      final repo = MemoryRepository();
+      final repo = assessedRepo();
       final c = make(
         repo,
         FixedClock(day1),
@@ -259,7 +268,7 @@ void main() {
     };
 
     test('System chooses the awakening and its sets feed records', () async {
-      final repo = MemoryRepository();
+      final repo = assessedRepo();
       final c = make(
         repo,
         FixedClock(day1),
@@ -288,7 +297,7 @@ void main() {
 
     test('invalid or core-only awakening keeps the fallback', () async {
       final c = make(
-        MemoryRepository(),
+        assessedRepo(),
         FixedClock(day1),
         null,
         FakeBrain(
@@ -312,7 +321,7 @@ void main() {
 
     test('awakening over 10 minutes is rejected', () async {
       final c = make(
-        MemoryRepository(),
+        assessedRepo(),
         FixedClock(day1),
         null,
         FakeBrain(
@@ -328,7 +337,7 @@ void main() {
     });
 
     test('awakening is not replaced once done', () async {
-      final repo = MemoryRepository();
+      final repo = assessedRepo();
       final brain = FakeBrain(
         DailyOrders(directive: const SystemDirective(), awakening: awk),
       );
@@ -346,7 +355,7 @@ void main() {
     test('silent System: quest waits until 20:30, then fallback', () async {
       final clock = FixedClock(day1); // 10:00
       final brain = FakeBrain(null);
-      final c = make(MemoryRepository(), clock, null, brain);
+      final c = make(assessedRepo(), clock, null, brain);
       final fallback = (await view(c)).today.quest;
       await settle();
       expect((await view(c)).awaitingSystem, isTrue);
@@ -370,7 +379,7 @@ void main() {
         'xp': 10,
       };
       final c = make(
-        MemoryRepository(),
+        assessedRepo(),
         FixedClock(day1),
         null,
         FakeBrain(DailyOrders(directive: const SystemDirective(), quest: long)),
@@ -380,33 +389,9 @@ void main() {
       expect((await view(c)).today.quest, before);
     });
 
-    test('weekly rank review sets rank and remembers the verdict', () async {
-      final repo = MemoryRepository();
-      final clock = FixedClock(day1);
-      final brain = FakeBrain(
-        null,
-        review: const RankReview(
-          rank: Rank.c,
-          reason: 'Criteria met.',
-          rulebook: 'C: 20 push-ups.',
-        ),
-      );
-      final c = make(repo, clock, null, brain);
-      await view(c);
-      await settle();
-      final p = (await view(c)).player;
-      expect(p.rank, Rank.c);
-      expect(p.memory.rulebook, 'C: 20 push-ups.');
-      expect(p.memory.verdicts.single.reason, 'Criteria met.');
-      expect((await repo.loadPlayer())!.memory, p.memory);
-      // Not due again within 7 days.
-      await ctl(c).retrySystem();
-      expect(brain.reviewCalls, 1);
-    });
-
     test('verdict after finishing raises an event', () async {
       final c = make(
-        MemoryRepository(),
+        assessedRepo(),
         FixedClock(day1),
         null,
         FakeBrain(
@@ -426,8 +411,8 @@ void main() {
     });
   });
 
-  test('fresh player gets normal push quest day 1', () async {
-    final repo = MemoryRepository();
+  test('assessed player gets normal push quest day 1', () async {
+    final repo = assessedRepo();
     final n = FakeNotifier();
     final c = make(repo, FixedClock(day1), n);
     final v = await view(c);
@@ -442,7 +427,7 @@ void main() {
   test(
     'penalty zone blocks normal quest until penalty cleared, then fatigued allowed',
     () async {
-      final repo = MemoryRepository()
+      final repo = assessedRepo()
         ..player = seeded(created: DateTime(2026, 11, 25, 9));
       final c = make(repo, FixedClock(day1));
       final v = await view(c);
@@ -464,7 +449,7 @@ void main() {
   );
 
   test('penalty finish does not clear the day', () async {
-    final repo = MemoryRepository()
+    final repo = assessedRepo()
       ..player = seeded(created: DateTime(2026, 11, 25, 9));
     final c = make(repo, FixedClock(day1));
     final before = (await view(c)).player;
@@ -486,7 +471,7 @@ void main() {
   });
 
   test('emergency only after 22:00', () async {
-    final repo = MemoryRepository();
+    final repo = assessedRepo();
     final clock = FixedClock(DateTime(2026, 11, 26, 21, 59));
     final c = make(repo, clock);
     await view(c);
@@ -499,7 +484,7 @@ void main() {
   test(
     'finishing quest grants xp, stats, advances rotation and streak',
     () async {
-      final repo = MemoryRepository();
+      final repo = assessedRepo();
       final c = make(repo, FixedClock(day1));
       await view(c);
       await ctl(c).startQuest(QuestKind.normal);
@@ -519,7 +504,7 @@ void main() {
   );
 
   test('level up adds 3 points and event', () async {
-    final repo = MemoryRepository()
+    final repo = assessedRepo()
       ..player = seeded(xp: cumulativeXpForLevel(2) - 50);
     final c = make(repo, FixedClock(day1));
     await view(c);
@@ -537,13 +522,13 @@ void main() {
   });
 
   test('allocatePoint requires unspent points', () async {
-    final c = make(MemoryRepository(), FixedClock(day1));
+    final c = make(assessedRepo(), FixedClock(day1));
     await view(c);
     await expectLater(ctl(c).allocatePoint(StatType.str), throwsStateError);
   });
 
   test('in-progress quest survives reload', () async {
-    final repo = MemoryRepository();
+    final repo = assessedRepo();
     final clock = FixedClock(day1);
     final c1 = make(repo, clock);
     await view(c1);
@@ -558,7 +543,7 @@ void main() {
   });
 
   test('set timing: start/finish/rest are logged and persisted', () async {
-    final repo = MemoryRepository();
+    final repo = assessedRepo();
     final clock = FixedClock(DateTime(day1.year, day1.month, day1.day, 10));
     final c = make(repo, clock);
     await view(c);
@@ -583,7 +568,7 @@ void main() {
   test(
     'logSet without startSet still stamps finishedAt and startedAt',
     () async {
-      final c = make(MemoryRepository(), FixedClock(day1));
+      final c = make(assessedRepo(), FixedClock(day1));
       await view(c);
       await ctl(c).startQuest(QuestKind.normal);
       await ctl(c).logSet(0, reps: 5);
@@ -595,7 +580,7 @@ void main() {
 
   test('re-logging and re-starting keep the first timing', () async {
     final clock = FixedClock(DateTime(day1.year, day1.month, day1.day, 10));
-    final c = make(MemoryRepository(), clock);
+    final c = make(assessedRepo(), clock);
     await view(c);
     await ctl(c).startQuest(QuestKind.normal);
     await ctl(c).startSet(0);
@@ -619,7 +604,7 @@ void main() {
   });
 
   test('applyRollover twice', () async {
-    final repo = MemoryRepository()
+    final repo = assessedRepo()
       ..player = seeded(created: DateTime(2026, 11, 20, 9), xp: 500);
     final c = make(repo, FixedClock(day1));
     final xp1 = (await view(c)).player.totalXp;
@@ -631,7 +616,7 @@ void main() {
   });
 
   test('finish at 00:30 after 23:50 start credits previous day', () async {
-    final repo = MemoryRepository();
+    final repo = assessedRepo();
     final clock = FixedClock(DateTime(2026, 11, 26, 23, 50));
     final c = make(repo, clock);
     await view(c);
@@ -646,7 +631,7 @@ void main() {
   test(
     'quest at 00:40 credits previous game day and refresh at 00:30 does not mark yesterday missed',
     () async {
-      final repo = MemoryRepository()
+      final repo = assessedRepo()
         ..player = seeded(
           created: DateTime(2026, 11, 25, 9),
         ).copyWith(streak: 1, totalClears: 1)
@@ -679,7 +664,7 @@ void main() {
   );
 
   test('awakening and rest check-in once per day', () async {
-    final repo = MemoryRepository();
+    final repo = assessedRepo();
     final clock = FixedClock(day1);
     final c = make(repo, clock);
     await view(c);
@@ -697,7 +682,7 @@ void main() {
   });
 
   test('finish at 01:05 after 23:50 start credits the new game day', () async {
-    final repo = MemoryRepository();
+    final repo = assessedRepo();
     final clock = FixedClock(DateTime(2026, 11, 26, 23, 50));
     final c = make(repo, clock);
     await view(c);
@@ -728,14 +713,14 @@ void main() {
   });
 
   test('finishing with zero logged sets throws', () async {
-    final repo = MemoryRepository()
+    final repo = assessedRepo()
       ..player = seeded(created: DateTime(2026, 11, 25, 9));
     final c = make(repo, FixedClock(day1));
     await view(c);
     await ctl(c).startQuest(QuestKind.penalty);
     await expectLater(ctl(c).finishQuest(), throwsStateError);
 
-    final repo2 = MemoryRepository();
+    final repo2 = assessedRepo();
     final c2 = make(repo2, FixedClock(day1));
     await view(c2);
     await ctl(c2).startQuest(QuestKind.normal);
@@ -744,7 +729,7 @@ void main() {
   });
 
   test('failed write leaves state unchanged and retry rewards once', () async {
-    final repo = FlakyRepository();
+    final repo = (FlakyRepository()..player = seeded());
     final c = make(repo, FixedClock(day1));
     await view(c);
     await ctl(c).startQuest(QuestKind.normal);
@@ -779,7 +764,7 @@ void main() {
   test(
     'logSet after the game day rolled over never writes the old day',
     () async {
-      final repo = MemoryRepository();
+      final repo = assessedRepo();
       final clock = FixedClock(day1);
       final c = make(repo, clock);
       await view(c);
@@ -797,7 +782,7 @@ void main() {
   );
 
   test('owed penalty keeps today out of clearedDates', () async {
-    final repo = MemoryRepository();
+    final repo = assessedRepo();
     final n = FakeNotifier();
     final clock = FixedClock(DateTime(2026, 11, 26, 23, 50));
     final c = make(repo, clock, n);
@@ -816,7 +801,7 @@ void main() {
   });
 
   test('concurrent finishQuest applies the reward once', () async {
-    final repo = MemoryRepository();
+    final repo = assessedRepo();
     final c = make(repo, FixedClock(day1));
     await view(c);
     await ctl(c).startQuest(QuestKind.normal);
@@ -846,7 +831,7 @@ void main() {
     test(
       'v1 player migrates once: records rebuilt, rulebook cleared',
       () async {
-        final repo = MemoryRepository()
+        final repo = assessedRepo()
           ..player = seeded(created: DateTime(2026, 11, 20, 9)).copyWith(
             schemaVersion: 1,
             memory: SystemMemory(
@@ -881,19 +866,22 @@ void main() {
         expect(v.player.schemaVersion, PlayerState.currentSchemaVersion);
         expect(repo.player!.schemaVersion, PlayerState.currentSchemaVersion);
 
+        // v2 -> v3 clears only the rulebook: records stay as they are.
         repo.player = repo.player!.copyWith(
           memory: const SystemMemory(rulebook: 'new rules'),
           records: const {},
+          schemaVersion: 2,
         );
         final c2 = make(repo, FixedClock(day1.add(const Duration(hours: 1))));
         final v2 = await view(c2);
-        expect(v2.player.memory.rulebook, 'new rules');
+        expect(v2.player.memory.rulebook, isNull);
         expect(v2.player.records, isEmpty);
+        expect(v2.player.schemaVersion, PlayerState.currentSchemaVersion);
       },
     );
 
     test('migration tolerates unknown ids and skips unfinished days', () async {
-      final repo = MemoryRepository()
+      final repo = assessedRepo()
         ..player = seeded(
           created: DateTime(2026, 11, 20, 9),
         ).copyWith(schemaVersion: 1);
@@ -926,7 +914,7 @@ void main() {
     });
 
     test('migration ignores a missed day with logged sets', () async {
-      final repo = MemoryRepository()
+      final repo = assessedRepo()
         ..player = seeded(
           created: DateTime(2026, 11, 20, 9),
         ).copyWith(schemaVersion: 1);
@@ -953,7 +941,7 @@ void main() {
       final key = exerciseKey(lib.byId('push_up').name);
       final today = LocalDate(2026, 11, 26);
       final old = LocalDate(2026, 11, 20);
-      final repo = MemoryRepository()
+      final repo = assessedRepo()
         ..player = seeded().copyWith(
           records: {
             key: ExerciseRecord(
@@ -997,7 +985,7 @@ void main() {
     const bottle = WaterContainer('Office bottle', 750);
 
     test('body check stores, sorts and validates', () async {
-      final c = make(MemoryRepository(), FixedClock(day1));
+      final c = make(assessedRepo(), FixedClock(day1));
       await view(c);
       await ctl(c).addBodyCheck(94, 88);
       var v = await view(c);
@@ -1013,7 +1001,7 @@ void main() {
     });
 
     test('diet reward is granted once per day', () async {
-      final c = make(MemoryRepository(), FixedClock(day1));
+      final c = make(assessedRepo(), FixedClock(day1));
       final before = (await view(c)).player;
       await ctl(c).setDiet(const DietCheck(protein: true));
       await ctl(c).setDiet(const DietCheck(protein: true, noSugar: true));
@@ -1026,14 +1014,14 @@ void main() {
     });
 
     test('all-no diet grants nothing', () async {
-      final c = make(MemoryRepository(), FixedClock(day1));
+      final c = make(assessedRepo(), FixedClock(day1));
       final before = (await view(c)).player;
       await ctl(c).setDiet(const DietCheck());
       expect((await view(c)).player.totalXp, before.totalXp);
     });
 
     test('reaching the water target grants VIT once', () async {
-      final c = make(MemoryRepository(), FixedClock(day1));
+      final c = make(assessedRepo(), FixedClock(day1));
       final before = (await view(c)).player;
       // No weight yet: 3000 ml target.
       for (var i = 0; i < 3; i++) {
@@ -1053,7 +1041,7 @@ void main() {
     });
 
     test('undo removes the last entry', () async {
-      final c = make(MemoryRepository(), FixedClock(day1));
+      final c = make(assessedRepo(), FixedClock(day1));
       await view(c);
       await ctl(c).undoWater(); // nothing to undo
       await ctl(c).addWater(glass);
@@ -1066,7 +1054,7 @@ void main() {
 
     test('water at 23:59 stays on the game day at 00:01', () async {
       final clock = FixedClock(DateTime(2026, 11, 26, 23, 59));
-      final c = make(MemoryRepository(), clock);
+      final c = make(assessedRepo(), clock);
       await view(c);
       await ctl(c).addWater(glass);
       clock.time = DateTime(2026, 11, 27, 0, 1);
@@ -1077,7 +1065,7 @@ void main() {
     });
 
     test('brain context carries goal, body checks, diet and water', () async {
-      final repo = MemoryRepository();
+      final repo = assessedRepo();
       final c = make(repo, FixedClock(day1));
       await view(c);
       await ctl(c).addBodyCheck(94, 88);
@@ -1114,7 +1102,7 @@ void main() {
     );
 
     test('excused: rest day, no penalty, streak held', () async {
-      final repo = MemoryRepository();
+      final repo = assessedRepo();
       await repo.savePlayer(seeded().copyWith(streak: 5));
       final clock = FixedClock(day1);
       final c = make(repo, clock, null, brainFor(AppealOutcome.excused));
@@ -1136,7 +1124,7 @@ void main() {
     });
 
     test('reduced: quest replaced, clear counts, XP halved', () async {
-      final repo = MemoryRepository();
+      final repo = assessedRepo();
       await repo.savePlayer(seeded().copyWith(streak: 3));
       final reduced = {
         'sets': [
@@ -1176,7 +1164,7 @@ void main() {
       'reduced with an unusable quest falls back to a short quest',
       () async {
         final c = make(
-          MemoryRepository(),
+          assessedRepo(),
           FixedClock(day1),
           null,
           brainFor(AppealOutcome.reduced, quest: {'sets': []}),
@@ -1193,7 +1181,7 @@ void main() {
     test(
       'excused while a penalty is owed stays excused; penalty carries',
       () async {
-        final repo = MemoryRepository();
+        final repo = assessedRepo();
         await repo.savePlayer(
           seeded().copyWith(
             todayStatus: TodayStatus.penaltyZone,
@@ -1233,7 +1221,7 @@ void main() {
         ),
         appealGate: gate,
       );
-      final c = make(MemoryRepository(), FixedClock(day1), null, brain);
+      final c = make(assessedRepo(), FixedClock(day1), null, brain);
       await view(c);
       final pending = ctl(c).appeal('Tired.');
       await Future<void>.delayed(Duration.zero);
@@ -1261,7 +1249,7 @@ void main() {
         ),
         appealGate: gate,
       );
-      final c = make(MemoryRepository(), FixedClock(day1), null, brain);
+      final c = make(assessedRepo(), FixedClock(day1), null, brain);
       await view(c);
       final pending = ctl(c).appeal('Sick.');
       await Future<void>.delayed(Duration.zero);
@@ -1283,7 +1271,7 @@ void main() {
         ),
         appealGate: gate,
       );
-      final repo = MemoryRepository();
+      final repo = assessedRepo();
       final clock = FixedClock(DateTime(2026, 11, 26, 23, 50));
       final c = make(repo, clock, null, brain);
       await view(c);
@@ -1308,7 +1296,7 @@ void main() {
         ),
         appealGate: gate,
       );
-      final c = make(MemoryRepository(), FixedClock(day1), null, brain);
+      final c = make(assessedRepo(), FixedClock(day1), null, brain);
       await view(c);
       final first = ctl(c).appeal('One.');
       await expectLater(ctl(c).appeal('Two.'), throwsStateError);
@@ -1319,7 +1307,7 @@ void main() {
 
     test('denied changes nothing', () async {
       final c = make(
-        MemoryRepository(),
+        assessedRepo(),
         FixedClock(day1),
         null,
         brainFor(AppealOutcome.denied),
@@ -1333,7 +1321,7 @@ void main() {
     });
 
     test('third excuse in 7 days becomes reduced', () async {
-      final repo = MemoryRepository();
+      final repo = assessedRepo();
       for (final back in [2, 4]) {
         final d = day1.subtract(Duration(days: back));
         await repo.saveDay(
@@ -1369,7 +1357,7 @@ void main() {
 
     test('only once per day, before the quest starts, max 500 chars', () async {
       final c = make(
-        MemoryRepository(),
+        assessedRepo(),
         FixedClock(day1),
         null,
         brainFor(AppealOutcome.denied),
@@ -1380,7 +1368,7 @@ void main() {
       await expectLater(ctl(c).appeal('again'), throwsStateError);
 
       final c2 = make(
-        MemoryRepository(),
+        assessedRepo(),
         FixedClock(day1),
         null,
         brainFor(AppealOutcome.denied),
@@ -1392,7 +1380,7 @@ void main() {
 
     test('one follow-up, ruling unchanged', () async {
       final c = make(
-        MemoryRepository(),
+        assessedRepo(),
         FixedClock(day1),
         null,
         brainFor(AppealOutcome.denied),
@@ -1408,12 +1396,7 @@ void main() {
     });
 
     test('silent System stores nothing', () async {
-      final c = make(
-        MemoryRepository(),
-        FixedClock(day1),
-        null,
-        FakeBrain(null),
-      );
+      final c = make(assessedRepo(), FixedClock(day1), null, FakeBrain(null));
       await view(c);
       expect(await ctl(c).appeal('Sick.'), isNull);
       expect((await view(c)).today.appeal, isNull);
@@ -1422,7 +1405,7 @@ void main() {
 
     test('appeals reach the AI context', () async {
       final brain = brainFor(AppealOutcome.denied);
-      final c = make(MemoryRepository(), FixedClock(day1), null, brain);
+      final c = make(assessedRepo(), FixedClock(day1), null, brain);
       await view(c);
       await ctl(c).appeal('Sick.');
       await ctl(c).appealFollowUp('Still sick.');
@@ -1449,7 +1432,7 @@ void main() {
     test('movement completes once at the target, rewarded once', () async {
       final health = FakeHealth({today: const HealthDay(steps: 6500)});
       final c = make(
-        MemoryRepository(),
+        assessedRepo(),
         FixedClock(day1),
         FakeNotifier(),
         FakeBrain(orders()),
@@ -1483,12 +1466,7 @@ void main() {
 
     test('no Health data: no health context, movement hidden', () async {
       final brain = FakeBrain(orders());
-      final c = make(
-        MemoryRepository(),
-        FixedClock(day1),
-        FakeNotifier(),
-        brain,
-      );
+      final c = make(assessedRepo(), FixedClock(day1), FakeNotifier(), brain);
       await view(c);
       await settle();
       final v = await view(c);
@@ -1512,7 +1490,7 @@ void main() {
       });
       final brain = FakeBrain(orders());
       final c = make(
-        MemoryRepository(),
+        assessedRepo(),
         FixedClock(day1),
         FakeNotifier(),
         brain,
@@ -1533,7 +1511,7 @@ void main() {
     test('a target already passed pays when the orders arrive', () async {
       final health = FakeHealth({today: const HealthDay(steps: 8000)});
       final c = make(
-        MemoryRepository(),
+        assessedRepo(),
         FixedClock(day1),
         FakeNotifier(),
         FakeBrain(orders()),
@@ -1548,7 +1526,7 @@ void main() {
 
     test('a hung Health read does not block other actions', () async {
       final c = make(
-        MemoryRepository(),
+        assessedRepo(),
         FixedClock(day1),
         FakeNotifier(),
         null,
@@ -1571,6 +1549,154 @@ void main() {
       );
       expect(r.movement, movement);
       expect(r.movementDone, isTrue);
+    });
+  });
+
+  group('Hunter Assessment', () {
+    LocalDate d(int day) => LocalDate(2026, 11, day);
+    QuestPlan pushQuest() => const QuestPlan(
+      kind: QuestKind.normal,
+      focus: Focus.push,
+      sets: [
+        ExerciseSet(exerciseId: 'push_up', targetReps: 10, loggedReps: 10),
+      ],
+      estimatedMinutes: 20,
+    );
+
+    /// A player who has trained every day for 14 days and never been tested.
+    MemoryRepository testedFortnight({int streak = 0}) {
+      final repo = MemoryRepository()
+        ..player = seeded(
+          created: DateTime(2026, 11, 12, 9),
+          assessed: false,
+        ).copyWith(streak: streak, lastClosedDate: d(11));
+      for (var n = 12; n <= 25; n++) {
+        repo.days[d(n)] = DayRecord(
+          date: d(n),
+          outcome: DayOutcome.cleared,
+          quest: pushQuest(),
+          timeZone: 'UTC',
+        );
+      }
+      return repo;
+    }
+
+    test('fresh player: the assessment is today\'s quest', () async {
+      final c = make(MemoryRepository(), FixedClock(day1));
+      final v = await view(c);
+      expect(v.today.quest!.kind, QuestKind.assessment);
+      expect(v.awaitingSystem, isFalse);
+      await expectLater(ctl(c).startQuest(QuestKind.normal), throwsStateError);
+      await ctl(c).startQuest(QuestKind.assessment);
+      expect((await view(c)).activeQuest!.kind, QuestKind.assessment);
+    });
+
+    test('26/31/41 with SEN 100% promotes to C', () async {
+      final repo = testedFortnight(streak: 14);
+      final c = make(repo, FixedClock(day1));
+      expect((await view(c)).today.quest!.kind, QuestKind.assessment);
+      await ctl(c).startQuest(QuestKind.assessment);
+      await ctl(c).logSet(0, reps: 26);
+      await ctl(c).logSet(1, reps: 31);
+      await ctl(c).logSet(2, reps: 41);
+      await ctl(c).finishQuest();
+      final v = await view(c);
+      expect(v.player.rank, Rank.c);
+      expect(v.player.streak, 15);
+      expect(v.today.outcome, DayOutcome.cleared);
+      final a = v.player.assessments.single;
+      expect(a.pushUps, 26);
+      expect(a.gobletSquats, 31);
+      expect(a.burpees3min, 41);
+      expect(a.sen, 1.0);
+      expect(a.passed, isTrue);
+      expect(a.rankAfter, Rank.c);
+      expect(v.pendingEvents, containsAll(['assessment', 'rankUp:c']));
+      expect((await repo.loadPlayer())!.assessments, v.player.assessments);
+    });
+
+    test('a failed assessment keeps the rank and retries in 7 days', () async {
+      final repo = testedFortnight();
+      final c = make(repo, FixedClock(day1));
+      await view(c);
+      await ctl(c).startQuest(QuestKind.assessment);
+      await ctl(c).logSet(0, reps: 5);
+      await ctl(c).logSet(1, reps: 5);
+      await ctl(c).logSet(2, reps: 5);
+      await ctl(c).finishQuest();
+      final v = await view(c);
+      expect(v.player.rank, Rank.e);
+      expect(v.player.assessments.single.passed, isFalse);
+      expect(v.pendingEvents, contains('assessment'));
+      expect(v.pendingEvents.where((e) => e.startsWith('rankUp')), isEmpty);
+      // Rest days keep the status normal while the week passes.
+      for (var n = 1; n <= 6; n++) {
+        final day = d(26).addDays(n);
+        repo.days[day] = DayRecord(
+          date: day,
+          outcome: DayOutcome.excused,
+          timeZone: 'UTC',
+        );
+      }
+      final c6 = make(repo, FixedClock(DateTime(2026, 12, 2, 10)));
+      expect((await view(c6)).today.quest!.kind, QuestKind.normal);
+      final c7 = make(repo, FixedClock(DateTime(2026, 12, 3, 10)));
+      expect((await view(c7)).today.quest!.kind, QuestKind.assessment);
+    });
+
+    test('unfinished at day close: the assessment carries over', () async {
+      final repo = testedFortnight(streak: 3);
+      final c = make(repo, FixedClock(day1));
+      expect((await view(c)).today.quest!.kind, QuestKind.assessment);
+      final next = make(repo, FixedClock(DateTime(2026, 11, 27, 10)));
+      final v = await view(next);
+      expect(v.today.quest!.kind, QuestKind.assessment);
+      // Missed like any day: streak reset, Penalty Zone owes its quest.
+      expect(v.player.streak, 0);
+      expect(v.player.todayStatus, TodayStatus.penaltyZone);
+      expect(v.today.penaltyQuest, isNotNull);
+    });
+
+    test(
+      'a normal quest not yet started gives way to a due assessment',
+      () async {
+        final repo = testedFortnight();
+        repo.days[d(26)] = DayRecord(
+          date: d(26),
+          quest: pushQuest(),
+          timeZone: 'UTC',
+        );
+        final c = make(repo, FixedClock(day1));
+        expect((await view(c)).today.quest!.kind, QuestKind.assessment);
+      },
+    );
+
+    test('Health supplies avgSteps for the result', () async {
+      final repo = testedFortnight();
+      final c = make(
+        repo,
+        FixedClock(day1),
+        null,
+        null,
+        FakeHealth({
+          for (var n = 12; n <= 25; n++) d(n): const HealthDay(steps: 6000),
+        }),
+      );
+      await view(c);
+      await ctl(c).startQuest(QuestKind.assessment);
+      await ctl(c).logSet(0, reps: 20);
+      await ctl(c).finishQuest();
+      expect((await view(c)).player.assessments.single.avgSteps, 6000);
+    });
+
+    test('without Health, avgSteps is null', () async {
+      final repo = testedFortnight();
+      final c = make(repo, FixedClock(day1));
+      await view(c);
+      await ctl(c).startQuest(QuestKind.assessment);
+      await ctl(c).logSet(0, reps: 20);
+      await ctl(c).finishQuest();
+      expect((await view(c)).player.assessments.single.avgSteps, isNull);
     });
   });
 }

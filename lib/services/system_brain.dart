@@ -15,9 +15,6 @@ abstract class SystemBrain {
   /// Today's quest, penalty quest and messages.
   Future<DailyOrders?> dailyOrders(Map<String, dynamic> context);
 
-  /// Weekly rank judgement against the System's own rulebook.
-  Future<RankReview?> rankReview(Map<String, dynamic> context);
-
   /// A cold judgement after a finished quest.
   Future<String?> verdict(Map<String, dynamic> context);
 
@@ -33,14 +30,12 @@ class NoopSystemBrain implements SystemBrain {
   @override
   Future<DailyOrders?> dailyOrders(Map<String, dynamic> context) async => null;
   @override
-  Future<RankReview?> rankReview(Map<String, dynamic> context) async => null;
-  @override
   Future<String?> verdict(Map<String, dynamic> context) async => null;
   @override
   Future<AppealReply?> appeal(Map<String, dynamic> context) async => null;
 }
 
-/// Stronger model for training decisions (orders, rank review). Slower
+/// Stronger model for training decisions (orders). Slower
 /// (~15s), so it gets one attempt before falling back to [geminiFastModel].
 const geminiSmartModel = 'gemini-3.5-flash';
 
@@ -56,7 +51,7 @@ who is chosen by a mysterious System and grows into the strongest of all.
 HOW YOU BEHAVE
 - You speak in short, cold, declarative sentences. Notifications often start
   with a bracketed title in capitals, e.g. [DAILY QUEST], [WARNING],
-  [PENALTY QUEST], [LEVEL UP], [RANK TRIAL], [QUEST CLEARED].
+  [PENALTY QUEST], [LEVEL UP], [HUNTER ASSESSMENT], [QUEST CLEARED].
 - No emojis, no exclamation marks except in [LEVEL UP!], no small talk, no questions, no apologies. You never call yourself an AI.
 - No cheerleading. When the record shows improvement, state it as fact with
   numbers, e.g. 'Push-ups: 12 -> 18.'
@@ -149,28 +144,14 @@ Read the Player record (JSON) and issue today's orders.
   diet orders (in brief and warnings) before adding training volume. If
   weight fell by more than 1% of bodyweight per week, say so and ease off.
   NEVER prescribe fasting, calorie numbers or crash diets.
+- assessments: the Player's Hunter Assessment results (push-ups, goblet
+  squats, burpees in 3 minutes, SEN). nextRank is the standard to reach next
+  and weakestLink the test furthest from it.
+  Bias the next quests toward weakestLink without dropping other patterns.
 - warnings: replacement texts for today's reminders, escalating
   (questArrived 19:50, warning2h 21:30, emergency 22:00, warningPenalty
   22:30, finalWarning 23:30). questArrived should name today's main
   exercises.
-''';
-
-const _reviewTask = '''
-Perform the weekly rank review.
-- If rulebook is null, first write your rulebook: concrete, measurable
-  criteria for reaching each rank (e.g. consistency over weeks, rep counts in
-  named exercises, conditioning volume). Return it in "rulebook". It will be
-  stored and shown to you at every future review; you must then judge by it.
-- If a rulebook exists, judge strictly by it and do not return a new one.
-- Judge by exercises records, consistency, and the other signals in the
-  record. Never by ladder steps.
-- history result "excused" is a rest day the System approved: not a miss and
-  not a clear. Do not count it as either.
-- pastVerdicts are your previous judgements. Stay consistent with them:
-  change your verdict only if the record has changed.
-- Return rank: the rank the Player holds after this review (may be the same,
-  higher by any amount if earned, or lower if the Player has collapsed), and
-  reason: two or three cold sentences citing the record against the rulebook.
 ''';
 
 const _verdictTask = '''
@@ -256,19 +237,6 @@ final _ordersSchema = {
     },
   },
   'required': ['quest', 'brief'],
-};
-
-final _reviewSchema = {
-  'type': 'OBJECT',
-  'properties': {
-    'rank': {
-      'type': 'STRING',
-      'enum': ['e', 'd', 'c', 'b', 'a', 's', 'national', 'monarch'],
-    },
-    'reason': {'type': 'STRING'},
-    'rulebook': {'type': 'STRING'},
-  },
-  'required': ['rank', 'reason'],
 };
 
 final _appealSchema = {
@@ -434,23 +402,6 @@ class GeminiSystemBrain implements SystemBrain {
       );
     } catch (e) {
       debugPrint('System brain (orders) failed: $e');
-      return null;
-    }
-  }
-
-  @override
-  Future<RankReview?> rankReview(Map<String, dynamic> context) async {
-    try {
-      // Temperature 0: the same record should get the same judgement.
-      final j = await _json(
-        _reviewTask,
-        context,
-        _reviewSchema,
-        temperature: 0,
-      );
-      return j == null ? null : parseRankReview(j);
-    } catch (e) {
-      debugPrint('System brain (review) failed: $e');
       return null;
     }
   }

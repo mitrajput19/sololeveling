@@ -1,3 +1,5 @@
+import 'package:arise/domain/assessment.dart';
+
 /// A System message: bracketed title plus cold body.
 class SystemLine {
   const SystemLine(this.title, this.body);
@@ -58,7 +60,17 @@ class SystemCopy {
   static const awaitingSystem =
       'The System is preparing the quest. If it is silent by 20:30, the stored quest will be issued.';
   static const retrySystem = 'Summon the System';
-  static const rankHeldTitle = '[RANK REVIEW]';
+  static const assessmentTitle = '[HUNTER ASSESSMENT]';
+  static const assessmentBody =
+      'Assessment due. Max push-ups. Max goblet squats. Burpees for three '
+      'minutes. The record decides your rank.';
+  static const countdownTitle = 'Time';
+  static const howMany = 'How many?';
+  static const stopCountdown = 'Stop early';
+  static String assessmentResult(AssessmentResult r) =>
+      'Push-ups ${r.pushUps}. Goblet squats ${r.gobletSquats}. '
+      'Burpees ${r.burpees3min}. SEN ${(r.sen * 100).round()}%. '
+      '${r.passed ? 'Standard met.' : 'Standard not met.'}';
   static const watchForm = 'Watch form';
   static const videoFailed = '[SYSTEM] The archive could not be opened.';
   static const verdictTitle = '[SYSTEM EVALUATION]';
@@ -132,9 +144,9 @@ class SystemCopy {
   static const noTitle = 'No title';
   static const progressTitle = '[RECORD]';
   static const titlesTitle = '[TITLES]';
-  static const trialHistoryTitle = '[TRIAL HISTORY]';
+  static const assessmentsTitle = '[ASSESSMENTS]';
   static const noTitles = 'No titles earned. Yet.';
-  static const noTrials = 'No trials attempted. Yet.';
+  static const noAssessments = 'No assessments taken. Yet.';
   static const legendCleared = 'Cleared';
   static const legendFatigued = 'Fatigued';
   static const legendEmergency = 'Emergency';

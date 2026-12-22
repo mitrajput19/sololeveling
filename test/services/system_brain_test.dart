@@ -42,7 +42,7 @@ void main() {
     expect(sent.body, contains('seeing a doctor'));
   });
 
-  test('orders and review prompts explain excused days', () async {
+  test('orders prompt explains excused days', () async {
     final bodies = <String>[];
     final brain = GeminiSystemBrain(
       apiKey: 'k',
@@ -56,11 +56,8 @@ void main() {
       }),
     );
     await brain.dailyOrders({});
-    await brain.rankReview({});
-    expect(bodies, hasLength(2));
-    for (final b in bodies) {
-      expect(b, contains('rest day the System approved'));
-    }
+    expect(bodies, hasLength(1));
+    expect(bodies.single, contains('rest day the System approved'));
   });
 
   test('Noop brain: appeal is null', () async {
@@ -142,24 +139,6 @@ void main() {
     expect(calls, 3);
   });
 
-  test('rank review parses rank and rulebook', () async {
-    final brain = GeminiSystemBrain(
-      apiKey: 'k',
-      retryDelays: const [],
-      client: MockClient(
-        (_) async => http.Response(
-          _reply(
-            jsonEncode({'rank': 'b', 'reason': 'Earned.', 'rulebook': 'R'}),
-          ),
-          200,
-        ),
-      ),
-    );
-    final r = await brain.rankReview({});
-    expect(r!.rank, Rank.b);
-    expect(r.rulebook, 'R');
-  });
-
   test('orders fall back to the fast model when the smart one fails', () async {
     final paths = <String>[];
     final brain = GeminiSystemBrain(
@@ -208,12 +187,19 @@ void main() {
       }),
     );
     await brain.dailyOrders({});
-    await brain.rankReview({});
     expect(bodies[0], contains('Reuse the exact name'));
     expect(bodies[0], contains('No cheerleading'));
     expect(bodies[0], contains('awakening: 10 minutes or less'));
     expect(bodies[0], contains('vary daily'));
-    expect(bodies[1], contains('Judge by exercises records'));
+    expect(bodies[0], isNot(contains('rulebook')));
+    expect(bodies[0], isNot(contains('RANK TRIAL')));
+    expect(
+      bodies[0],
+      contains(
+        'Bias the next quests toward weakestLink without dropping other '
+        'patterns.',
+      ),
+    );
   });
 
   test('orders prompt asks for a movement target raised ~500/week', () async {

@@ -735,7 +735,7 @@ class PlayerState {
   );
 
   /// Version written by this build; older players are migrated on load.
-  static const currentSchemaVersion = 2;
+  static const currentSchemaVersion = 3;
 
   final int totalXp;
   final Stats stats;

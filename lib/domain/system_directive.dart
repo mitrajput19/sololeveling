@@ -1,4 +1,5 @@
 import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
@@ -225,6 +226,19 @@ Map<String, dynamic> brainContext({
         'waterMl': waterTotalMl(d.water),
     });
   }
+  final nextRankIdx = player.rank.index + 1;
+  final nextRank = nextRankIdx < Rank.values.length
+      ? Rank.values[nextRankIdx]
+      : null;
+  final nextStd = nextRank == null ? null : rankStandards[nextRank];
+  final lastAssessment = player.assessments.isEmpty
+      ? null
+      : player.assessments.reduce(
+          (a, b) => b.date.compareTo(a.date) >= 0 ? b : a,
+        );
+  final weakest = lastAssessment == null
+      ? null
+      : weakestLink(lastAssessment, player.rank);
   var missedLast7 = 0;
   for (final h in history.skip(7)) {
     if (h['result'] == 'missed') missedLast7++;
@@ -282,6 +296,21 @@ Map<String, dynamic> brainContext({
         },
     ],
     'history': history,
+    'assessments': [for (final a in player.assessments) a.toJson()],
+    if (nextRank != null && nextStd != null)
+      'nextRank': {
+        'rank': nextRank.name,
+        'pushUps': nextStd.pushUps,
+        'gobletSquats': nextStd.gobletSquats,
+        'burpees3min': nextStd.burpees3min,
+        'sen': nextStd.sen,
+      },
+    if (weakest != null)
+      'weakestLink': {
+        'test': weakest.test,
+        'current': weakest.current,
+        'target': weakest.target,
+      },
     'appeals': [
       for (var i = 30; i >= 0; i--)
         if (days[today.addDays(-i)]?.appeal case final a?)

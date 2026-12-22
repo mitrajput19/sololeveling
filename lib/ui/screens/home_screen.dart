@@ -143,6 +143,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     final isReturn = p.todayStatus == TodayStatus.returnOfHunter;
+    final isAssessment = today.quest?.kind == QuestKind.assessment;
     final emergencyWindow = now.hour >= 22 || now.hour < 1;
     final mainActive = active != null && active.kind != QuestKind.penalty;
     cards.add(
@@ -151,6 +152,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ? SystemCopy.restDayTitle
             : cleared
             ? SystemCopy.questCleared.title
+            : isAssessment
+            ? SystemCopy.assessmentTitle
             : isReturn
             ? SystemCopy.returnLabel
             : SystemCopy.dailyQuestTitle,
@@ -163,7 +166,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   : cleared
                   ? today.directive?.verdict ?? SystemCopy.questCleared.body
                   : today.directive?.brief ??
-                        (isReturn
+                        (isAssessment
+                            ? SystemCopy.assessmentBody
+                            : isReturn
                             ? SystemCopy.playerReturned.body
                             : SystemCopy.questArrived.body),
               style: Theme.of(context).textTheme.bodyMedium,
@@ -200,7 +205,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ? null
                       : () => start(
                           () => ctl.startQuest(
-                            isReturn
+                            isAssessment
+                                ? QuestKind.assessment
+                                : isReturn
                                 ? QuestKind.returnOfHunter
                                 : QuestKind.normal,
                           ),

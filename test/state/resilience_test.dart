@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:arise/core/clock.dart';
 import 'package:arise/core/local_date.dart';
 import 'package:arise/data/memory_repository.dart';
+import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
@@ -35,7 +36,20 @@ void main() {
   );
 
   test('notification failure never fails refresh or finishQuest', () async {
-    final repo = MemoryRepository();
+    final repo = MemoryRepository()
+      ..player = PlayerState.initial(now).copyWith(
+        assessments: [
+          AssessmentResult(
+            date: gameDay(now),
+            pushUps: 10,
+            gobletSquats: 10,
+            burpees3min: 10,
+            sen: 0,
+            rankAfter: Rank.e,
+            passed: true,
+          ),
+        ],
+      );
     final c = ProviderContainer(
       overrides: [
         clockProvider.overrideWithValue(FixedClock(now)),

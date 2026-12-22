@@ -263,23 +263,3 @@ class SystemMemory {
   int get hashCode =>
       Object.hash(rulebook, lastReview, Object.hashAll(verdicts));
 }
-
-/// A parsed rank review. [rulebook] is set only when the AI wrote one.
-class RankReview {
-  const RankReview({required this.rank, required this.reason, this.rulebook});
-  final Rank rank;
-  final String reason;
-  final String? rulebook;
-}
-
-RankReview? parseRankReview(Map<String, dynamic> j) {
-  final rankName = j['rank'];
-  final rank = Rank.values.where((r) => r.name == rankName).firstOrNull;
-  final reason = _text(j['reason'], 400);
-  if (rank == null || reason == null) return null;
-  return RankReview(
-    rank: rank,
-    reason: reason,
-    rulebook: _text(j['rulebook'], 4000),
-  );
-}

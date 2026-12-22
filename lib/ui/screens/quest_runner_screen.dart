@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/quest_generator.dart';
@@ -30,6 +31,12 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
   int? _valueFor; // set index the stepper value belongs to
   int _value = 0;
   Timer? _timer;
+
+  // A timed-count set (burpees in 3 minutes): countdown first, then the rep
+  // count is asked. Driven by a stored end time like the rest timer.
+  DateTime? _countEnd;
+  bool _countOver = false;
+  Timer? _countTicker;
   bool _busy = false;
   QuestPlan? _lastQuest;
 
@@ -57,6 +64,7 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _countTicker?.cancel();
     _restTicker?.cancel();
     if (_restEnd != null) _guard(_notifier.cancelRestEnd());
     super.dispose();
@@ -146,9 +154,37 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
   void _syncValue(int index, ExerciseSet s) {
     if (_valueFor == index) return;
     _valueFor = index;
-    _value = s.targetReps ?? s.targetSeconds ?? 0;
+    _value = isTimedCount(s) ? 0 : s.targetReps ?? s.targetSeconds ?? 0;
     _timer?.cancel();
     _timer = null;
+    _countTicker?.cancel();
+    _countTicker = null;
+    _countEnd = null;
+    _countOver = false;
+  }
+
+  void _startCountdown(ExerciseSet s) {
+    setState(() {
+      _countEnd = _now().add(Duration(seconds: s.targetSeconds!));
+      _countOver = false;
+    });
+    _countTicker?.cancel();
+    _countTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      final end = _countEnd;
+      if (!mounted || end == null) return;
+      if (!_now().isBefore(end)) {
+        _stopCountdown();
+      } else {
+        setState(() {});
+      }
+    });
+  }
+
+  void _stopCountdown() {
+    _countTicker?.cancel();
+    _countTicker = null;
+    HapticFeedback.heavyImpact();
+    setState(() => _countOver = true);
   }
 
   void _toggleTimer() {
@@ -174,7 +210,8 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
     _timer = null;
     setState(() => _busy = true);
     HapticFeedback.mediumImpact();
-    final timed = s.targetReps == null && s.targetSeconds != null;
+    final timed =
+        s.targetReps == null && s.targetSeconds != null && !isTimedCount(s);
     ref.read(soundServiceProvider).play(Sfx.tick);
     final ok = await runAction(
       context,
@@ -299,10 +336,15 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
     final s = quest.sets[index];
     _syncValue(index, s);
     final def = lib.describe(s);
-    final timed = s.targetReps == null && s.targetSeconds != null;
+    final timedCount = isTimedCount(s);
+    final timed =
+        s.targetReps == null && s.targetSeconds != null && !timedCount;
     final unit = timed ? SystemCopy.seconds : SystemCopy.reps;
-    final targetText =
-        '${s.targetReps ?? s.targetSeconds ?? '-'} $unit${s.amrap ? ' +' : ''}';
+    final targetText = timedCount
+        ? _clock(s.targetSeconds!)
+        : '${s.targetReps ?? s.targetSeconds ?? '-'} $unit${s.amrap ? ' +' : ''}';
+    final counting = timedCount && _countEnd != null && !_countOver;
+    final askCount = !timedCount || _countOver;
 
     return ListView(
       padding: const EdgeInsets.all(AriseSpace.xl),
@@ -329,34 +371,68 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
               const SizedBox(height: AriseSpace.sm),
               Text('${SystemCopy.target}  $targetText', style: t.labelLarge),
               const SizedBox(height: AriseSpace.xl),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton.outlined(
-                    iconSize: 28,
-                    tooltip: '-1',
-                    onPressed: _value > 0
-                        ? () => setState(() => _value--)
-                        : null,
-                    icon: const Icon(Icons.remove),
-                  ),
-                  SizedBox(
-                    width: 120,
-                    child: Text(
-                      '$_value',
-                      textAlign: TextAlign.center,
-                      style: t.headlineMedium?.copyWith(fontSize: 48),
+              if (timedCount && _countEnd == null)
+                FilledButton.icon(
+                  key: const ValueKey('count-start'),
+                  onPressed: () => _startCountdown(s),
+                  icon: const Icon(Icons.timer_outlined),
+                  label: const Text(SystemCopy.startTimer),
+                ),
+              if (counting) ...[
+                Semantics(
+                  label: SystemCopy.countdownTitle,
+                  child: Text(
+                    _clock(
+                      _countEnd!.difference(_now()).inSeconds.clamp(0, 1 << 30),
+                    ),
+                    key: const ValueKey('count-clock'),
+                    textAlign: TextAlign.center,
+                    style: t.headlineMedium?.copyWith(
+                      fontSize: 72,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                  IconButton.outlined(
-                    iconSize: 28,
-                    tooltip: '+1',
-                    onPressed: () => setState(() => _value++),
-                    icon: const Icon(Icons.add),
-                  ),
-                ],
-              ),
-              Center(child: Text(unit, style: t.labelLarge)),
+                ),
+                const SizedBox(height: AriseSpace.md),
+                OutlinedButton(
+                  key: const ValueKey('count-stop'),
+                  onPressed: _stopCountdown,
+                  child: const Text(SystemCopy.stopCountdown),
+                ),
+              ],
+              if (timedCount && _countOver) ...[
+                Center(child: Text(SystemCopy.howMany, style: t.titleMedium)),
+                const SizedBox(height: AriseSpace.md),
+              ],
+              if (askCount)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton.outlined(
+                      iconSize: 28,
+                      tooltip: '-1',
+                      onPressed: _value > 0
+                          ? () => setState(() => _value--)
+                          : null,
+                      icon: const Icon(Icons.remove),
+                    ),
+                    SizedBox(
+                      width: 120,
+                      child: Text(
+                        '$_value',
+                        textAlign: TextAlign.center,
+                        style: t.headlineMedium?.copyWith(fontSize: 48),
+                      ),
+                    ),
+                    IconButton.outlined(
+                      iconSize: 28,
+                      tooltip: '+1',
+                      onPressed: () => setState(() => _value++),
+                      icon: const Icon(Icons.add),
+                    ),
+                  ],
+                ),
+              if (askCount) Center(child: Text(unit, style: t.labelLarge)),
               if (timed) ...[
                 const SizedBox(height: AriseSpace.md),
                 OutlinedButton.icon(
@@ -377,10 +453,11 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
           ),
         ),
         const SizedBox(height: AriseSpace.xl),
-        FilledButton(
-          onPressed: _busy ? null : () => _complete(index, s),
-          child: const Text(SystemCopy.setComplete),
-        ),
+        if (askCount)
+          FilledButton(
+            onPressed: _busy ? null : () => _complete(index, s),
+            child: const Text(SystemCopy.setComplete),
+          ),
         if (canFinish) ...[
           const SizedBox(height: AriseSpace.sm),
           TextButton(
@@ -391,6 +468,9 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
       ],
     );
   }
+
+  static String _clock(int seconds) =>
+      '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
 
   Widget _restBody(
     BuildContext context,
