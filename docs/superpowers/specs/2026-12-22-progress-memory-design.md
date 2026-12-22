@@ -210,6 +210,41 @@ flat stomach. The app must not push crash dieting.
 - Quest-clear screen and day history show: start/end time, total time, each
   set with value, time taken and rest taken.
 
+### 12. Water
+
+- Two containers, set in Settings with volumes: "Office bottle" (Milton steel
+  bottle, default 750 ml) and "Home glass" (steel glass, default 300 ml). The
+  Player can edit names and volumes.
+- Home shows a water card: two big tap buttons (+1 bottle, +1 glass), an undo,
+  and `1.8 / 3.0 L`. Stored on `DayRecord` as `water: [{container, ml, at}]`.
+- Daily target = 35 ml × latest weight, rounded to 0.25 L, clamped 2.5–4 L;
+  +0.5 L on days with a Daily Quest cleared. Shown as containers left
+  ("2 more bottles or 4 glasses").
+- Hitting the target = small XP + VIT 1 (once per day). Included in AI context
+  (last 7 days) and the rank rulebook's consistency signals.
+- Optional gentle reminders (10:00, 13:00, 16:00, 19:00) only if behind pace;
+  toggle in Settings.
+
+### 13. Progress tab redesign (replaces heatmap + ladders screen)
+
+Purpose: answer "am I getting better, and what do I fix this week?" Top to
+bottom:
+
+1. **Goal card:** days left to 2027-02-01; waist and weight `start → now`
+   with change; a small line chart of body checks.
+2. **This week vs last week:** training days, total sets, total reps/volume,
+   avg steps, diet check-ins hit, water days hit. Each with ↑/↓ arrow.
+3. **Records:** section 5 list (first → best, trend), newest records first,
+   with a "Records broken this week: N" header.
+4. **History calendar:** month grid, each day coloured by outcome (cleared,
+   reduced, excused, missed, penalty) with small dots for diet/water/steps hit.
+   Tapping a day opens **Day detail**: start/end time, every set with value,
+   time and rest, steps, diet answers, water total, any appeal and the
+   System's reply.
+5. Trials and titles collapsed at the bottom.
+
+Stats tab stays as is apart from the stat cap fix.
+
 ## Left to the builder
 
 - Exact normalization edge cases and tests for the slug.
@@ -224,7 +259,10 @@ flat stomach. The app must not push crash dieting.
 3. Rest timer.
 4. AI Awakening.
 5. Apple Health + movement quest.
-6. Body checks + diet check-in + goal in AI context.
+6. Body checks + diet check-in + water + goal in AI context.
+7. Appeals.
+8. Set timing log.
+9. Progress tab redesign.
 
 Because of the Feb 1 deadline, the builder may move step 6 (minus the Health
 weight prefill) to right after step 1.
