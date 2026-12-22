@@ -39,9 +39,21 @@ class StatsScreen extends ConsumerWidget {
     Widget action() {
       if (isToday) {
         final active = v.activeQuest?.kind == QuestKind.assessment;
-        return FilledButton(
-          onPressed: () => _begin(context, ref, resume: active),
-          child: Text(active ? SystemCopy.continueQuest : SystemCopy.begin),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (daysLeft <= 0 && history.isNotEmpty) ...[
+              Text(
+                SystemCopy.testDueToday,
+                style: t.labelLarge?.copyWith(color: AriseColors.accent),
+              ),
+              const SizedBox(height: AriseSpace.sm),
+            ],
+            FilledButton(
+              onPressed: () => _begin(context, ref, resume: active),
+              child: Text(active ? SystemCopy.continueQuest : SystemCopy.begin),
+            ),
+          ],
         );
       }
       return Text(
@@ -79,6 +91,9 @@ class StatsScreen extends ConsumerWidget {
                       target: std?.pushUps.toDouble(),
                       targetText: std == null ? null : '${std.pushUps}',
                       nextRank: next,
+                      note: history.last.kneePushUps == null
+                          ? null
+                          : '(knee ${history.last.kneePushUps})',
                     ),
                     _TestRow(
                       group: '',
@@ -109,7 +124,7 @@ class StatsScreen extends ConsumerWidget {
                       targetText: std == null
                           ? null
                           : '${(std.sen * 100).round()}%',
-                      unit: ' pts',
+                      unit: '%',
                       nextRank: next,
                     ),
                     _VitRow(player: p, history: history),
@@ -141,12 +156,15 @@ class StatsScreen extends ConsumerWidget {
                         style: t.headlineMedium,
                       ),
                       const SizedBox(width: AriseSpace.md),
-                      Text(
-                        '${rankLabel(p.rank)}-${SystemCopy.rank}'
-                        ' · ${SystemCopy.streak} ${p.streak}',
-                        style: muted,
+                      Expanded(
+                        child: Text(
+                          '${rankLabel(p.rank)}-${SystemCopy.rank}'
+                          ' · ${SystemCopy.streak} ${p.streak}',
+                          style: muted,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      const Spacer(),
                       Text(
                         '${xpIntoLevel(p.totalXp)} / '
                         '${xpToNext(levelForXp(p.totalXp))} XP',
@@ -206,6 +224,7 @@ class _TestRow extends StatelessWidget {
     required this.target,
     required this.targetText,
     required this.nextRank,
+    this.note,
     this.unit = '',
   });
 
@@ -215,6 +234,7 @@ class _TestRow extends StatelessWidget {
   final double? target;
   final String? targetText;
   final Rank? nextRank;
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -265,14 +285,41 @@ class _TestRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  _trend(values),
-                  style: t.headlineMedium?.copyWith(fontSize: 26),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _trend(values),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: t.headlineMedium?.copyWith(
+                            fontSize: 26,
+                            letterSpacing: 0,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (note != null) ...[
+                      const SizedBox(width: AriseSpace.sm),
+                      Text(
+                        note!,
+                        style: t.bodyMedium?.copyWith(
+                          color: AriseColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: AriseSpace.sm),
                 Row(
                   children: [
                     Expanded(
+                      flex: 3,
                       child: GapBar(
                         value: max ? 1 : current / target!,
                         color: accent,
@@ -280,18 +327,22 @@ class _TestRow extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: AriseSpace.md),
-                    SizedBox(
-                      width: 72,
-                      child: Text(
-                        max
-                            ? SystemCopy.maxRank
-                            : met
-                            ? ''
-                            : unit.isEmpty
-                            ? SystemCopy.toGo(gap)
-                            : '$gap$unit to go',
-                        textAlign: TextAlign.end,
-                        style: t.labelLarge,
+                    Expanded(
+                      flex: 2,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          max
+                              ? SystemCopy.maxRank
+                              : met
+                              ? ''
+                              : unit.isEmpty
+                              ? SystemCopy.toGo(gap)
+                              : '$gap$unit to go',
+                          maxLines: 1,
+                          style: t.labelLarge,
+                        ),
                       ),
                     ),
                   ],
@@ -328,9 +379,10 @@ class GapBar extends StatelessWidget {
         child: Container(
           height: 8,
           decoration: BoxDecoration(
-            color: AriseColors.panelFill,
+            color: const Color(0xFF1B2A44),
             borderRadius: BorderRadius.circular(AriseRadius.sharp),
-            border: Border.all(color: color.withValues(alpha: 0.4)),
+            // >= 3:1 against the panel so the empty track stays visible.
+            border: Border.all(color: const Color(0xFF5B7399)),
           ),
           child: FractionallySizedBox(
             alignment: Alignment.centerLeft,

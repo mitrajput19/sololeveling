@@ -49,7 +49,12 @@ class StatusWindow extends StatelessWidget {
                 style: t.headlineMedium?.copyWith(fontSize: 28),
               ),
               const Spacer(),
-              Text('$into / $need XP', style: t.labelLarge),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('$into / $need XP', style: t.labelLarge),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: AriseSpace.sm),
@@ -59,7 +64,11 @@ class StatusWindow extends StatelessWidget {
             children: [
               for (final s in StatType.values)
                 Expanded(
-                  child: StatTile(type: s, value: statDisplay(player, s)),
+                  child: StatTile(
+                    type: s,
+                    value: statDisplay(player, s),
+                    note: statNote(player, s),
+                  ),
                 ),
             ],
           ),
@@ -97,14 +106,29 @@ String statDisplay(PlayerState p, StatType s) {
   };
 }
 
+/// Muted extra line under a tile (knee push-ups when they were recorded).
+String? statNote(PlayerState p, StatType s) {
+  if (s != StatType.str || p.assessments.isEmpty) return null;
+  final a = p.assessments.reduce(
+    (x, y) => y.date.compareTo(x.date) >= 0 ? y : x,
+  );
+  return a.kneePushUps == null ? null : '(knee ${a.kneePushUps})';
+}
+
 String _trim(double v) =>
     v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
 
 class StatTile extends StatelessWidget {
-  const StatTile({super.key, required this.type, required this.value});
+  const StatTile({
+    super.key,
+    required this.type,
+    required this.value,
+    this.note,
+  });
 
   final StatType type;
   final String value;
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +143,11 @@ class StatTile extends StatelessWidget {
           fit: BoxFit.scaleDown,
           child: Text(value, style: t.headlineMedium),
         ),
+        if (note != null)
+          Text(
+            note!,
+            style: t.bodySmall?.copyWith(color: AriseColors.textSecondary),
+          ),
       ],
     );
   }

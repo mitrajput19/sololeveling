@@ -454,6 +454,38 @@ void main() {
     expect(find.textContaining('The System is adding'), findsNothing);
   });
 
+  testWidgets('stats: knee push-ups shown; 320dp has no overflow', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      (p) => p.copyWith(
+        assessments: [
+          res(37, 12, 10, 18, .5),
+          res(23, 16, 14, 22, .5),
+          AssessmentResult(
+            date: gameDay(now).addDays(-9),
+            pushUps: 8,
+            kneePushUps: 14,
+            gobletSquats: 15,
+            burpees3min: 27,
+            sen: .5,
+            rankAfter: Rank.e,
+            passed: true,
+          ),
+        ],
+      ),
+    );
+    tester.view.physicalSize = const Size(320, 640);
+    await tapText(tester, SystemCopy.navStats);
+    expect(find.text('(knee 14)'), findsWidgets);
+    expect(find.text('20% to go'), findsOneWidget);
+    final trend = tester.widget<Text>(find.text('12 → 16 → 8'));
+    expect(trend.maxLines, 1);
+    expect(trend.softWrap, false);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('home shows the weakest link line', (tester) async {
     await pumpApp(
       tester,

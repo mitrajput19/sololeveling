@@ -147,9 +147,8 @@ class SystemCopy {
       'getting stronger. Your rank is decided here.';
   static String nextTestIn(int days) =>
       days == 1 ? 'Next test in 1 day' : 'Next test in $days days';
-  static const testDue = 'Assessment due';
-  static const testDueLater =
-      'Assessment due. It opens on your next quest day.';
+  static const testDueToday = 'Assessment due today';
+  static const testDueLater = 'Assessment due — opens on your next quest day';
   static const weakestLinkTitle = '[WEAKEST LINK]';
   static String weakestLinkLine(String test) => switch (test) {
     'pushUps' => 'Push-ups. The System is adding push-up volume.',
