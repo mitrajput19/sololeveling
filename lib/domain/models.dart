@@ -1,6 +1,7 @@
 import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
+import 'package:arise/domain/wellness.dart';
 import 'package:arise/core/local_date.dart';
 
 enum StatType { str, agi, vit, sen }
@@ -350,6 +351,10 @@ class DayRecord {
     this.restCheckIn = false,
     this.directive,
     this.awakeningQuest,
+    this.diet,
+    this.water = const [],
+    this.dietRewarded = false,
+    this.waterRewarded = false,
   });
 
   factory DayRecord.fromJson(Map<String, dynamic> j) => DayRecord(
@@ -381,6 +386,17 @@ class DayRecord {
             Map<String, dynamic>.from(j['awakeningQuest'] as Map),
           )
         : null,
+    diet: j['diet'] is Map
+        ? DietCheck.fromJson(Map<String, dynamic>.from(j['diet'] as Map))
+        : null,
+    water: j['water'] is List
+        ? [
+            for (final e in j['water'] as List)
+              WaterEntry.fromJson(Map<String, dynamic>.from(e as Map)),
+          ]
+        : const [],
+    dietRewarded: (j['dietRewarded'] as bool?) ?? false,
+    waterRewarded: (j['waterRewarded'] as bool?) ?? false,
   );
 
   final LocalDate date;
@@ -400,6 +416,14 @@ class DayRecord {
   /// The System's chosen morning Awakening (null: built-in template).
   final QuestPlan? awakeningQuest;
 
+  /// Today's diet check-in (null: not answered).
+  final DietCheck? diet;
+  final List<WaterEntry> water;
+
+  /// Reward flags so XP and VIT are granted once per day.
+  final bool dietRewarded;
+  final bool waterRewarded;
+
   DayRecord copyWith({
     LocalDate? date,
     Object? outcome = _unset,
@@ -413,7 +437,15 @@ class DayRecord {
     bool? restCheckIn,
     Object? directive = _unset,
     Object? awakeningQuest = _unset,
+    Object? diet = _unset,
+    List<WaterEntry>? water,
+    bool? dietRewarded,
+    bool? waterRewarded,
   }) => DayRecord(
+    diet: identical(diet, _unset) ? this.diet : diet as DietCheck?,
+    water: water ?? this.water,
+    dietRewarded: dietRewarded ?? this.dietRewarded,
+    waterRewarded: waterRewarded ?? this.waterRewarded,
     date: date ?? this.date,
     outcome: identical(outcome, _unset) ? this.outcome : outcome as DayOutcome?,
     quest: identical(quest, _unset) ? this.quest : quest as QuestPlan?,
@@ -451,6 +483,10 @@ class DayRecord {
     'restCheckIn': restCheckIn,
     'directive': directive?.toJson(),
     'awakeningQuest': awakeningQuest?.toJson(),
+    'diet': diet?.toJson(),
+    'water': [for (final w in water) w.toJson()],
+    'dietRewarded': dietRewarded,
+    'waterRewarded': waterRewarded,
   };
 
   @override
@@ -467,10 +503,18 @@ class DayRecord {
       other.awakeningDone == awakeningDone &&
       other.restCheckIn == restCheckIn &&
       other.directive == directive &&
-      other.awakeningQuest == awakeningQuest;
+      other.awakeningQuest == awakeningQuest &&
+      other.diet == diet &&
+      other.dietRewarded == dietRewarded &&
+      other.waterRewarded == waterRewarded &&
+      _listEq(other.water, water);
 
   @override
   int get hashCode => Object.hash(
+    diet,
+    Object.hashAll(water),
+    dietRewarded,
+    waterRewarded,
     directive,
     awakeningQuest,
     date,
@@ -546,6 +590,7 @@ class PlayerState {
     this.memory = const SystemMemory(),
     this.records = const {},
     this.schemaVersion = 1,
+    this.bodyChecks = const [],
   });
 
   factory PlayerState.initial(DateTime createdAt) => PlayerState(
@@ -598,6 +643,12 @@ class PlayerState {
           }
         : const {},
     schemaVersion: (j['schemaVersion'] as num?)?.toInt() ?? 1,
+    bodyChecks: j['bodyChecks'] is List
+        ? [
+            for (final e in j['bodyChecks'] as List)
+              BodyCheck.fromJson(Map<String, dynamic>.from(e as Map)),
+          ]
+        : const [],
   );
 
   /// Version written by this build; older players are migrated on load.
@@ -625,6 +676,9 @@ class PlayerState {
   final Map<String, ExerciseRecord> records;
   final int schemaVersion;
 
+  /// Weekly waist/weight checks, oldest first.
+  final List<BodyCheck> bodyChecks;
+
   PlayerState copyWith({
     int? totalXp,
     Stats? stats,
@@ -643,7 +697,9 @@ class PlayerState {
     SystemMemory? memory,
     Map<String, ExerciseRecord>? records,
     int? schemaVersion,
+    List<BodyCheck>? bodyChecks,
   }) => PlayerState(
+    bodyChecks: bodyChecks ?? this.bodyChecks,
     memory: memory ?? this.memory,
     records: records ?? this.records,
     schemaVersion: schemaVersion ?? this.schemaVersion,
@@ -685,6 +741,7 @@ class PlayerState {
     'memory': memory.toJson(),
     'records': {for (final e in records.entries) e.key: e.value.toJson()},
     'schemaVersion': schemaVersion,
+    'bodyChecks': [for (final b in bodyChecks) b.toJson()],
   };
 
   @override
@@ -707,6 +764,7 @@ class PlayerState {
       other.createdAt == createdAt &&
       other.memory == memory &&
       other.schemaVersion == schemaVersion &&
+      _listEq(other.bodyChecks, bodyChecks) &&
       _mapEq(other.records, records);
 
   @override
@@ -729,6 +787,7 @@ class PlayerState {
     createdAt,
     memory,
     schemaVersion,
+    Object.hashAll(bodyChecks),
     Object.hashAllUnordered(
       records.entries.map((e) => Object.hash(e.key, e.value)),
     ),
