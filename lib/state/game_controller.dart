@@ -492,6 +492,36 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
+  /// Marks set [index] as started now and records the rest taken since the
+  /// previous set finished.
+  Future<void> startSet(int index) => _serial(() => _startSet(index));
+
+  Future<void> _startSet(int index) async {
+    await _sync();
+    final active = _active;
+    if (active == null) {
+      _emit();
+      throw StateError('No active quest');
+    }
+    if (index < 0 || index >= active.sets.length) {
+      throw RangeError.index(index, active.sets, 'index');
+    }
+    final now = _now();
+    final prev = index > 0 ? active.sets[index - 1].finishedAt : null;
+    final sets = [...active.sets];
+    sets[index] = sets[index].copyWith(
+      startedAt: now,
+      restTakenSeconds: prev == null ? null : now.difference(prev).inSeconds,
+    );
+    final plan = active.copyWith(sets: sets);
+    await _saveToday(
+      _inPenalty
+          ? _today.copyWith(penaltyQuest: plan)
+          : _today.copyWith(quest: plan),
+    );
+    _emit();
+  }
+
   Future<void> logSet(int index, {int? reps, int? seconds}) =>
       _serial(() => _logSet(index, reps: reps, seconds: seconds));
 
@@ -509,6 +539,8 @@ class GameController extends AsyncNotifier<GameView> {
     var s = sets[index];
     if (reps != null) s = s.copyWith(loggedReps: reps);
     if (seconds != null) s = s.copyWith(loggedSeconds: seconds);
+    final now = _now();
+    s = s.copyWith(startedAt: s.startedAt ?? now, finishedAt: now);
     sets[index] = s;
     final plan = active.copyWith(sets: sets);
     await _saveToday(

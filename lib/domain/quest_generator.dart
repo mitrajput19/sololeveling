@@ -16,6 +16,8 @@ const rotation = [
 const int maxQuestMinutes = 35;
 const int _warmUpSeconds = 120;
 const int _restSeconds = 60;
+const int _timedRestSeconds = 30;
+const int _amrapRestSeconds = 90;
 const int _secondsPerRep = 3;
 
 /// Sessions per week each ladder appears in the rotation.
@@ -59,7 +61,20 @@ int weeklySetTarget(Rank r) => switch (r) {
   _ => 17,
 };
 
-/// Work time (reps × 3 s + seconds) + 60 s rest between consecutive sets of
+/// Rest after set [index]: its own `restSeconds`, else 90 s after an AMRAP,
+/// 30 s after a timed set, 60 s otherwise; 0 after the last set.
+int restAfter(QuestPlan q, int index) {
+  if (index >= q.sets.length - 1) return 0;
+  final s = q.sets[index];
+  return s.restSeconds ??
+      (s.amrap
+          ? _amrapRestSeconds
+          : s.targetSeconds != null
+          ? _timedRestSeconds
+          : _restSeconds);
+}
+
+/// Work time (reps × 3 s + seconds) + per-set rest between consecutive sets of
 /// the same exercise + 2 min warm-up (recovery focus exempt). Rounded up.
 int estimateMinutes(QuestPlan q) {
   var s = q.focus == Focus.recovery || q.kind == QuestKind.awakening
@@ -68,7 +83,9 @@ int estimateMinutes(QuestPlan q) {
   for (var i = 0; i < q.sets.length; i++) {
     final set = q.sets[i];
     s += (set.targetReps ?? 0) * _secondsPerRep + (set.targetSeconds ?? 0);
-    if (i > 0 && q.sets[i - 1].exerciseId == set.exerciseId) s += _restSeconds;
+    if (i > 0 && q.sets[i - 1].exerciseId == set.exerciseId) {
+      s += restAfter(q, i - 1);
+    }
   }
   return (s / 60).ceil();
 }

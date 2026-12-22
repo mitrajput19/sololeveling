@@ -81,6 +81,27 @@ void main() {
     expect(const ExerciseSet(exerciseId: 'x').amrap, false);
   });
 
+  test('ExerciseSet timing fields round-trip and stay optional', () {
+    final timed = ExerciseSet(
+      exerciseId: 'x',
+      targetReps: 10,
+      startedAt: DateTime(2026, 12, 22, 10),
+      finishedAt: DateTime(2026, 12, 22, 10, 0, 40),
+      restSeconds: 45,
+      restTakenSeconds: 60,
+    );
+    final back = ExerciseSet.fromJson(
+      jsonDecode(jsonEncode(timed.toJson())) as Map<String, dynamic>,
+    );
+    expect(back, timed);
+    expect(back.durationSeconds, 40);
+    final old = ExerciseSet.fromJson({'exerciseId': 'x', 'targetReps': 5});
+    expect(old.startedAt, isNull);
+    expect(old.restSeconds, isNull);
+    expect(old.durationSeconds, isNull);
+    expect(old.toJson().containsKey('startedAt'), false);
+  });
+
   test('DayRecord round-trips with nested QuestPlan', () {
     const plan = QuestPlan(
       kind: QuestKind.rankTrial,

@@ -411,6 +411,39 @@ void main() {
     expect(v.activeQuest!.sets[1].loggedReps, 7);
   });
 
+  test('set timing: start/finish/rest are logged and persisted', () async {
+    final repo = MemoryRepository();
+    final clock = FixedClock(DateTime(day1.year, day1.month, day1.day, 10));
+    final c = make(repo, clock);
+    await view(c);
+    await ctl(c).startQuest(QuestKind.normal);
+    await ctl(c).startSet(0);
+    clock.time = clock.time.add(const Duration(seconds: 40));
+    await ctl(c).logSet(0, reps: 9);
+    clock.time = clock.time.add(const Duration(seconds: 60));
+    await ctl(c).startSet(1);
+    var v = await view(c);
+    var s = v.activeQuest!.sets;
+    expect(s[0].durationSeconds, 40);
+    expect(s[0].restTakenSeconds, isNull);
+    expect(s[1].restTakenSeconds, 60);
+    v = await view(make(repo, clock));
+    s = v.activeQuest!.sets;
+    expect(s[0].startedAt, DateTime(day1.year, day1.month, day1.day, 10));
+    expect(s[0].finishedAt, isNotNull);
+    expect(s[1].restTakenSeconds, 60);
+  });
+
+  test('logSet without startSet still stamps finishedAt and startedAt', () async {
+    final c = make(MemoryRepository(), FixedClock(day1));
+    await view(c);
+    await ctl(c).startQuest(QuestKind.normal);
+    await ctl(c).logSet(0, reps: 5);
+    final s = (await view(c)).activeQuest!.sets[0];
+    expect(s.finishedAt, day1);
+    expect(s.startedAt, day1);
+  });
+
   test('applyRollover twice', () async {
     final repo = MemoryRepository()
       ..player = seeded(created: DateTime(2026, 11, 20, 9), xp: 500);

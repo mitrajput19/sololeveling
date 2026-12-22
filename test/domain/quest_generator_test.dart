@@ -265,6 +265,43 @@ void main() {
       }
     });
 
+    test('restAfter defaults and explicit values', () {
+      const q = QuestPlan(
+        kind: QuestKind.normal,
+        focus: Focus.push,
+        estimatedMinutes: 0,
+        sets: [
+          ExerciseSet(exerciseId: 'a', targetReps: 10),
+          ExerciseSet(exerciseId: 'a', targetReps: 10, amrap: true),
+          ExerciseSet(exerciseId: 'b', targetReps: 10),
+          ExerciseSet(exerciseId: 'c', targetSeconds: 30),
+          ExerciseSet(exerciseId: 'd', targetReps: 10, restSeconds: 45),
+          ExerciseSet(exerciseId: 'e', targetReps: 10),
+        ],
+      );
+      expect(restAfter(q, 0), 60);
+      expect(restAfter(q, 1), 90);
+      expect(restAfter(q, 2), 60);
+      expect(restAfter(q, 3), 30);
+      expect(restAfter(q, 4), 45);
+      expect(restAfter(q, 5), 0);
+    });
+
+    test('estimate uses per-set rest between same-exercise sets', () {
+      const q = QuestPlan(
+        kind: QuestKind.normal,
+        focus: Focus.recovery,
+        estimatedMinutes: 0,
+        sets: [
+          ExerciseSet(exerciseId: 'a', targetSeconds: 60),
+          ExerciseSet(exerciseId: 'a', targetSeconds: 60, restSeconds: 120),
+          ExerciseSet(exerciseId: 'a', targetSeconds: 60),
+        ],
+      );
+      // 180 work; rest after set 0 = 30 (timed default), after set 1 = 120.
+      expect(estimateMinutes(q), ((180 + 30 + 120) / 60).ceil());
+    });
+
     test('awakening is a short morning burner', () {
       const round = [
         ExerciseSet(exerciseId: 'jumping_jacks', targetSeconds: 30),

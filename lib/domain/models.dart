@@ -118,6 +118,10 @@ class ExerciseSet {
     this.amrap = false,
     this.name,
     this.cue,
+    this.startedAt,
+    this.finishedAt,
+    this.restSeconds,
+    this.restTakenSeconds,
   });
 
   factory ExerciseSet.fromJson(Map<String, dynamic> j) => ExerciseSet(
@@ -129,7 +133,13 @@ class ExerciseSet {
     amrap: (j['amrap'] as bool?) ?? false,
     name: j['name'] as String?,
     cue: j['cue'] as String?,
+    startedAt: _dt(j['startedAt']),
+    finishedAt: _dt(j['finishedAt']),
+    restSeconds: j['restSeconds'] as int?,
+    restTakenSeconds: j['restTakenSeconds'] as int?,
   );
+
+  static DateTime? _dt(Object? v) => v is String ? DateTime.tryParse(v) : null;
 
   final String exerciseId;
 
@@ -140,6 +150,17 @@ class ExerciseSet {
   final int? targetSeconds;
   final int? loggedReps;
   final int? loggedSeconds;
+
+  /// When the set was started / logged (local time).
+  final DateTime? startedAt, finishedAt;
+
+  /// Planned rest after this set, and the rest actually taken before it.
+  final int? restSeconds, restTakenSeconds;
+
+  /// Seconds between start and finish, when both were recorded.
+  int? get durationSeconds => startedAt == null || finishedAt == null
+      ? null
+      : finishedAt!.difference(startedAt!).inSeconds;
 
   /// As many reps as possible (last set of each strength exercise).
   final bool amrap;
@@ -153,6 +174,10 @@ class ExerciseSet {
     Object? loggedReps = _unset,
     Object? loggedSeconds = _unset,
     bool? amrap,
+    Object? startedAt = _unset,
+    Object? finishedAt = _unset,
+    Object? restSeconds = _unset,
+    Object? restTakenSeconds = _unset,
   }) => ExerciseSet(
     name: name,
     cue: cue,
@@ -170,6 +195,18 @@ class ExerciseSet {
         ? this.loggedSeconds
         : loggedSeconds as int?,
     amrap: amrap ?? this.amrap,
+    startedAt: identical(startedAt, _unset)
+        ? this.startedAt
+        : startedAt as DateTime?,
+    finishedAt: identical(finishedAt, _unset)
+        ? this.finishedAt
+        : finishedAt as DateTime?,
+    restSeconds: identical(restSeconds, _unset)
+        ? this.restSeconds
+        : restSeconds as int?,
+    restTakenSeconds: identical(restTakenSeconds, _unset)
+        ? this.restTakenSeconds
+        : restTakenSeconds as int?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -181,6 +218,10 @@ class ExerciseSet {
     'amrap': amrap,
     if (name != null) 'name': name,
     if (cue != null) 'cue': cue,
+    if (startedAt != null) 'startedAt': startedAt!.toIso8601String(),
+    if (finishedAt != null) 'finishedAt': finishedAt!.toIso8601String(),
+    if (restSeconds != null) 'restSeconds': restSeconds,
+    if (restTakenSeconds != null) 'restTakenSeconds': restTakenSeconds,
   };
 
   @override
@@ -193,7 +234,11 @@ class ExerciseSet {
       other.loggedSeconds == loggedSeconds &&
       other.amrap == amrap &&
       other.name == name &&
-      other.cue == cue;
+      other.cue == cue &&
+      other.startedAt == startedAt &&
+      other.finishedAt == finishedAt &&
+      other.restSeconds == restSeconds &&
+      other.restTakenSeconds == restTakenSeconds;
 
   @override
   int get hashCode => Object.hash(
@@ -205,6 +250,10 @@ class ExerciseSet {
     amrap,
     name,
     cue,
+    startedAt,
+    finishedAt,
+    restSeconds,
+    restTakenSeconds,
   );
 }
 

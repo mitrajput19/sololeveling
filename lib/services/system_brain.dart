@@ -147,6 +147,7 @@ final _setSchema = {
     'reps': {'type': 'INTEGER'},
     'seconds': {'type': 'INTEGER'},
     'amrap': {'type': 'BOOLEAN'},
+    'restSeconds': {'type': 'INTEGER'},
   },
   'required': ['name'],
 };

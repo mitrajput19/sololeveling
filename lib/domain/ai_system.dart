@@ -100,6 +100,7 @@ QuestPlan? parseAiQuest(
         targetReps: validReps ? reps : null,
         targetSeconds: validReps ? null : seconds,
         amrap: r['amrap'] == true && validReps,
+        restSeconds: _int(r['restSeconds'])?.clamp(10, 300),
       ),
     );
   }
