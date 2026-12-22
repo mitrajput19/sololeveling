@@ -75,5 +75,7 @@
 	</array>
 	<key>NSHealthShareUsageDescription</key>
 	<string>ARISE reads your steps, distance, active energy, workouts and weight from Apple Health so the System can set your daily movement target. Nothing is written to Health.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Arise does not write to Apple Health.</string>
 </dict>
 </plist>

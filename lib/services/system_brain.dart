@@ -103,7 +103,7 @@ Movement? _movement(Object? raw) {
   final m = Movement.fromJson(Map<String, dynamic>.from(raw));
   final steps = m.steps;
   final minutes = m.minutes;
-  if (steps != null && steps >= 1000 && steps <= 30000) {
+  if (steps != null && steps >= 3000 && steps <= 12000) {
     return Movement(steps: steps, label: m.label);
   }
   if (steps == null && minutes != null && minutes >= 10 && minutes <= 180) {

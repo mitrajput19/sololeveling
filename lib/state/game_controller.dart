@@ -149,7 +149,11 @@ class GameController extends AsyncNotifier<GameView> {
         await _load();
         _emit();
       });
-      await refreshHealth();
+      try {
+        await refreshHealth();
+      } catch (e) {
+        debugPrint('Health refresh failed: $e');
+      }
       _consultLater();
     } finally {
       _refreshing = false;
@@ -158,25 +162,36 @@ class GameController extends AsyncNotifier<GameView> {
 
   /// Re-reads today's Health numbers; completes the movement quest once the
   /// target is reached. Never prompts: it reads only what was granted.
-  Future<void> refreshHealth() => _serial(_refreshHealth);
-
-  Future<void> _refreshHealth() async {
-    await _sync();
+  Future<void> refreshHealth() async {
+    await future;
+    // The read can be slow: do it outside the action queue.
     final date = _today.date;
     final h = await ref.read(healthSourceProvider).day(date);
+    await _serial(() => _applyHealth(date, h));
+  }
+
+  Future<void> _applyHealth(LocalDate date, HealthDay? h) async {
+    await _sync();
     if (_today.date != date) return;
     _health = h;
     _healthDate = date;
-    final m = _today.movement;
-    if (h != null && m != null && !_today.movementDone && _reached(m, h)) {
-      final rec = _today.copyWith(movementDone: true);
-      final p = _player.copyWith(
-        totalXp: _player.totalXp + movementXp,
-        stats: _player.stats.add(StatType.agi, 1),
-      );
-      await _commit(_player, p, rec);
-    }
+    await _payMovement();
     _emit();
+  }
+
+  /// Completes the movement quest once today's Health numbers reach it.
+  Future<void> _payMovement() async {
+    final h = _health;
+    final m = _today.movement;
+    if (h == null || m == null || _today.movementDone || !_reached(m, h)) {
+      return;
+    }
+    final rec = _today.copyWith(movementDone: true);
+    final p = _player.copyWith(
+      totalXp: _player.totalXp + movementXp,
+      stats: _player.stats.add(StatType.agi, 1),
+    );
+    await _commit(_player, p, rec);
   }
 
   static bool _reached(Movement m, HealthDay h) =>
@@ -372,6 +387,8 @@ class GameController extends AsyncNotifier<GameView> {
       }
     }
     await _saveToday(rec);
+    // A target already passed today pays at once.
+    if (_healthDate == _today.date) await _payMovement();
     await _reschedule();
     _emit();
   }
@@ -425,14 +442,18 @@ class GameController extends AsyncNotifier<GameView> {
     final source = ref.read(healthSourceProvider);
     final date = _today.date;
     try {
-      final today = await source.day(date);
+      final days = await Future.wait([
+        for (var i = 0; i <= 7; i++) source.day(date.addDays(-i)),
+      ]);
+      final today = days[0];
       if (today == null) return const {};
-      final last7 = <Map<String, dynamic>>[];
-      for (var i = 7; i >= 1; i--) {
-        final d = date.addDays(-i);
-        final h = await source.day(d);
-        if (h != null) last7.add({'date': d.toKey(), ...h.toJson()});
-      }
+      _health = today;
+      _healthDate = date;
+      final last7 = <Map<String, dynamic>>[
+        for (var i = 7; i >= 1; i--)
+          if (days[i] != null)
+            {'date': date.addDays(-i).toKey(), ...days[i]!.toJson()},
+      ];
       return {
         'health': {'today': today.toJson(), 'last7': last7},
       };

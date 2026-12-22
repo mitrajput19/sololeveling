@@ -98,6 +98,13 @@ class FakeHealth implements HealthSource {
   Future<HealthDay?> day(LocalDate d) async => days[d];
 }
 
+class HungHealth implements HealthSource {
+  @override
+  Future<bool> requestAccess() async => true;
+  @override
+  Future<HealthDay?> day(LocalDate d) => Completer<HealthDay?>().future;
+}
+
 class CountingRepository extends MemoryRepository {
   int playerWrites = 0;
   @override
@@ -1611,6 +1618,38 @@ void main() {
       expect((last7.single as Map)['workouts'], [
         {'type': 'walking', 'minutes': 40},
       ]);
+    });
+
+    test('a target already passed pays when the orders arrive', () async {
+      final health = FakeHealth({today: const HealthDay(steps: 8000)});
+      final c = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        FakeNotifier(),
+        FakeBrain(orders()),
+        health,
+      );
+      final before = (await view(c)).player;
+      await settle();
+      final v = await view(c);
+      expect(v.today.movementDone, isTrue);
+      expect(v.player.totalXp, before.totalXp + movementXp);
+    });
+
+    test('a hung Health read does not block other actions', () async {
+      final c = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        FakeNotifier(),
+        null,
+        HungHealth(),
+      );
+      await view(c);
+      unawaited(ctl(c).refreshHealth());
+      await ctl(c)
+          .setDiet(const DietCheck(protein: true))
+          .timeout(const Duration(seconds: 2));
+      expect((await view(c)).today.diet!.protein, isTrue);
     });
 
     test('old day documents load without movement fields', () {

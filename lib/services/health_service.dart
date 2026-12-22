@@ -59,6 +59,9 @@ class NoHealthSource implements HealthSource {
 
 const healthAccessPrefKey = 'healthAccess';
 
+/// A hung HealthKit query must never stall the app.
+const healthReadTimeout = Duration(seconds: 5);
+
 /// HealthKit through the `health` package (iOS only). The Player's answer is
 /// remembered so reading never prompts.
 class AppleHealthSource implements HealthSource {
@@ -109,16 +112,36 @@ class AppleHealthSource implements HealthSource {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool(healthAccessPrefKey) != true) return null;
+      return await _read(d).timeout(healthReadTimeout, onTimeout: () => null);
+    } catch (e) {
+      debugPrint('Health read failed: $e');
+      return null;
+    }
+  }
+
+  Future<HealthDay?> _read(LocalDate d) async {
+    try {
       await _configure();
       final start = d.toDateTime();
       final end = d.addDays(1).toDateTime();
       final steps = await _health.getTotalStepsInInterval(start, end) ?? 0;
+      // Statistics queries merge overlapping sources (watch + phone), so
+      // distance and energy are not double counted.
+      final totals = await _health.getHealthIntervalDataFromTypes(
+        types: [
+          HealthDataType.DISTANCE_WALKING_RUNNING,
+          HealthDataType.ACTIVE_ENERGY_BURNED,
+        ],
+        startDate: start,
+        endDate: end,
+        interval: end.difference(start).inSeconds,
+      );
       final points = await _health.getHealthDataFromTypes(
-        types: _types.skip(1).toList(),
+        types: [HealthDataType.WORKOUT, HealthDataType.WEIGHT],
         startTime: start,
         endTime: end,
       );
-      return summarise(steps, points);
+      return summarise(steps, [...totals, ...points]);
     } catch (e) {
       debugPrint('Health read failed: $e');
       return null;
