@@ -118,8 +118,6 @@ QuestPlan? parseAiQuest(
   if (distinct < (minExercises ?? defExercises)) return null;
   if (sets.length < (minSets ?? defSets)) return null;
 
-  final s = raw['stats'];
-  int stat(String k) => s is Map ? (_int(s[k]) ?? 0).clamp(0, 5) : 0;
   final draft = QuestPlan(
     kind: kind,
     focus: focus,
@@ -128,12 +126,6 @@ QuestPlan? parseAiQuest(
     xp: baseXp == null
         ? (_int(raw['xp']) ?? 0).clamp(0, 1 << 30)
         : (_int(raw['xp']) ?? baseXp).clamp(baseXp ~/ 2, baseXp * 2),
-    stats: Stats(
-      str: stat('str'),
-      agi: stat('agi'),
-      vit: stat('vit'),
-      sen: stat('sen'),
-    ),
   );
   // Use the larger of our estimate and the AI's own, so rest-heavy plans
   // cannot sneak past the cap.

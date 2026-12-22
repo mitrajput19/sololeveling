@@ -114,7 +114,7 @@ Read the Player record (JSON) and issue today's orders.
   entries). Each entry: name, cue (one-sentence form tip), and either reps or
   seconds. Set amrap=true on the last set of a strength exercise when you
   want max effort. Set minutes (total, incl. warm-up and rest; max 90),
-  xp (reward for clearing) and stats (points per stat for clearing).
+  xp (reward for clearing).
   Base volume on the record: history, todaysQuest (the stored fallback plan,
   for reference), and logged numbers. If status is returnOfHunter, go gentle.
   If status is recovery-like or the week was brutal, a lighter day is fine.
@@ -204,12 +204,6 @@ final _questSchema = {
     'sets': {'type': 'ARRAY', 'items': _setSchema},
     'minutes': {'type': 'INTEGER'},
     'xp': {'type': 'INTEGER'},
-    'stats': {
-      'type': 'OBJECT',
-      'properties': {
-        for (final k in ['str', 'agi', 'vit', 'sen']) k: {'type': 'INTEGER'},
-      },
-    },
   },
   'required': ['sets', 'minutes', 'xp'],
 };

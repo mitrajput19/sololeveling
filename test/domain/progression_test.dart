@@ -51,39 +51,4 @@ void main() {
     expect(levelForXp(xp - xpLoss(xp)), 5);
     expect(xpLoss(cumulativeXpForLevel(5) + 150), 100);
   });
-  test('statGainsFor', () {
-    expect(
-      statGainsFor(QuestKind.normal, Focus.push),
-      const Stats(str: 1, agi: 0, vit: 0, sen: 0),
-    );
-    expect(
-      statGainsFor(QuestKind.normal, Focus.legs),
-      const Stats(str: 1, agi: 1, vit: 0, sen: 0),
-    );
-    expect(
-      statGainsFor(QuestKind.normal, Focus.recovery),
-      const Stats(str: 0, agi: 0, vit: 1, sen: 1),
-    );
-    expect(
-      statGainsFor(QuestKind.emergency, Focus.legs),
-      const Stats(str: 1, agi: 0, vit: 0, sen: 0),
-    );
-    expect(
-      statGainsFor(QuestKind.fatigued, Focus.recovery),
-      const Stats(str: 0, agi: 0, vit: 1, sen: 0),
-    );
-    expect(
-      statGainsFor(QuestKind.penalty, Focus.push),
-      const Stats(str: 0, agi: 0, vit: 1, sen: 0),
-    );
-    expect(
-      statGainsFor(QuestKind.awakening, Focus.push),
-      const Stats(str: 0, agi: 0, vit: 0, sen: 1),
-    );
-    expect(
-      statGainsFor(QuestKind.rankTrial, Focus.pull),
-      const Stats(str: 1, agi: 0, vit: 0, sen: 0),
-    );
-    expect(pointsPerLevel, 3);
-  });
 }

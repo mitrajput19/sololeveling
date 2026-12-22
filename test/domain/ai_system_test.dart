@@ -91,7 +91,7 @@ void main() {
     expect(q.estimatedMinutes, 30);
     expect(q.sets.first.exerciseId, 'ai:push_up');
     expect(q.sets.first.amrap, isTrue);
-    expect(q.stats, const Stats(str: 3, agi: 0, vit: 0, sen: 0));
+    expect(q.stats, isNull);
   });
 
   Map<String, dynamic> quest(
@@ -140,14 +140,14 @@ void main() {
     expect(p(quest(2, 3)), isNull);
   });
 
-  test('parseAiQuest clamps stats to 0..5 and xp around baseXp', () {
+  test('parseAiQuest ignores stats and clamps xp around baseXp', () {
     QuestPlan q(Object? r, {int? base}) => parseAiQuest(
       r,
       kind: QuestKind.normal,
       focus: Focus.push,
       baseXp: base,
     )!;
-    expect(q(quest(4, 10, stats: {'vit': 1000})).stats?.vit, 5);
+    expect(q(quest(4, 10, stats: {'vit': 1000})).stats, isNull);
     expect(q(quest(4, 10, xp: 99999), base: 100).xp, 200);
     expect(q(quest(4, 10, xp: 1), base: 100).xp, 50);
     expect(q(quest(4, 10, xp: 120), base: 100).xp, 120);

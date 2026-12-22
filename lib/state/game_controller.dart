@@ -185,10 +185,7 @@ class GameController extends AsyncNotifier<GameView> {
       return;
     }
     final rec = _today.copyWith(movementDone: true);
-    final p = _player.copyWith(
-      totalXp: _player.totalXp + movementXp,
-      stats: _player.stats.add(StatType.agi, 1),
-    );
+    final p = _player.copyWith(totalXp: _player.totalXp + movementXp);
     await _commit(_player, p, rec);
   }
 
@@ -742,10 +739,6 @@ class GameController extends AsyncNotifier<GameView> {
         totalXp:
             p.totalXp +
             (active.xp ?? rewardXp(QuestKind.penalty, streak: p.streak)),
-        stats: _addStats(
-          p.stats,
-          active.stats ?? statGainsFor(QuestKind.penalty, active.focus),
-        ),
       );
       // startedAt is reset so the day's main quest can be started afresh.
       await _commit(
@@ -773,7 +766,6 @@ class GameController extends AsyncNotifier<GameView> {
 
     final newRecords = applyQuest(p.records, quest, today, nameOf);
     p = p.copyWith(
-      stats: _addStats(p.stats, quest.stats ?? statGainsFor(kind, quest.focus)),
       ladders: _advanceLadders(p.ladders, quest, lib),
       records: newRecords,
       rotationIndex:
@@ -987,7 +979,6 @@ class GameController extends AsyncNotifier<GameView> {
         sets: ai.sets,
         estimatedMinutes: ai.estimatedMinutes,
         xp: xp,
-        stats: ai.stats,
       );
     }
     // Built-in: the emergency circuit, repeated until it lasts 10+ minutes.
@@ -1046,7 +1037,6 @@ class GameController extends AsyncNotifier<GameView> {
       totalXp:
           _player.totalXp +
           rewardXp(QuestKind.awakening, streak: _player.streak),
-      stats: _player.stats.add(StatType.sen, 1),
     );
     await _commit(
       _player,
@@ -1097,10 +1087,7 @@ class GameController extends AsyncNotifier<GameView> {
     var rec = _today.copyWith(diet: diet);
     if (diet.yesCount >= 1 && !_today.dietRewarded) {
       rec = rec.copyWith(dietRewarded: true);
-      final p = _player.copyWith(
-        totalXp: _player.totalXp + wellnessXp,
-        stats: _player.stats.add(StatType.sen, 1),
-      );
+      final p = _player.copyWith(totalXp: _player.totalXp + wellnessXp);
       await _commit(_player, p, rec);
     } else {
       await _saveToday(rec);
@@ -1125,10 +1112,7 @@ class GameController extends AsyncNotifier<GameView> {
     // raising the target (+0.5 L) neither revokes nor re-grants it (intended).
     if (!rec.waterRewarded && waterTotalMl(rec.water) >= _waterTarget(rec)) {
       rec = rec.copyWith(waterRewarded: true);
-      final p = _player.copyWith(
-        totalXp: _player.totalXp + wellnessXp,
-        stats: _player.stats.add(StatType.vit, 1),
-      );
+      final p = _player.copyWith(totalXp: _player.totalXp + wellnessXp);
       await _commit(_player, p, rec);
     } else {
       await _saveToday(rec);
@@ -1167,23 +1151,8 @@ class GameController extends AsyncNotifier<GameView> {
       totalXp:
           _player.totalXp +
           rewardXp(QuestKind.awakening, streak: _player.streak),
-      stats: _player.stats.add(StatType.vit, 1),
     );
     await _commit(_player, p, _today.copyWith(restCheckIn: true));
-    _emit();
-  }
-
-  Future<void> allocatePoint(StatType t) => _serial(() => _allocatePoint(t));
-
-  Future<void> _allocatePoint(StatType t) async {
-    await future;
-    if (_player.unspentPoints <= 0) throw StateError('No unspent points');
-    final p = _player.copyWith(
-      stats: _player.stats.add(t, 1),
-      unspentPoints: _player.unspentPoints - 1,
-    );
-    await _repo.savePlayer(p);
-    _player = p;
     _emit();
   }
 
@@ -1228,14 +1197,7 @@ class GameController extends AsyncNotifier<GameView> {
     return out;
   }
 
-  static Stats _addStats(Stats a, Stats b) => Stats(
-    str: a.str + b.str,
-    agi: a.agi + b.agi,
-    vit: a.vit + b.vit,
-    sen: a.sen + b.sen,
-  );
-
-  /// Atomically saves the player and the day, crediting stat points and
+  /// Atomically saves the player and the day, crediting
   /// events for levels gained. Memory is updated only after the write.
   Future<void> _commit(
     PlayerState before,
@@ -1248,9 +1210,6 @@ class GameController extends AsyncNotifier<GameView> {
     var p = after;
     final events = <String>[];
     if (to > from) {
-      p = p.copyWith(
-        unspentPoints: p.unspentPoints + (to - from) * pointsPerLevel,
-      );
       for (var l = from + 1; l <= to; l++) {
         events.add('levelUp:$l');
       }

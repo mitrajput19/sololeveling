@@ -2,7 +2,6 @@ import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/models.dart';
 
 const int maxLevel = 100;
-const int pointsPerLevel = 3;
 
 /// XP required to go from [level] to level + 1.
 int xpToNext(int level) => 200 + 2 * level;
@@ -54,29 +53,4 @@ int rewardXp(QuestKind kind, {required int streak}) {
 int xpLoss(int totalXp) {
   final into = xpIntoLevel(totalXp);
   return into < 100 ? into : 100;
-}
-
-StatType _primary(Focus f) => f == Focus.recovery ? StatType.vit : StatType.str;
-
-Stats statGainsFor(QuestKind kind, Focus focus) {
-  const zero = Stats(str: 0, agi: 0, vit: 0, sen: 0);
-  switch (kind) {
-    case QuestKind.penalty:
-      return zero.add(StatType.vit, 1);
-    case QuestKind.awakening:
-      return zero.add(StatType.sen, 1);
-    case QuestKind.emergency:
-    case QuestKind.fatigued:
-      return zero.add(_primary(focus), 1);
-    case QuestKind.normal:
-    case QuestKind.returnOfHunter:
-    case QuestKind.rankTrial:
-    case QuestKind.jobChange:
-    case QuestKind.assessment:
-      return switch (focus) {
-        Focus.push || Focus.pull => zero.add(StatType.str, 1),
-        Focus.legs => zero.add(StatType.str, 1).add(StatType.agi, 1),
-        Focus.recovery => zero.add(StatType.vit, 1).add(StatType.sen, 1),
-      };
-  }
 }

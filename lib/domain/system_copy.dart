@@ -76,10 +76,8 @@ class SystemCopy {
   static const verdictTitle = '[SYSTEM EVALUATION]';
 
   static const levelUpTitle = '[LEVEL UP!]';
-  static String levelUpBody(int n, int p) =>
-      'You have reached Level $n. $p stat points are available.';
-  static SystemLine levelUp(int n, int p) =>
-      SystemLine(levelUpTitle, levelUpBody(n, p));
+  static String levelUpBody(int n) => 'You have reached Level $n.';
+  static SystemLine levelUp(int n) => SystemLine(levelUpTitle, levelUpBody(n));
 
   static const titleAcquiredTitle = '[TITLE ACQUIRED]';
   static String titleAcquiredBody(String title) =>
@@ -137,7 +135,6 @@ class SystemCopy {
   static const confirm = 'Confirm';
   static String xpGained(int xp) => '+$xp XP';
   static const unspentPoints = 'Unspent points';
-  static const allocateTitle = '[ALLOCATE]';
   static const streak = 'Streak';
   static const level = 'LV';
   static const rank = 'RANK';
@@ -273,7 +270,6 @@ class SystemCopy {
     'Emergency quest unlocks at 22:00':
         '[SYSTEM] The Emergency Quest opens at 22:00.',
     'Rest check-in opens at 23:30': '[SYSTEM] Rest check-in opens at 23:30.',
-    'No unspent points': '[SYSTEM] No stat points remain.',
     'Say what is happening': '[SYSTEM] Say what is happening.',
     'Appeal too long': '[SYSTEM] Too many words. 500 at most.',
     'Already spoke today': '[SYSTEM] You have spoken today. The ruling stands.',

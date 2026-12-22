@@ -14,7 +14,7 @@ void main() {
       SystemCopy.playerReturned,
       SystemCopy.recovery,
       SystemCopy.questCleared,
-      SystemCopy.levelUp(2, 3),
+      SystemCopy.levelUp(2),
       SystemCopy.titleAcquired('Iron Will'),
     ];
     for (final l in lines) {
@@ -25,10 +25,7 @@ void main() {
   });
 
   test('parameterised lines interpolate', () {
-    expect(
-      SystemCopy.levelUpBody(5, 3),
-      'You have reached Level 5. 3 stat points are available.',
-    );
+    expect(SystemCopy.levelUpBody(5), 'You have reached Level 5.');
     expect(SystemCopy.titleAcquiredBody('Iron Will'), contains('Iron Will'));
   });
   test('auth error codes map to System copy', () {

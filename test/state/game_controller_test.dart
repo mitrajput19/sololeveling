@@ -205,7 +205,7 @@ void main() {
       ],
       'minutes': 20,
       'xp': 77,
-      'stats': {'str': 2, 'agi': 1},
+      'stats': {'str': 2, 'agi': 1}, // ignored
     };
 
     test('AI quest replaces the unstarted quest; core sets dropped', () async {
@@ -253,8 +253,8 @@ void main() {
       await ctl(c).finishQuest();
       final p = (await view(c)).player;
       expect(p.totalXp, 77);
-      expect(p.stats.str, 5 + 2);
-      expect(p.stats.agi, 5 + 1);
+      expect(p.stats, const Stats(str: 5, agi: 5, vit: 5, sen: 5));
+      expect(p.unspentPoints, 0);
     });
 
     final awk = {
@@ -463,7 +463,7 @@ void main() {
       v.player.totalXp,
       before.totalXp + rewardXp(QuestKind.penalty, streak: 0),
     );
-    expect(v.player.stats.vit, before.stats.vit + 1);
+    expect(v.player.stats, before.stats);
     expect(v.player.streak, before.streak);
     expect(v.player.totalClears, before.totalClears);
     expect(v.player.rotationIndex, before.rotationIndex);
@@ -493,7 +493,8 @@ void main() {
       final v = await view(c);
       expect(v.today.outcome, DayOutcome.cleared);
       expect(v.player.totalXp, rewardXp(QuestKind.normal, streak: 0));
-      expect(v.player.stats.str, 6);
+      expect(v.player.stats, const Stats(str: 5, agi: 5, vit: 5, sen: 5));
+      expect(v.player.unspentPoints, 0);
       expect(v.player.rotationIndex, 1);
       expect(v.player.streak, 1);
       expect(v.player.totalClears, 1);
@@ -503,7 +504,7 @@ void main() {
     },
   );
 
-  test('level up adds 3 points and event', () async {
+  test('level up gives an event but no stat points', () async {
     final repo = assessedRepo()
       ..player = seeded(xp: cumulativeXpForLevel(2) - 50);
     final c = make(repo, FixedClock(day1));
@@ -513,18 +514,9 @@ void main() {
     await ctl(c).finishQuest();
     final v = await view(c);
     expect(levelForXp(v.player.totalXp), 2);
-    expect(v.player.unspentPoints, 3);
+    expect(v.player.unspentPoints, 0);
+    expect(v.player.stats, const Stats(str: 5, agi: 5, vit: 5, sen: 5));
     expect(v.pendingEvents, contains('levelUp:2'));
-    await ctl(c).allocatePoint(StatType.agi);
-    final v2 = await view(c);
-    expect(v2.player.unspentPoints, 2);
-    expect(v2.player.stats.agi, 6);
-  });
-
-  test('allocatePoint requires unspent points', () async {
-    final c = make(assessedRepo(), FixedClock(day1));
-    await view(c);
-    await expectLater(ctl(c).allocatePoint(StatType.str), throwsStateError);
   });
 
   test('in-progress quest survives reload', () async {
@@ -676,8 +668,7 @@ void main() {
     final v = await view(c);
     expect(v.today.date, LocalDate(2026, 11, 26));
     expect(v.player.totalXp, 20);
-    expect(v.player.stats.sen, 6);
-    expect(v.player.stats.vit, 6);
+    expect(v.player.stats, const Stats(str: 5, agi: 5, vit: 5, sen: 5));
     await expectLater(ctl(c).restCheckIn(), throwsStateError);
   });
 
@@ -1009,7 +1000,7 @@ void main() {
       await ctl(c).setDiet(const DietCheck(window: true));
       final v = await view(c);
       expect(v.player.totalXp, before.totalXp + wellnessXp);
-      expect(v.player.stats.sen, before.stats.sen + 1);
+      expect(v.player.stats, before.stats);
       expect(v.today.diet, const DietCheck(window: true));
     });
 
@@ -1020,7 +1011,7 @@ void main() {
       expect((await view(c)).player.totalXp, before.totalXp);
     });
 
-    test('reaching the water target grants VIT once', () async {
+    test('reaching the water target grants XP once', () async {
       final c = make(assessedRepo(), FixedClock(day1));
       final before = (await view(c)).player;
       // No weight yet: 3000 ml target.
@@ -1033,11 +1024,11 @@ void main() {
       await ctl(c).addWater(bottle); // over
       v = await view(c);
       expect(waterTotalMl(v.today.water), 3750);
-      expect(v.player.stats.vit, before.stats.vit + 1);
+      expect(v.player.stats, before.stats);
       expect(v.player.totalXp, before.totalXp + wellnessXp);
       await ctl(c).undoWater();
       await ctl(c).addWater(bottle);
-      expect((await view(c)).player.stats.vit, before.stats.vit + 1);
+      expect((await view(c)).player.stats, before.stats);
     });
 
     test('undo removes the last entry', () async {
@@ -1454,14 +1445,14 @@ void main() {
       v = await view(c);
       expect(v.today.movementDone, isTrue);
       expect(v.player.totalXp, before.totalXp + movementXp);
-      expect(v.player.stats.agi, before.stats.agi + 1);
+      expect(v.player.stats, before.stats);
 
       health.days[today] = const HealthDay(steps: 9000);
       await ctl(c).refreshHealth();
       await ctl(c).refresh();
       v = await view(c);
       expect(v.player.totalXp, before.totalXp + movementXp);
-      expect(v.player.stats.agi, before.stats.agi + 1);
+      expect(v.player.stats, before.stats);
     });
 
     test('no Health data: no health context, movement hidden', () async {

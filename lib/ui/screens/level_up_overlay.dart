@@ -1,4 +1,3 @@
-import 'package:arise/domain/progression.dart';
 import 'dart:math' as math;
 
 import 'package:arise/domain/system_copy.dart';
@@ -107,9 +106,7 @@ class _LevelUpOverlayState extends ConsumerState<LevelUpOverlay>
                           ),
                         ),
                         const SizedBox(height: AriseSpace.lg),
-                        SystemMessage(
-                          SystemCopy.levelUpBody(widget.level, pointsPerLevel),
-                        ),
+                        SystemMessage(SystemCopy.levelUpBody(widget.level)),
                         const SizedBox(height: AriseSpace.xl),
                         FilledButton(
                           style: FilledButton.styleFrom(

@@ -383,16 +383,11 @@ void main() {
     expect(m, isNot(contains('Bad state')));
   });
 
-  testWidgets('stats + decrements unspent points', (tester) async {
+  testWidgets('stats screen has no point allocation', (tester) async {
     await pumpApp(tester, (p) => p.copyWith(unspentPoints: 3));
     await tapText(tester, SystemCopy.navStats);
-    expect(find.text('${SystemCopy.unspentPoints}: 3'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('add-str')));
-    await tester.pumpAndSettle();
-    expect(find.text('${SystemCopy.unspentPoints}: 2'), findsOneWidget);
-    await tapText(tester, SystemCopy.confirm);
-    expect(find.text('${SystemCopy.unspentPoints}: 2'), findsOneWidget);
-    expect(find.text('6'), findsOneWidget); // STR 5 -> 6
+    expect(find.byKey(const Key('add-str')), findsNothing);
+    expect(find.text(SystemCopy.confirm), findsNothing);
   });
 
   testWidgets('awakening chip hidden after completion', (tester) async {
