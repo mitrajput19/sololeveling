@@ -12,6 +12,7 @@ import 'package:arise/domain/progression.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/domain/wellness.dart';
+import 'package:arise/services/health_service.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
@@ -52,6 +53,7 @@ class FakeBrain implements SystemBrain {
   final DailyOrders? orders;
   final AppealReply? appealReply;
   final appealContexts = <Map<String, dynamic>>[];
+  final orderContexts = <Map<String, dynamic>>[];
   final String? verdictText;
   final RankReview? review;
   int orderCalls = 0;
@@ -61,6 +63,7 @@ class FakeBrain implements SystemBrain {
   @override
   Future<DailyOrders?> dailyOrders(Map<String, dynamic> c) async {
     orderCalls++;
+    orderContexts.add(c);
     return orders;
   }
 
@@ -79,6 +82,20 @@ class FakeBrain implements SystemBrain {
     await appealGate?.future;
     return appealReply;
   }
+}
+
+class FakeHealth implements HealthSource {
+  FakeHealth(this.days);
+  final Map<LocalDate, HealthDay> days;
+  int requests = 0;
+  @override
+  Future<bool> requestAccess() async {
+    requests++;
+    return true;
+  }
+
+  @override
+  Future<HealthDay?> day(LocalDate d) async => days[d];
 }
 
 class CountingRepository extends MemoryRepository {
@@ -115,9 +132,11 @@ void main() {
     FixedClock clock, [
     SystemNotifier? n,
     SystemBrain? brain,
+    HealthSource? health,
   ]) {
     final c = ProviderContainer(
       overrides: [
+        if (health != null) healthSourceProvider.overrideWithValue(health),
         clockProvider.overrideWithValue(clock),
         repositoryProvider.overrideWithValue(repo),
         libraryProvider.overrideWith((ref) async => lib),
@@ -1493,6 +1512,116 @@ void main() {
       expect(brain.appealContexts.first['appeal'], {'text': 'Sick.'});
       expect(brain.appealContexts.last['appeal']['followUp'], 'Still sick.');
       expect(brain.appealContexts.last['appeals'], isA<List>());
+    });
+  });
+
+  group('Health and movement', () {
+    final today = gameDay(day1);
+    const movement = Movement(steps: 7000, label: 'Walk 7,000 steps');
+    DailyOrders orders() => DailyOrders(
+      directive: const SystemDirective(brief: 'Move.'),
+      quest: null,
+      movement: movement,
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    test('movement completes once at the target, rewarded once', () async {
+      final health = FakeHealth({today: const HealthDay(steps: 6500)});
+      final c = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        FakeNotifier(),
+        FakeBrain(orders()),
+        health,
+      );
+      await view(c);
+      await settle();
+      var v = await view(c);
+      expect(v.today.movement, movement);
+      final before = v.player;
+      await ctl(c).refreshHealth();
+      v = await view(c);
+      expect(v.today.movementDone, isFalse);
+      expect(v.player.totalXp, before.totalXp);
+      expect(v.todayHealth!.steps, 6500);
+
+      health.days[today] = const HealthDay(steps: 7100);
+      await ctl(c).refreshHealth();
+      v = await view(c);
+      expect(v.today.movementDone, isTrue);
+      expect(v.player.totalXp, before.totalXp + movementXp);
+      expect(v.player.stats.agi, before.stats.agi + 1);
+
+      health.days[today] = const HealthDay(steps: 9000);
+      await ctl(c).refreshHealth();
+      await ctl(c).refresh();
+      v = await view(c);
+      expect(v.player.totalXp, before.totalXp + movementXp);
+      expect(v.player.stats.agi, before.stats.agi + 1);
+    });
+
+    test('no Health data: no health context, movement hidden', () async {
+      final brain = FakeBrain(orders());
+      final c = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        FakeNotifier(),
+        brain,
+      );
+      await view(c);
+      await settle();
+      final v = await view(c);
+      expect(brain.orderContexts, isNotEmpty);
+      expect(brain.orderContexts.first.containsKey('health'), isFalse);
+      expect(v.today.movement, isNull);
+      expect(v.todayHealth, isNull);
+      await ctl(c).refreshHealth();
+      expect((await view(c)).today.movementDone, isFalse);
+    });
+
+    test('context carries only summary numbers for today and last 7', () async {
+      final health = FakeHealth({
+        today: const HealthDay(steps: 3000, weightKg: 88.2),
+        today.addDays(-1): const HealthDay(
+          steps: 6000,
+          distanceKm: 4.2,
+          activeKcal: 300,
+          workouts: [(type: 'walking', minutes: 40)],
+        ),
+      });
+      final brain = FakeBrain(orders());
+      final c = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        FakeNotifier(),
+        brain,
+        health,
+      );
+      await view(c);
+      await settle();
+      final h = brain.orderContexts.first['health'] as Map;
+      expect((h['today'] as Map)['steps'], 3000);
+      final last7 = h['last7'] as List;
+      expect(last7, hasLength(1));
+      expect((last7.single as Map)['date'], today.addDays(-1).toKey());
+      expect((last7.single as Map)['workouts'], [
+        {'type': 'walking', 'minutes': 40},
+      ]);
+    });
+
+    test('old day documents load without movement fields', () {
+      final d = DayRecord.fromJson({'date': '2026-11-26', 'timeZone': 'UTC'});
+      expect(d.movement, isNull);
+      expect(d.movementDone, isFalse);
+      final r = DayRecord.fromJson(
+        d.copyWith(movement: movement, movementDone: true).toJson(),
+      );
+      expect(r.movement, movement);
+      expect(r.movementDone, isTrue);
     });
   });
 }

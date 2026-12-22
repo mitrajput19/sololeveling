@@ -215,4 +215,30 @@ void main() {
     expect(bodies[0], contains('vary daily'));
     expect(bodies[1], contains('Judge by exercises records'));
   });
+
+  test('orders prompt asks for a movement target raised ~500/week', () async {
+    late String body;
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [],
+      client: MockClient((req) async {
+        body = req.body;
+        return http.Response(
+          _reply(
+            jsonEncode({
+              'brief': 'x',
+              'quest': {},
+              'movement': {'steps': 7000, 'label': 'Walk 7,000 steps'},
+            }),
+          ),
+          200,
+        );
+      }),
+    );
+    final o = await brain.dailyOrders({});
+    expect(body, contains('movement'));
+    expect(body, contains('+500'));
+    expect(body, contains('8,000-10,000'));
+    expect(o!.movement, const Movement(steps: 7000, label: 'Walk 7,000 steps'));
+  });
 }

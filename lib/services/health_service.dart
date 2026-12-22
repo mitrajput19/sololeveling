@@ -1,0 +1,169 @@
+import 'dart:io' show Platform;
+
+import 'package:arise/core/local_date.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:health/health.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Daily summary numbers read from Apple Health. Nothing finer than this is
+/// ever stored or sent to the AI.
+class HealthDay {
+  const HealthDay({
+    this.steps = 0,
+    this.distanceKm = 0,
+    this.activeKcal = 0,
+    this.workouts = const [],
+    this.weightKg,
+  });
+
+  final int steps;
+  final double distanceKm;
+  final int activeKcal;
+  final List<({String type, int minutes})> workouts;
+
+  /// Latest body mass of the day, if one was recorded.
+  final double? weightKg;
+
+  int get workoutMinutes => workouts.fold(0, (a, w) => a + w.minutes);
+
+  /// Summary numbers only, for the AI context.
+  Map<String, dynamic> toJson() => {
+    'steps': steps,
+    'distanceKm': double.parse(distanceKm.toStringAsFixed(1)),
+    'activeKcal': activeKcal,
+    'workouts': [
+      for (final w in workouts) {'type': w.type, 'minutes': w.minutes},
+    ],
+    if (weightKg != null) 'weightKg': weightKg,
+  };
+}
+
+/// Read-only source of Health data. Null means "no data": not connected,
+/// denied, or not on iOS.
+abstract class HealthSource {
+  /// Asks the Player for read access. Only ever called from Settings.
+  Future<bool> requestAccess();
+
+  /// Summary for [d], or null without access.
+  Future<HealthDay?> day(LocalDate d);
+}
+
+/// Android, tests and everyone who has not connected.
+class NoHealthSource implements HealthSource {
+  const NoHealthSource();
+  @override
+  Future<bool> requestAccess() async => false;
+  @override
+  Future<HealthDay?> day(LocalDate d) async => null;
+}
+
+const healthAccessPrefKey = 'healthAccess';
+
+/// HealthKit through the `health` package (iOS only). The Player's answer is
+/// remembered so reading never prompts.
+class AppleHealthSource implements HealthSource {
+  AppleHealthSource({Health? health}) : _health = health ?? Health();
+
+  final Health _health;
+  bool _configured = false;
+
+  static const _types = [
+    HealthDataType.STEPS,
+    HealthDataType.DISTANCE_WALKING_RUNNING,
+    HealthDataType.ACTIVE_ENERGY_BURNED,
+    HealthDataType.WORKOUT,
+    HealthDataType.WEIGHT,
+  ];
+
+  Future<void> _configure() async {
+    if (_configured) return;
+    await _health.configure();
+    _configured = true;
+  }
+
+  @override
+  Future<bool> requestAccess() async {
+    if (!Platform.isIOS) return false;
+    var ok = false;
+    try {
+      await _configure();
+      ok = await _health.requestAuthorization(
+        _types,
+        permissions: [for (final _ in _types) HealthDataAccess.READ],
+      );
+    } catch (e) {
+      debugPrint('Health access failed: $e');
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(healthAccessPrefKey, ok);
+    } catch (e) {
+      debugPrint('prefs write failed: $e');
+    }
+    return ok;
+  }
+
+  @override
+  Future<HealthDay?> day(LocalDate d) async {
+    if (!Platform.isIOS) return null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(healthAccessPrefKey) != true) return null;
+      await _configure();
+      final start = d.toDateTime();
+      final end = d.addDays(1).toDateTime();
+      final steps = await _health.getTotalStepsInInterval(start, end) ?? 0;
+      final points = await _health.getHealthDataFromTypes(
+        types: _types.skip(1).toList(),
+        startTime: start,
+        endTime: end,
+      );
+      return summarise(steps, points);
+    } catch (e) {
+      debugPrint('Health read failed: $e');
+      return null;
+    }
+  }
+}
+
+/// Folds raw HealthKit samples into one [HealthDay]. Public for tests.
+HealthDay summarise(int steps, List<HealthDataPoint> points) {
+  var meters = 0.0;
+  var kcal = 0.0;
+  final workouts = <({String type, int minutes})>[];
+  HealthDataPoint? weight;
+  for (final p in points) {
+    final v = p.value;
+    switch (p.type) {
+      case HealthDataType.DISTANCE_WALKING_RUNNING:
+        if (v is NumericHealthValue) meters += v.numericValue.toDouble();
+      case HealthDataType.ACTIVE_ENERGY_BURNED:
+        if (v is NumericHealthValue) kcal += v.numericValue.toDouble();
+      case HealthDataType.WORKOUT:
+        if (v is WorkoutHealthValue) {
+          workouts.add((
+            type: v.workoutActivityType.name.toLowerCase(),
+            minutes: p.dateTo.difference(p.dateFrom).inMinutes,
+          ));
+        }
+      case HealthDataType.WEIGHT:
+        if (v is NumericHealthValue &&
+            (weight == null || p.dateTo.isAfter(weight.dateTo))) {
+          weight = p;
+        }
+      default:
+    }
+  }
+  final w = weight?.value;
+  return HealthDay(
+    steps: steps,
+    distanceKm: meters / 1000,
+    activeKcal: kcal.round(),
+    workouts: workouts,
+    weightKg: w is NumericHealthValue ? w.numericValue.toDouble() : null,
+  );
+}
+
+/// The right source for this platform.
+HealthSource platformHealthSource() =>
+    Platform.isIOS ? AppleHealthSource() : const NoHealthSource();

@@ -188,6 +188,22 @@ class SystemCopy {
   static const containersLabel = 'Water containers';
   static const eatingWindowLabel = 'Eating window';
   static const save = 'Save';
+  static const movementTitle = '[MOVEMENT]';
+  static const movementDone = 'Target reached. +20 XP, AGI +1.';
+  static String movementProgress(int now, int goal) =>
+      '${_n(now)} / ${_n(goal)} steps';
+  static String movementMinutes(int now, int goal) => '$now / $goal min';
+  static String _n(int v) => v.toString().replaceAllMapped(
+    RegExp(r'(\d)(?=(\d{3})+$)'),
+    (m) => '${m[1]},',
+  );
+  static const healthTitle = 'Apple Health';
+  static const healthBody =
+      'Read-only steps, distance, workouts and weight. The System uses '
+      'daily totals to set your movement target.';
+  static const healthConnect = 'Connect Apple Health';
+  static const healthConnected = '[SYSTEM] Apple Health connected.';
+  static const healthDenied = '[SYSTEM] Apple Health access was not granted.';
   static const eatingWindowInvalid =
       '[SYSTEM] The eating window must start before it ends.';
   static const account = 'Account';

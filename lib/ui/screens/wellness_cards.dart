@@ -17,7 +17,14 @@ List<Widget> wellnessCards(BuildContext context, WidgetRef ref, GameView v) {
   return [
     if (bodyCheckDue(v.player.bodyChecks, v.today.date)) ...[
       gap,
-      BodyCheckCard(today: v.today.date),
+      BodyCheckCard(
+        today: v.today.date,
+        healthWeightKg: v.todayHealth?.weightKg,
+      ),
+    ],
+    if (v.today.movement != null && v.todayHealth != null) ...[
+      gap,
+      MovementCard(view: v),
     ],
     gap,
     WaterCard(view: v),
@@ -27,8 +34,11 @@ List<Widget> wellnessCards(BuildContext context, WidgetRef ref, GameView v) {
 }
 
 class BodyCheckCard extends ConsumerWidget {
-  const BodyCheckCard({super.key, required this.today});
+  const BodyCheckCard({super.key, required this.today, this.healthWeightKg});
   final LocalDate today;
+
+  /// Today's Apple Health body mass, pre-filled in the form.
+  final double? healthWeightKg;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -59,7 +69,7 @@ class BodyCheckCard extends ConsumerWidget {
     final ctl = ref.read(gameControllerProvider.notifier);
     final res = await showDialog<(String, String)>(
       context: context,
-      builder: (_) => const _BodyCheckDialog(),
+      builder: (_) => _BodyCheckDialog(initialWeightKg: healthWeightKg),
     );
     if (res == null || !context.mounted) return;
     final w = double.tryParse(res.$1.replaceAll(',', '.'));
@@ -165,6 +175,51 @@ class WaterCard extends ConsumerWidget {
   }
 }
 
+/// Today's movement side quest with live progress from Apple Health.
+class MovementCard extends StatelessWidget {
+  const MovementCard({super.key, required this.view});
+  final GameView view;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final m = view.today.movement!;
+    final h = view.todayHealth!;
+    final bySteps = m.steps != null;
+    final goal = (bySteps ? m.steps : m.minutes) ?? 1;
+    final now = bySteps ? h.steps : h.workoutMinutes;
+    final done = view.today.movementDone;
+    return SystemPanel(
+      title: SystemCopy.movementTitle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(m.label, style: t.bodyLarge),
+          const SizedBox(height: AriseSpace.sm),
+          Text(
+            bySteps
+                ? SystemCopy.movementProgress(now, goal)
+                : SystemCopy.movementMinutes(now, goal),
+            style: t.headlineSmall,
+          ),
+          const SizedBox(height: AriseSpace.sm),
+          LinearProgressIndicator(
+            value: (now / goal).clamp(0.0, 1.0),
+            minHeight: 8,
+          ),
+          if (done) ...[
+            const SizedBox(height: AriseSpace.sm),
+            Text(
+              SystemCopy.movementDone,
+              style: t.bodyMedium?.copyWith(color: AriseColors.textSecondary),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class DietCard extends ConsumerWidget {
   const DietCard({super.key, required this.view});
   final GameView view;
@@ -217,7 +272,8 @@ class DietCard extends ConsumerWidget {
 
 /// Owns its text controllers so they are disposed with the dialog route.
 class _BodyCheckDialog extends StatefulWidget {
-  const _BodyCheckDialog();
+  const _BodyCheckDialog({this.initialWeightKg});
+  final double? initialWeightKg;
 
   @override
   State<_BodyCheckDialog> createState() => _BodyCheckDialogState();
@@ -225,7 +281,9 @@ class _BodyCheckDialog extends StatefulWidget {
 
 class _BodyCheckDialogState extends State<_BodyCheckDialog> {
   final _waist = TextEditingController();
-  final _weight = TextEditingController();
+  late final _weight = TextEditingController(
+    text: widget.initialWeightKg?.toStringAsFixed(1) ?? '',
+  );
 
   @override
   void dispose() {

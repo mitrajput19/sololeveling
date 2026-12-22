@@ -346,6 +346,37 @@ class QuestPlan {
   );
 }
 
+/// The AI's daily movement side quest: a steps or active-minutes target.
+class Movement {
+  const Movement({this.steps, this.minutes, required this.label});
+
+  factory Movement.fromJson(Map<String, dynamic> j) => Movement(
+    steps: (j['steps'] as num?)?.toInt(),
+    minutes: (j['minutes'] as num?)?.toInt(),
+    label: (j['label'] as String?) ?? 'Move',
+  );
+
+  final int? steps;
+  final int? minutes;
+  final String label;
+
+  Map<String, dynamic> toJson() => {
+    if (steps != null) 'steps': steps,
+    if (minutes != null) 'minutes': minutes,
+    'label': label,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is Movement &&
+      other.steps == steps &&
+      other.minutes == minutes &&
+      other.label == label;
+
+  @override
+  int get hashCode => Object.hash(steps, minutes, label);
+}
+
 class DayRecord {
   const DayRecord({
     required this.date,
@@ -365,6 +396,8 @@ class DayRecord {
     this.dietRewarded = false,
     this.waterRewarded = false,
     this.appeal,
+    this.movement,
+    this.movementDone = false,
   });
 
   factory DayRecord.fromJson(Map<String, dynamic> j) => DayRecord(
@@ -410,6 +443,10 @@ class DayRecord {
     appeal: j['appeal'] is Map
         ? Appeal.fromJson(Map<String, dynamic>.from(j['appeal'] as Map))
         : null,
+    movement: j['movement'] is Map
+        ? Movement.fromJson(Map<String, dynamic>.from(j['movement'] as Map))
+        : null,
+    movementDone: (j['movementDone'] as bool?) ?? false,
   );
 
   final LocalDate date;
@@ -440,6 +477,12 @@ class DayRecord {
   /// What the Player told the System today, and its ruling.
   final Appeal? appeal;
 
+  /// The System's movement side quest (null: none, or no Health data).
+  final Movement? movement;
+
+  /// Paid out once per day (20 XP, AGI 1).
+  final bool movementDone;
+
   DayRecord copyWith({
     LocalDate? date,
     Object? outcome = _unset,
@@ -458,7 +501,13 @@ class DayRecord {
     bool? dietRewarded,
     bool? waterRewarded,
     Object? appeal = _unset,
+    Object? movement = _unset,
+    bool? movementDone,
   }) => DayRecord(
+    movement: identical(movement, _unset)
+        ? this.movement
+        : movement as Movement?,
+    movementDone: movementDone ?? this.movementDone,
     appeal: identical(appeal, _unset) ? this.appeal : appeal as Appeal?,
     diet: identical(diet, _unset) ? this.diet : diet as DietCheck?,
     water: water ?? this.water,
@@ -506,6 +555,8 @@ class DayRecord {
     'dietRewarded': dietRewarded,
     'waterRewarded': waterRewarded,
     if (appeal != null) 'appeal': appeal!.toJson(),
+    if (movement != null) 'movement': movement!.toJson(),
+    if (movementDone) 'movementDone': true,
   };
 
   @override
@@ -527,6 +578,8 @@ class DayRecord {
       other.dietRewarded == dietRewarded &&
       other.waterRewarded == waterRewarded &&
       other.appeal == appeal &&
+      other.movement == movement &&
+      other.movementDone == movementDone &&
       _listEq(other.water, water);
 
   @override
@@ -536,6 +589,8 @@ class DayRecord {
     dietRewarded,
     waterRewarded,
     appeal,
+    movement,
+    movementDone,
     directive,
     awakeningQuest,
     date,

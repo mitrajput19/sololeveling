@@ -153,6 +153,7 @@ class DailyOrders {
     this.quest,
     this.penalty,
     this.awakening,
+    this.movement,
   });
 
   /// Messages (brief, warnings) and legacy tuning knobs.
@@ -164,6 +165,9 @@ class DailyOrders {
 
   /// Raw morning Awakening JSON (10 minutes or less).
   final Object? awakening;
+
+  /// Daily movement side quest (steps or minutes), if the System set one.
+  final Movement? movement;
 }
 
 class RankVerdict {

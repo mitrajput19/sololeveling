@@ -12,6 +12,7 @@ import 'package:arise/domain/rollover.dart';
 import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/system_directive.dart';
+import 'package:arise/services/health_service.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/domain/trials.dart';
 import 'package:arise/domain/wellness.dart';
@@ -72,6 +73,7 @@ class GameView {
     required this.pendingEvents,
     this.days = const {},
     this.awaitingSystem = false,
+    this.todayHealth,
   });
 
   final PlayerState player;
@@ -87,7 +89,13 @@ class GameView {
 
   /// Today's quest is still being prepared by the AI System.
   final bool awaitingSystem;
+
+  /// Today's Apple Health summary (null: not connected or no data).
+  final HealthDay? todayHealth;
 }
+
+/// Fixed reward for the movement side quest (plus AGI 1).
+const movementXp = 20;
 
 /// "Small XP" for a diet check-in or reaching the water target.
 const wellnessXp = 10;
@@ -103,6 +111,8 @@ class GameController extends AsyncNotifier<GameView> {
   late DayRecord _today;
   final Map<LocalDate, DayRecord> _days = {};
   final List<String> _events = [];
+  HealthDay? _health;
+  LocalDate? _healthDate;
 
   GameRepository get _repo => ref.read(repositoryProvider);
   DateTime _now() => ref.read(clockProvider).now();
@@ -114,8 +124,14 @@ class GameController extends AsyncNotifier<GameView> {
     ref.watch(repositoryProvider);
     // A user switch must never surface the previous user's events.
     _events.clear();
+    _health = null;
     await _load();
     _consultLater();
+    unawaited(
+      refreshHealth().catchError((Object e) {
+        debugPrint('Health refresh failed: $e');
+      }),
+    );
     return _view();
   }
 
@@ -133,11 +149,39 @@ class GameController extends AsyncNotifier<GameView> {
         await _load();
         _emit();
       });
+      await refreshHealth();
       _consultLater();
     } finally {
       _refreshing = false;
     }
   }
+
+  /// Re-reads today's Health numbers; completes the movement quest once the
+  /// target is reached. Never prompts: it reads only what was granted.
+  Future<void> refreshHealth() => _serial(_refreshHealth);
+
+  Future<void> _refreshHealth() async {
+    await _sync();
+    final date = _today.date;
+    final h = await ref.read(healthSourceProvider).day(date);
+    if (_today.date != date) return;
+    _health = h;
+    _healthDate = date;
+    final m = _today.movement;
+    if (h != null && m != null && !_today.movementDone && _reached(m, h)) {
+      final rec = _today.copyWith(movementDone: true);
+      final p = _player.copyWith(
+        totalXp: _player.totalXp + movementXp,
+        stats: _player.stats.add(StatType.agi, 1),
+      );
+      await _commit(_player, p, rec);
+    }
+    _emit();
+  }
+
+  static bool _reached(Movement m, HealthDay h) =>
+      (m.steps != null && h.steps >= m.steps!) ||
+      (m.steps == null && m.minutes != null && h.workoutMinutes >= m.minutes!);
 
   // Actions run one at a time: a second tap waits for the first to finish
   // (and then sees its result) instead of interleaving with it.
@@ -278,12 +322,17 @@ class GameController extends AsyncNotifier<GameView> {
     if (_today.directive != null || pastAiCutoff(now)) return;
 
     final date = _today.date;
-    final orders = await brain.dailyOrders(await _context(_today.quest));
+    final ctx = await _context(_today.quest);
+    final orders = await brain.dailyOrders(ctx);
     if (orders == null || _today.date != date || _today.directive != null) {
       _emit();
       return;
     }
     var rec = _today.copyWith(directive: orders.directive);
+    // The side quest needs Health data to track it; without it, none.
+    if (ctx.containsKey('health') && orders.movement != null) {
+      rec = rec.copyWith(movement: orders.movement);
+    }
     // Only replace quests the Player has not started, and never after the
     // cutoff (the fallback may already be in the Player's hands).
     if (rec.startedAt == null && !pastAiCutoff(_now())) {
@@ -367,7 +416,31 @@ class GameController extends AsyncNotifier<GameView> {
     'stats': _player.stats.toJson(),
     'titles': _player.titles.toList(),
     'awakeningDoneToday': _today.awakeningDone,
+    ...await _healthContext(),
   };
+
+  /// `{health: {today, last7}}` of summary numbers, or nothing when the
+  /// source has no data (not connected, denied, Android).
+  Future<Map<String, dynamic>> _healthContext() async {
+    final source = ref.read(healthSourceProvider);
+    final date = _today.date;
+    try {
+      final today = await source.day(date);
+      if (today == null) return const {};
+      final last7 = <Map<String, dynamic>>[];
+      for (var i = 7; i >= 1; i--) {
+        final d = date.addDays(-i);
+        final h = await source.day(d);
+        if (h != null) last7.add({'date': d.toKey(), ...h.toJson()});
+      }
+      return {
+        'health': {'today': today.toJson(), 'last7': last7},
+      };
+    } catch (e) {
+      debugPrint('Health context failed: $e');
+      return const {};
+    }
+  }
 
   /// Asks for a verdict on the quest just finished on [date].
   Future<void> _judge(LocalDate date, QuestPlan quest) async {
@@ -1268,6 +1341,7 @@ class GameController extends AsyncNotifier<GameView> {
     pendingEvents: List.unmodifiable(_events),
     days: Map.unmodifiable(_days),
     awaitingSystem: _awaitingSystem,
+    todayHealth: _healthDate == _today.date ? _health : null,
   );
 
   void _emit() => state = AsyncData(_view());

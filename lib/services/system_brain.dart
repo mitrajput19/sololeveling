@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/appeals.dart';
+import 'package:arise/domain/models.dart' show Movement;
 import 'package:arise/domain/system_directive.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
@@ -96,6 +97,21 @@ THE PLAYER
   a row. A session may never exceed 90 minutes.
 ''';
 
+/// Parses the AI's movement target; anything out of range is dropped.
+Movement? _movement(Object? raw) {
+  if (raw is! Map) return null;
+  final m = Movement.fromJson(Map<String, dynamic>.from(raw));
+  final steps = m.steps;
+  final minutes = m.minutes;
+  if (steps != null && steps >= 1000 && steps <= 30000) {
+    return Movement(steps: steps, label: m.label);
+  }
+  if (steps == null && minutes != null && minutes >= 10 && minutes <= 180) {
+    return Movement(minutes: minutes, label: m.label);
+  }
+  return null;
+}
+
 const _ordersTask = '''
 Read the Player record (JSON) and issue today's orders.
 - quest: today's Daily Quest. Choose any real, well-known exercises by their
@@ -117,6 +133,11 @@ Read the Player record (JSON) and issue today's orders.
 - awakening: 10 minutes or less (minutes <= 10), vary daily, progress from
   exercises records (reuse exact names, raise reps or seconds when the last
   session met target). Same shape as quest, at least 3 different exercises.
+- movement: only when the context has health (Apple Health summaries).
+  A daily side quest: {steps, label} e.g. "Walk 7,000 steps". Set steps from
+  health.last7 (the Player's recent average steps) and raise it about +500
+  a week toward 8,000-10,000. Never below 3,000 or above 12,000. Omit it if
+  health is missing. It is optional, never a condition of the Daily Quest.
 - brief: one or two sentences for today's quest card, referencing the
   record concretely.
 - history result "excused" is a rest day the System approved: not a miss and
@@ -218,6 +239,14 @@ final _ordersSchema = {
     'quest': _questSchema,
     'penalty': _questSchema,
     'awakening': _questSchema,
+    'movement': {
+      'type': 'OBJECT',
+      'properties': {
+        'steps': {'type': 'INTEGER'},
+        'minutes': {'type': 'INTEGER'},
+        'label': {'type': 'STRING'},
+      },
+    },
     'brief': {'type': 'STRING'},
     'warnings': {
       'type': 'OBJECT',
@@ -401,6 +430,7 @@ class GeminiSystemBrain implements SystemBrain {
         quest: j['quest'],
         penalty: j['penalty'],
         awakening: j['awakening'],
+        movement: _movement(j['movement']),
       );
     } catch (e) {
       debugPrint('System brain (orders) failed: $e');

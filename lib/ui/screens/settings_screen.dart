@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/services/auth_service.dart';
@@ -62,6 +64,10 @@ class SettingsScreen extends ConsumerWidget {
                   const Divider(height: AriseSpace.xl),
                   const _WellnessSettings(),
                   const Divider(height: AriseSpace.xl),
+                  if (Platform.isIOS) ...[
+                    const _HealthSettings(),
+                    const Divider(height: AriseSpace.xl),
+                  ],
                   const _AiStatus(),
                   const Divider(height: AriseSpace.xl),
                   Text('Background', style: t.labelLarge),
@@ -202,6 +208,50 @@ class _AiStatus extends ConsumerWidget {
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// "Connect Apple Health": the only place the permission is requested.
+class _HealthSettings extends ConsumerWidget {
+  const _HealthSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    Future<void> connect() async {
+      final ok = await ref.read(healthSourceProvider).requestAccess();
+      if (ok) {
+        await ref.read(gameControllerProvider.notifier).refreshHealth();
+      }
+      if (!context.mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            ok ? SystemCopy.healthConnected : SystemCopy.healthDenied,
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(SystemCopy.healthTitle, style: t.labelLarge),
+        const SizedBox(height: AriseSpace.xs),
+        Text(
+          SystemCopy.healthBody,
+          style: t.bodyMedium?.copyWith(color: AriseColors.textSecondary),
+        ),
+        const SizedBox(height: AriseSpace.md),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            onPressed: connect,
+            child: const Text(SystemCopy.healthConnect),
+          ),
+        ),
       ],
     );
   }

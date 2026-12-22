@@ -3,6 +3,7 @@ import 'package:arise/data/firestore_repository.dart';
 import 'package:arise/data/game_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/services/auth_service.dart';
+import 'package:arise/services/health_service.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -40,4 +41,9 @@ final systemBrainProvider = Provider<SystemBrain>(
 
 final gameControllerProvider = AsyncNotifierProvider<GameController, GameView>(
   GameController.new,
+);
+
+/// Apple Health on iOS, nothing elsewhere. Tests override with a fake.
+final healthSourceProvider = Provider<HealthSource>(
+  (ref) => platformHealthSource(),
 );
