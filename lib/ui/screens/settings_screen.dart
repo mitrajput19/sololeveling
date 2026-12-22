@@ -1,4 +1,5 @@
 import 'package:arise/domain/system_copy.dart';
+import 'package:arise/domain/wellness.dart';
 import 'package:arise/services/auth_service.dart';
 import 'package:arise/state/appearance.dart';
 import 'package:arise/state/providers.dart';
@@ -58,6 +59,8 @@ class SettingsScreen extends ConsumerWidget {
                     value: look.value?.sound ?? true,
                     onChanged: look.hasValue ? lookNotifier.setSound : null,
                   ),
+                  const Divider(height: AriseSpace.xl),
+                  const _WellnessSettings(),
                   const Divider(height: AriseSpace.xl),
                   const _AiStatus(),
                   const Divider(height: AriseSpace.xl),
@@ -199,6 +202,117 @@ class _AiStatus extends ConsumerWidget {
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// Water containers, eating window and water reminders.
+class _WellnessSettings extends ConsumerWidget {
+  const _WellnessSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    final muted = t.bodyMedium?.copyWith(color: AriseColors.textSecondary);
+    final containers =
+        ref.watch(waterContainersProvider).value ?? defaultWaterContainers;
+    final window = ref.watch(eatingWindowProvider).value ?? defaultEatingWindow;
+    final reminders = ref.watch(waterRemindersProvider);
+
+    void setContainer(int i, WaterContainer c) {
+      final next = [...containers]..[i] = c;
+      ref.read(waterContainersProvider.notifier).set(next);
+    }
+
+    Future<void> pick(bool start) async {
+      final cur = start ? window.startMinutes : window.endMinutes;
+      final r = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay(hour: cur ~/ 60, minute: cur % 60),
+      );
+      if (r == null) return;
+      final m = r.hour * 60 + r.minute;
+      ref
+          .read(eatingWindowProvider.notifier)
+          .set(
+            start
+                ? EatingWindow(m, window.endMinutes)
+                : EatingWindow(window.startMinutes, m),
+          );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(SystemCopy.containersLabel, style: t.labelLarge),
+        const SizedBox(height: AriseSpace.sm),
+        for (var i = 0; i < containers.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AriseSpace.sm),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextFormField(
+                    key: ValueKey('cname$i-${containers[i].name}'),
+                    initialValue: containers[i].name,
+                    decoration: const InputDecoration(labelText: 'Name'),
+                    onFieldSubmitted: (v) {
+                      if (v.trim().isEmpty) return;
+                      setContainer(
+                        i,
+                        WaterContainer(v.trim(), containers[i].ml),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: AriseSpace.md),
+                Expanded(
+                  flex: 2,
+                  child: TextFormField(
+                    key: ValueKey('cml$i-${containers[i].ml}'),
+                    initialValue: '${containers[i].ml}',
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'ml'),
+                    onFieldSubmitted: (v) {
+                      final ml = int.tryParse(v);
+                      if (ml == null || ml < 50 || ml > 3000) return;
+                      setContainer(i, WaterContainer(containers[i].name, ml));
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: AriseSpace.sm),
+        Text(SystemCopy.eatingWindowLabel, style: t.labelLarge),
+        const SizedBox(height: AriseSpace.xs),
+        Row(
+          children: [
+            OutlinedButton(
+              onPressed: () => pick(true),
+              child: Text(window.label.split('-').first),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: AriseSpace.sm),
+              child: Text('to'),
+            ),
+            OutlinedButton(
+              onPressed: () => pick(false),
+              child: Text(window.label.split('-').last),
+            ),
+          ],
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(SystemCopy.waterRemindersToggle, style: t.bodyLarge),
+          subtitle: Text(SystemCopy.waterRemindersBody, style: muted),
+          value: reminders.value ?? false,
+          onChanged: reminders.hasValue
+              ? (v) => ref.read(waterRemindersProvider.notifier).set(v)
+              : null,
+        ),
       ],
     );
   }

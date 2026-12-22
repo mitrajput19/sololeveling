@@ -90,6 +90,22 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  testWidgets('water and body check cards on Home', (tester) async {
+    await pumpApp(tester, (p) => p);
+    expect(find.text(SystemCopy.bodyCheckTitle), findsOneWidget);
+    expect(find.text('0.0 / 3.0 L'), findsOneWidget);
+    await tapText(tester, '+ Home glass');
+    expect(find.text('0.3 / 3.0 L'), findsOneWidget);
+    await tapText(tester, SystemCopy.undo);
+    expect(find.text('0.0 / 3.0 L'), findsOneWidget);
+    await tapText(tester, SystemCopy.bodyCheckButton);
+    await tester.enterText(find.byKey(const Key('waistField')), '94');
+    await tester.enterText(find.byKey(const Key('weightField')), '85');
+    await tapText(tester, SystemCopy.save);
+    expect(find.text(SystemCopy.bodyCheckTitle), findsNothing);
+    expect(find.text(SystemCopy.proteinTarget(136)), findsOneWidget);
+  });
+
   testWidgets('penalty zone shown; Begin disabled until penalty cleared', (
     tester,
   ) async {

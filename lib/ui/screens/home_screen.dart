@@ -8,6 +8,7 @@ import 'package:arise/ui/screens/awakening_screen.dart';
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/quest_runner_screen.dart';
 import 'package:arise/ui/screens/status_window.dart';
+import 'package:arise/ui/screens/wellness_cards.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/system_message.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
@@ -65,6 +66,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 _Chips(view: v),
                 const SizedBox(height: AriseSpace.lg),
                 ..._questCards(context, ref, v),
+                ...wellnessCards(context, ref, v),
               ],
             ),
           ),

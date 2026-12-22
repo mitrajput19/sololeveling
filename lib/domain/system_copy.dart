@@ -149,6 +149,33 @@ class SystemCopy {
   static const legendNone = 'No record';
   static const settingsTitle = '[SETTINGS]';
   static const awakeningToggle = 'Awakening reminder';
+  static const waterTitle = '[HYDRATION]';
+  static const undo = 'Undo';
+  static const dietTitle = '[DIET]';
+  static const dietProtein = 'Protein target hit';
+  static const dietNoSugar = 'No sugary drinks';
+  static String dietWindow(String window) => 'Ate within $window';
+  static String proteinTarget(int g) => 'Protein target: $g g';
+  static const proteinUnknown = 'Log a body check to set your protein target.';
+  static const bodyCheckTitle = '[BODY CHECK]';
+  static const bodyCheckBody =
+      'Weekly measurement due. Waist at the navel, then weight.';
+  static const bodyCheckButton = 'Record';
+  static const waistField = 'Waist (cm)';
+  static const weightField = 'Weight (kg)';
+  static const bodyCheckInvalid =
+      '[SYSTEM] Waist must be 40-200 cm and weight 30-300 kg.';
+  static String daysToGoal(int d) => '$d days to the goal';
+  static String waterLeft(String a, int na, String b, int nb) =>
+      '$na more ${a.toLowerCase()}${na == 1 ? '' : 's'} or '
+      '$nb ${b.toLowerCase()}${nb == 1 ? '' : 's'} to go';
+  static const waterDone = 'Target reached.';
+  static const waterRemindersToggle = 'Water reminders';
+  static const waterRemindersBody =
+      'Gentle nudges at 10:00, 13:00, 16:00 and 19:00 when behind.';
+  static const containersLabel = 'Water containers';
+  static const eatingWindowLabel = 'Eating window';
+  static const save = 'Save';
   static const account = 'Account';
   static const signOut = 'Sign out';
   static const navHome = 'Home';
