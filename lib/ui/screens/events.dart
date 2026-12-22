@@ -13,6 +13,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 bool _presenting = false;
 
+/// Tests: a test that ends mid-dialog must not block the next one.
+@visibleForTesting
+void resetEventPresenting() => _presenting = false;
+
 /// Shows a System line as a panel dialog.
 Future<void> showSystemDialog(
   BuildContext context,
@@ -114,9 +118,70 @@ Future<void> presentEvents(BuildContext context, WidgetRef ref) async {
           );
       }
     }
+    // Last: the level-up and rank moments come first.
+    if (context.mounted) await showRecordMoments(context, events);
   } finally {
     _presenting = false;
   }
+}
+
+/// Presents the `record:` / `firstClear:` events as one gold panel with the
+/// level-up sound. Other events are ignored.
+Future<void> showRecordMoments(
+  BuildContext context,
+  List<String> events,
+) async {
+  final moments = [
+    for (final e in events)
+      if (e.startsWith('record:') || e.startsWith('firstClear:'))
+        if (_momentLine(e) case final line?) line,
+  ];
+  if (moments.isEmpty || !context.mounted) return;
+  ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(soundServiceProvider).play(Sfx.levelup);
+  await showSystemDialog(
+    context,
+    const SystemLine(SystemCopy.recordMomentTitle, SystemCopy.recordMomentBody),
+    accent: AriseColors.gold,
+    sound: false,
+    extra: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final l in moments)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AriseSpace.xs),
+            child: Text(
+              l,
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(color: AriseColors.gold),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// `record:name:value:previous` / `firstClear:name:value` as a
+/// display line. Names may contain ':'.
+String? _momentLine(String e) {
+  final parts = e.split(':');
+  if (parts.first == 'record' && parts.length >= 4) {
+    return SystemCopy.newRecord(
+      parts.sublist(1, parts.length - 2).join(':'),
+      parts[parts.length - 2],
+      parts.last,
+    );
+  }
+  if (parts.first == 'firstClear' && parts.length >= 3) {
+    return SystemCopy.firstClear(
+      parts.sublist(1, parts.length - 1).join(':'),
+      parts.last,
+    );
+  }
+  return null;
 }
 
 String rankLabel(Rank r) => switch (r) {

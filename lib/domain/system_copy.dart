@@ -149,7 +149,6 @@ class SystemCopy {
   static const rank = 'RANK';
   static const noTitle = 'No title';
   static const progressTitle = '[RECORD]';
-  static const ladderTitle = '[PATH]';
   static const titlesTitle = '[TITLES]';
   static const trialHistoryTitle = '[TRIAL HISTORY]';
   static const noTitles = 'No titles earned. Yet.';
@@ -160,6 +159,59 @@ class SystemCopy {
   static const legendMissed = 'Missed';
   static const legendExcused = 'Excused';
   static const legendNone = 'No record';
+  static const legendReduced = 'Reduced';
+  static const legendPenalty = 'Penalty';
+  static const goalTitle = '[GOAL]';
+  static const goalDate = '1 Feb 2027';
+  static String goalDaysLeft(int d) =>
+      d <= 0 ? 'Goal date reached' : '$d days left · $goalDate';
+  static const goalNoChecks =
+      'No body check yet. Record one on Home to start the line.';
+  static const goalOneCheck =
+      'First check recorded. The next one draws the line.';
+  static const waistLabel = 'Waist';
+  static const weightLabel = 'Weight';
+  static const weekTitle = '[THIS WEEK]';
+  static const weekVsLast = 'vs last week';
+  static const weekTrainingDays = 'Training days';
+  static const weekSets = 'Sets';
+  static const weekReps = 'Reps';
+  static const weekSteps = 'Avg steps';
+  static const weekDiet = 'Diet check-ins';
+  static const weekWater = 'Water days';
+  static const recordsTitle = '[RECORDS]';
+  static String recordsBroken(int n) => 'Records broken this week: $n';
+  static const noRecords = 'Clear a quest and your first records appear here.';
+  static String recordRange(int a, int b, String unit) => '$a → $b $unit';
+  static String recordSessions(int n) => n == 1 ? '1 session' : '$n sessions';
+  static const unitReps = 'reps';
+  static const unitSeconds = 'sec';
+  static const historyTitle = '[HISTORY]';
+  static const prevMonth = 'Previous month';
+  static const nextMonth = 'Next month';
+  static const legendDiet = 'Diet';
+  static const legendWater = 'Water';
+  static const legendMove = 'Movement';
+  static const dayDetailTitle = '[DAY]';
+  static const dayNoRecord = 'Nothing was recorded for this day.';
+  static const daySets = 'Sets';
+  static const dayNoSets = 'No sets logged.';
+  static const dayDiet = 'Diet';
+  static const dayWater = 'Water';
+  static const daySteps = 'Steps';
+  static const dayAppeal = 'Spoke to the System';
+  static const dayYouSaid = 'You';
+  static const daySystemSaid = 'System';
+  static const dayAnswerYes = 'yes';
+  static const dayAnswerNo = 'no';
+  static const dayNoDiet = 'No check-in.';
+  static const dayNoWater = 'No water logged.';
+  static const recordMomentTitle = '[RECORD]';
+  static const recordMomentBody = 'The System has noted your progress.';
+  static String newRecord(String name, String value, String was) =>
+      '[NEW RECORD] $name $value (was $was)';
+  static String firstClear(String name, String value) =>
+      '[FIRST CLEAR] $name $value';
   static const settingsTitle = '[SETTINGS]';
   static const awakeningToggle = 'Awakening reminder';
   static const waterTitle = '[HYDRATION]';

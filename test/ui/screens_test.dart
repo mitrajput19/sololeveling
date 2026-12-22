@@ -5,6 +5,10 @@ import 'package:arise/data/memory_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
+import 'package:arise/domain/records.dart';
+import 'package:arise/domain/wellness.dart';
+import 'package:arise/core/local_date.dart';
+import 'package:arise/ui/screens/events.dart';
 import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/system_copy.dart';
@@ -15,7 +19,7 @@ import 'package:arise/state/providers.dart';
 import 'package:arise/ui/screens/quest_runner_screen.dart';
 import 'package:arise/ui/screens/shell.dart';
 import 'package:arise/ui/theme/tokens.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Focus;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -53,18 +57,23 @@ void main() {
       File('assets/exercises.json').readAsStringSync(),
     );
   });
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    resetEventPresenting();
+  });
 
   Future<MemoryRepository> pumpApp(
     WidgetTester tester,
     PlayerState Function(PlayerState) edit, {
     SystemNotifier notifier = const NoopSystemNotifier(),
     SystemBrain? brain,
+    void Function(MemoryRepository)? seed,
   }) async {
     tester.view.physicalSize = const Size(900, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final repo = MemoryRepository()..player = edit(PlayerState.initial(now));
+    seed?.call(repo);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -324,6 +333,131 @@ void main() {
     expect(find.text(SystemCopy.levelUpTitle), findsOneWidget);
     await tapText(tester, SystemCopy.acknowledge);
     expect(find.text(SystemCopy.levelUpTitle), findsNothing);
+  });
+
+  group('Progress tab', () {
+    final sixHours = DateTime(2026, 11, 26, 18, 30);
+    ExerciseRecord pushups() => ExerciseRecord(
+      key: 'push-up',
+      name: 'Push-ups',
+      unit: RecordUnit.reps,
+      firstDate: LocalDate.parse('2026-11-01'),
+      lastDate: LocalDate.parse('2026-11-26'),
+      bestDate: LocalDate.parse('2026-11-26'),
+      firstValue: 12,
+      lastValue: 18,
+      bestValue: 18,
+      sessions: 4,
+    );
+
+    PlayerState withData(PlayerState p) => p.copyWith(
+      records: {'push-up': pushups()},
+      bodyChecks: [
+        BodyCheck(
+          date: LocalDate.parse('2026-11-01'),
+          waistCm: 100,
+          weightKg: 90,
+        ),
+        BodyCheck(
+          date: LocalDate.parse('2026-11-21'),
+          waistCm: 96.5,
+          weightKg: 88,
+        ),
+      ],
+    );
+
+    void seedDay(MemoryRepository r) {
+      final d = LocalDate.parse('2026-11-26');
+      r.days[d] = DayRecord(
+        date: d,
+        timeZone: 'UTC',
+        outcome: DayOutcome.cleared,
+        startedAt: DateTime(2026, 11, 26, 18),
+        finishedAt: sixHours,
+        quest: QuestPlan(
+          kind: QuestKind.normal,
+          focus: Focus.push,
+          estimatedMinutes: 20,
+          sets: [
+            ExerciseSet(
+              exerciseId: 'x',
+              name: 'Push-ups',
+              loggedReps: 18,
+              startedAt: DateTime(2026, 11, 26, 18, 5, 0),
+              finishedAt: DateTime(2026, 11, 26, 18, 5, 41),
+              restTakenSeconds: 60,
+            ),
+          ],
+        ),
+        diet: const DietCheck(protein: true),
+        dietRewarded: true,
+        water: [
+          WaterEntry(
+            container: 'Office bottle',
+            ml: 750,
+            at: DateTime(2026, 11, 26, 11),
+          ),
+          WaterEntry(
+            container: 'Home glass',
+            ml: 300,
+            at: DateTime(2026, 11, 26, 20),
+          ),
+        ],
+        appeal: Appeal(
+          text: 'Slept badly.',
+          reply: 'Noted. Train lighter.',
+          outcome: AppealOutcome.denied,
+          at: DateTime(2026, 11, 26, 9),
+        ),
+      );
+    }
+
+    Future<void> openProgress(WidgetTester tester) async {
+      await pumpApp(tester, withData, seed: seedDay);
+      await tester.tap(find.text(SystemCopy.navProgress));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('goal card and records', (tester) async {
+      await openProgress(tester);
+      expect(find.text('65 days left · 1 Feb 2027'), findsOneWidget);
+      expect(find.text('Waist 100.0 → 96.5 cm'), findsOneWidget);
+      expect(find.text('Weight 90.0 → 88.0 kg'), findsOneWidget);
+      expect(find.text('12 → 18 reps'), findsOneWidget);
+      expect(find.text(SystemCopy.recordsBroken(1)), findsOneWidget);
+      expect(find.text('[PATH]'), findsNothing);
+    });
+
+    testWidgets('calendar day opens Day detail', (tester) async {
+      await openProgress(tester);
+      final cell = find.bySemanticsLabel(RegExp('^2026-11-26 Cleared'));
+      await tester.scrollUntilVisible(cell, 200);
+      await tester.tap(cell);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Push-ups · 18 reps · 18:05 · 41 s · rest 1 min 0 s'),
+        findsOneWidget,
+      );
+      expect(find.text('Water total: 1.05 L'), findsOneWidget);
+      expect(find.text('${SystemCopy.dietProtein}: yes'), findsOneWidget);
+      expect(find.text('You: Slept badly.'), findsOneWidget);
+      expect(find.text('System: Noted. Train lighter.'), findsOneWidget);
+    });
+  });
+
+  testWidgets('record and first-clear moments', (tester) async {
+    await pumpApp(tester, (p) => p);
+    final ctx = tester.element(find.byType(MainShell));
+    final f = showRecordMoments(ctx, [
+      'record:Push-ups:18:16',
+      'firstClear:Pull-ups:5',
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('[NEW RECORD] Push-ups 18 (was 16)'), findsOneWidget);
+    expect(find.text('[FIRST CLEAR] Pull-ups 5'), findsOneWidget);
+    await tester.tap(find.text(SystemCopy.acknowledge));
+    await tester.pumpAndSettle();
+    await f;
   });
 }
 
