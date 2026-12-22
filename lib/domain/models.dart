@@ -1,4 +1,5 @@
 import 'package:arise/domain/ai_system.dart';
+import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/core/local_date.dart';
 
@@ -478,6 +479,8 @@ class PlayerState {
     required this.jobChangeDone,
     required this.createdAt,
     this.memory = const SystemMemory(),
+    this.records = const {},
+    this.schemaVersion = 1,
   });
 
   factory PlayerState.initial(DateTime createdAt) => PlayerState(
@@ -495,6 +498,7 @@ class PlayerState {
     trialRetryAfter: null,
     jobChangeDone: false,
     createdAt: createdAt,
+    schemaVersion: currentSchemaVersion,
   );
 
   factory PlayerState.fromJson(Map<String, dynamic> j) => PlayerState(
@@ -520,7 +524,19 @@ class PlayerState {
     memory: j['memory'] is Map
         ? SystemMemory.fromJson(Map<String, dynamic>.from(j['memory'] as Map))
         : const SystemMemory(),
+    records: j['records'] is Map
+        ? {
+            for (final e in (j['records'] as Map).entries)
+              e.key as String: ExerciseRecord.fromJson(
+                Map<String, dynamic>.from(e.value as Map),
+              ),
+          }
+        : const {},
+    schemaVersion: (j['schemaVersion'] as num?)?.toInt() ?? 1,
   );
+
+  /// Version written by this build; older players are migrated on load.
+  static const currentSchemaVersion = 2;
 
   final int totalXp;
   final Stats stats;
@@ -540,6 +556,10 @@ class PlayerState {
   /// The AI System's rulebook and past rank verdicts.
   final SystemMemory memory;
 
+  /// Personal bests and history per exercise, keyed by [exerciseKey].
+  final Map<String, ExerciseRecord> records;
+  final int schemaVersion;
+
   PlayerState copyWith({
     int? totalXp,
     Stats? stats,
@@ -556,8 +576,12 @@ class PlayerState {
     bool? jobChangeDone,
     DateTime? createdAt,
     SystemMemory? memory,
+    Map<String, ExerciseRecord>? records,
+    int? schemaVersion,
   }) => PlayerState(
     memory: memory ?? this.memory,
+    records: records ?? this.records,
+    schemaVersion: schemaVersion ?? this.schemaVersion,
     totalXp: totalXp ?? this.totalXp,
     stats: stats ?? this.stats,
     unspentPoints: unspentPoints ?? this.unspentPoints,
@@ -594,6 +618,8 @@ class PlayerState {
     'jobChangeDone': jobChangeDone,
     'createdAt': createdAt.toIso8601String(),
     'memory': memory.toJson(),
+    'records': {for (final e in records.entries) e.key: e.value.toJson()},
+    'schemaVersion': schemaVersion,
   };
 
   @override
@@ -614,7 +640,9 @@ class PlayerState {
       other.trialRetryAfter == trialRetryAfter &&
       other.jobChangeDone == jobChangeDone &&
       other.createdAt == createdAt &&
-      other.memory == memory;
+      other.memory == memory &&
+      other.schemaVersion == schemaVersion &&
+      _mapEq(other.records, records);
 
   @override
   int get hashCode => Object.hash(
@@ -635,5 +663,9 @@ class PlayerState {
     jobChangeDone,
     createdAt,
     memory,
+    schemaVersion,
+    Object.hashAllUnordered(
+      records.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
   );
 }

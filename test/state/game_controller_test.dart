@@ -7,6 +7,7 @@ import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/progression.dart';
+import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/game_controller.dart';
@@ -709,6 +710,94 @@ void main() {
       v.player.totalXp,
       before.totalXp + rewardXp(QuestKind.normal, streak: before.streak),
     );
+  });
+
+  group('exercise records', () {
+    QuestPlan pushQuest() => const QuestPlan(
+      kind: QuestKind.normal,
+      focus: Focus.push,
+      sets: [
+        ExerciseSet(exerciseId: 'push_up', targetReps: 10, loggedReps: 10),
+        ExerciseSet(exerciseId: 'push_up', targetReps: 10, loggedReps: 12),
+      ],
+      estimatedMinutes: 20,
+    );
+
+    test(
+      'v1 player migrates once: records rebuilt, rulebook cleared',
+      () async {
+        final repo = MemoryRepository()
+          ..player = seeded(created: DateTime(2026, 11, 20, 9)).copyWith(
+            schemaVersion: 1,
+            memory: const SystemMemory(rulebook: 'old rules'),
+          );
+        for (final d in [22, 23, 24]) {
+          repo.days[LocalDate(2026, 11, d)] = DayRecord(
+            date: LocalDate(2026, 11, d),
+            outcome: DayOutcome.cleared,
+            quest: pushQuest(),
+            timeZone: 'UTC',
+          );
+        }
+        final c = make(repo, FixedClock(day1));
+        final v = await view(c);
+        expect(v.player.records, isNotEmpty);
+        expect(v.player.memory.rulebook, isNull);
+        expect(v.player.schemaVersion, PlayerState.currentSchemaVersion);
+        expect(repo.player!.schemaVersion, PlayerState.currentSchemaVersion);
+
+        repo.player = repo.player!.copyWith(
+          memory: const SystemMemory(rulebook: 'new rules'),
+          records: const {},
+        );
+        final c2 = make(repo, FixedClock(day1.add(const Duration(hours: 1))));
+        final v2 = await view(c2);
+        expect(v2.player.memory.rulebook, 'new rules');
+        expect(v2.player.records, isEmpty);
+      },
+    );
+
+    test('clearing above the previous best emits a record event', () async {
+      final key = exerciseKey(lib.byId('push_up').name);
+      final today = LocalDate(2026, 11, 26);
+      final old = LocalDate(2026, 11, 20);
+      final repo = MemoryRepository()
+        ..player = seeded().copyWith(
+          records: {
+            key: ExerciseRecord(
+              key: key,
+              name: lib.byId('push_up').name,
+              unit: RecordUnit.reps,
+              firstDate: old,
+              lastDate: old,
+              bestDate: old,
+              firstValue: 8,
+              lastValue: 8,
+              bestValue: 8,
+              sessions: 1,
+            ),
+          },
+        )
+        ..days[today] = DayRecord(
+          date: today,
+          quest: const QuestPlan(
+            kind: QuestKind.normal,
+            focus: Focus.push,
+            sets: [ExerciseSet(exerciseId: 'push_up', targetReps: 10)],
+            estimatedMinutes: 10,
+          ),
+          timeZone: 'UTC',
+        );
+      final c = make(repo, FixedClock(day1));
+      await view(c);
+      await ctl(c).startQuest(QuestKind.normal);
+      await ctl(c).logSet(0, reps: 12);
+      await ctl(c).finishQuest();
+      final v = await view(c);
+      final name = lib.byId('push_up').name;
+      expect(v.pendingEvents, contains('record:$name:12:8'));
+      expect(v.player.records[key]!.bestValue, 12);
+    });
   });
 }
 

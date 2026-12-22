@@ -6,6 +6,7 @@ import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/ladder.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
+import 'package:arise/domain/records.dart';
 import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/rollover.dart';
 import 'package:arise/domain/ai_system.dart';
@@ -146,6 +147,18 @@ class GameController extends AsyncNotifier<GameView> {
     // Only write when rollover changed something.
     if (r.player != p) await repo.savePlayer(r.player);
     p = r.player;
+    if (p.schemaVersion < PlayerState.currentSchemaVersion) {
+      final all = await repo.loadDays(from: gameDay(p.createdAt));
+      p = p.copyWith(
+        records: rebuildRecords(all, (s) => exerciseName(s, lib)),
+        memory: SystemMemory(
+          lastReview: p.memory.lastReview,
+          verdicts: p.memory.verdicts,
+        ),
+        schemaVersion: PlayerState.currentSchemaVersion,
+      );
+      await repo.savePlayer(p);
+    }
     if (p.todayStatus != statusBefore) {
       if (p.todayStatus == TodayStatus.penaltyZone) _events.add('penalty');
       if (p.todayStatus == TodayStatus.returnOfHunter) _events.add('return');
@@ -521,8 +534,13 @@ class GameController extends AsyncNotifier<GameView> {
     final before = _player;
     var p = _player;
 
+    final lib = await _lib();
+    String nameOf(ExerciseSet s) => exerciseName(s, lib);
+
     if (isPenalty) {
+      final recs = applyQuest(p.records, active, _today.date, nameOf);
       p = p.copyWith(
+        records: recs,
         totalXp:
             p.totalXp +
             (active.xp ?? rewardXp(QuestKind.penalty, streak: p.streak)),
@@ -540,6 +558,7 @@ class GameController extends AsyncNotifier<GameView> {
           penaltyCleared: true,
           startedAt: null,
         ),
+        extraEvents: _recordEventStrings(before.records, recs),
       );
       await _reschedule();
       _emit();
@@ -549,7 +568,6 @@ class GameController extends AsyncNotifier<GameView> {
     final rankBefore = nextRankEligible(p);
     final jobBefore = jobChangeUnlocked(p);
 
-    final lib = await _lib();
     final kind = quest.kind;
     final today = _today.date;
 
@@ -594,9 +612,11 @@ class GameController extends AsyncNotifier<GameView> {
         );
     }
 
+    final newRecords = applyQuest(p.records, quest, today, nameOf);
     p = p.copyWith(
       stats: _addStats(p.stats, quest.stats ?? statGainsFor(kind, quest.focus)),
       ladders: _advanceLadders(p.ladders, quest, lib),
+      records: newRecords,
       rotationIndex:
           const {
             QuestKind.normal,
@@ -628,6 +648,7 @@ class GameController extends AsyncNotifier<GameView> {
         startedAt: pending ? null : _today.startedAt,
       ),
       extraEvents: [
+        ..._recordEventStrings(before.records, newRecords),
         if (next != null && rankBefore == null)
           'rankTrialAvailable:${next.name}',
         if (jobChangeUnlocked(p) && !jobBefore) 'jobChange',
@@ -767,6 +788,16 @@ class GameController extends AsyncNotifier<GameView> {
       ..addAll(events)
       ..addAll(extraEvents);
   }
+
+  List<String> _recordEventStrings(
+    Map<String, ExerciseRecord> before,
+    Map<String, ExerciseRecord> after,
+  ) => [
+    for (final e in recordEvents(before, after))
+      e.kind == RecordEventKind.newRecord
+          ? 'record:${e.name}:${e.value}:${e.previous}'
+          : 'firstClear:${e.name}:${e.value}',
+  ];
 
   Future<void> _saveToday(DayRecord rec) async {
     await _repo.saveDay(rec);

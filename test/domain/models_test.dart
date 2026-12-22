@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/models.dart';
+import 'package:arise/domain/records.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -119,5 +120,40 @@ void main() {
       ),
       equals(empty),
     );
+  });
+
+  test(
+    'PlayerState.fromJson without records/schemaVersion is v1, no records',
+    () {
+      final json = PlayerState.initial(DateTime(2026, 11, 28)).toJson()
+        ..remove('records')
+        ..remove('schemaVersion');
+      final p = PlayerState.fromJson(json);
+      expect(p.records, isEmpty);
+      expect(p.schemaVersion, 1);
+    },
+  );
+
+  test('PlayerState records and schemaVersion round-trip', () {
+    final r = ExerciseRecord(
+      key: 'push up',
+      name: 'Push-up',
+      unit: RecordUnit.reps,
+      firstDate: LocalDate(2026, 11, 28),
+      lastDate: LocalDate(2026, 11, 28),
+      bestDate: LocalDate(2026, 11, 28),
+      firstValue: 5,
+      lastValue: 5,
+      bestValue: 5,
+      sessions: 1,
+    );
+    final p = PlayerState.initial(
+      DateTime(2026, 11, 28),
+    ).copyWith(records: {r.key: r});
+    final back = PlayerState.fromJson(
+      jsonDecode(jsonEncode(p.toJson())) as Map<String, dynamic>,
+    );
+    expect(back, equals(p));
+    expect(back.schemaVersion, PlayerState.currentSchemaVersion);
   });
 }
