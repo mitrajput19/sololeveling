@@ -783,7 +783,22 @@ class GameController extends AsyncNotifier<GameView> {
   /// once per day. Returns the stored appeal, or null when the System is
   /// silent (nothing is stored then). The slow AI call runs outside the
   /// action queue; state is re-validated before anything is saved.
-  Future<Appeal?> appeal(String text) async {
+  Future<Appeal?> appeal(String text) => _guardAppeal(() => _appeal(text));
+
+  bool _appealPending = false;
+
+  /// One System conversation at a time: a second call throws at once.
+  Future<Appeal?> _guardAppeal(Future<Appeal?> Function() run) async {
+    if (_appealPending) throw StateError('The System is already listening');
+    _appealPending = true;
+    try {
+      return await run();
+    } finally {
+      _appealPending = false;
+    }
+  }
+
+  Future<Appeal?> _appeal(String text) async {
     final t = text.trim();
     final ctx = await _serial(() async {
       await _sync();
@@ -804,7 +819,8 @@ class GameController extends AsyncNotifier<GameView> {
     final reply = await ref.read(systemBrainProvider).appeal(ctx.context);
     if (reply == null) return null;
     return _serial(() async {
-      if (_today.date != ctx.date) return null;
+      await _sync();
+      if (_today.date != ctx.date) throw StateError('Too late to appeal');
       if (_today.appeal != null) throw StateError('Already spoke today');
       if (_today.startedAt != null || _today.outcome != null) {
         throw StateError('Too late to appeal');
@@ -840,7 +856,10 @@ class GameController extends AsyncNotifier<GameView> {
   }
 
   /// One follow-up to today's appeal. The ruling stands; the System answers.
-  Future<Appeal?> appealFollowUp(String text) async {
+  Future<Appeal?> appealFollowUp(String text) =>
+      _guardAppeal(() => _appealFollowUp(text));
+
+  Future<Appeal?> _appealFollowUp(String text) async {
     final t = text.trim();
     final prep = await _serial(() async {
       await _sync();
@@ -866,7 +885,8 @@ class GameController extends AsyncNotifier<GameView> {
     final reply = await ref.read(systemBrainProvider).appeal(prep.context);
     if (reply == null) return null;
     return _serial(() async {
-      if (_today.date != prep.date) return null;
+      await _sync();
+      if (_today.date != prep.date) throw StateError('Too late to appeal');
       final a = _today.appeal;
       if (a == null || a != prep.appeal) return null;
       if (a.followUp != null) throw StateError('Already followed up');
@@ -917,21 +937,27 @@ class GameController extends AsyncNotifier<GameView> {
       estimatedMinutes: 0,
       xp: xp,
     );
-    for (var r = 1; r <= 12; r++) {
-      plan = QuestPlan(
+    // Grow round by round to at least 10 minutes, never past 20.
+    var rounds = 1;
+    int minutesFor(int r) => estimateMinutes(
+      QuestPlan(
         kind: plan.kind,
         focus: plan.focus,
         sets: [for (var i = 0; i < r; i++) ...round],
         estimatedMinutes: 0,
-        xp: xp,
-      );
-      if (estimateMinutes(plan) >= reducedMinutes.$1) break;
+      ),
+    );
+    while (rounds < 12 &&
+        minutesFor(rounds) < reducedMinutes.$1 &&
+        minutesFor(rounds + 1) <= reducedMinutes.$2) {
+      rounds++;
     }
+    final sets = [for (var i = 0; i < rounds; i++) ...round];
     return QuestPlan(
       kind: plan.kind,
       focus: plan.focus,
-      sets: plan.sets,
-      estimatedMinutes: estimateMinutes(plan),
+      sets: sets,
+      estimatedMinutes: minutesFor(rounds),
       xp: xp,
     );
   }

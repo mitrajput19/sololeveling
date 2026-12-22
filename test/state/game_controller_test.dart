@@ -1250,6 +1250,7 @@ void main() {
         final q = (await view(c)).today.quest!;
         expect(q.estimatedMinutes, inInclusiveRange(10, 20));
         expect(q.sets.length, greaterThanOrEqualTo(4));
+        expect(q.estimatedMinutes, lessThanOrEqualTo(20));
       },
     );
 
@@ -1334,6 +1335,50 @@ void main() {
       await expectLater(pending, throwsStateError);
       expect((await view(c)).today.outcome, isNull);
       expect((await view(c)).today.appeal, isNull);
+    });
+
+    test('appeal outliving midnight saves nothing', () async {
+      final gate = Completer<void>();
+      final brain = FakeBrain(
+        null,
+        appealReply: const AppealReply(
+          outcome: AppealOutcome.excused,
+          reply: 'Rest.',
+        ),
+        appealGate: gate,
+      );
+      final repo = MemoryRepository();
+      final clock = FixedClock(DateTime(2026, 11, 26, 23, 50));
+      final c = make(repo, clock, null, brain);
+      await view(c);
+      final pending = ctl(c).appeal('Sick.');
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      clock.time = DateTime(2026, 11, 27, 1, 10);
+      gate.complete();
+      await expectLater(pending, throwsStateError);
+      final days = await repo.loadDays(from: LocalDate(2026, 11, 20));
+      expect(days.values.every((d) => d.appeal == null), isTrue);
+      expect(days.values.every((d) => d.outcome != DayOutcome.excused), isTrue);
+    });
+
+    test('a second concurrent appeal never reaches the brain', () async {
+      final gate = Completer<void>();
+      final brain = FakeBrain(
+        null,
+        appealReply: const AppealReply(
+          outcome: AppealOutcome.denied,
+          reply: 'No.',
+        ),
+        appealGate: gate,
+      );
+      final c = make(MemoryRepository(), FixedClock(day1), null, brain);
+      await view(c);
+      final first = ctl(c).appeal('One.');
+      await expectLater(ctl(c).appeal('Two.'), throwsStateError);
+      gate.complete();
+      await first;
+      expect(brain.appealContexts, hasLength(1));
     });
 
     test('denied changes nothing', () async {

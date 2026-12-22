@@ -216,6 +216,8 @@ class SystemCopy {
     'Appeal too long': '[SYSTEM] Too many words. 500 at most.',
     'Already spoke today': '[SYSTEM] You have spoken today. The ruling stands.',
     'Too late to appeal': '[SYSTEM] The quest is underway. It is too late.',
+    'The System is already listening':
+        '[SYSTEM] The System is listening. Wait.',
     'No appeal to follow up': '[SYSTEM] There is nothing to add to.',
     'Already followed up': '[SYSTEM] You have had your word.',
     'The System is preparing the quest':
