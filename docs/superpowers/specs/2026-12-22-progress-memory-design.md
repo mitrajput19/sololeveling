@@ -177,6 +177,39 @@ flat stomach. The app must not push crash dieting.
 - Rank rulebook may count consistency of diet check-ins and steps alongside
   training records.
 
+### 10. Talking to the System (appeals)
+
+- Home shows "Speak to the System" until the Daily Quest is started or the
+  day closes. The Player writes what is happening and why they cannot train
+  (free text, max 500 chars). One appeal per day plus one follow-up reply.
+- The AI receives the appeal, the record (recent misses, past appeals and
+  their outcomes for 30 days, body checks, health) and returns one of:
+  - **excused**: genuine reason (illness, injury, travel, emergency). Today
+    becomes a rest day: no penalty, streak held (not increased), Daily Quest
+    removed. May attach a light optional task (e.g. walk 4,000 steps).
+  - **reduced**: tired, busy, sore. Quest replaced with a shorter one
+    (10–20 min) that counts as a full clear for streak, reduced XP.
+  - **denied**: no real reason, or appeals overused. Quest stands; normal
+    penalties apply. The System states why.
+- The System's reply is shown in its voice. Appeals and verdicts are stored on
+  `DayRecord` (`appeal: {text, reply, outcome, at}`) and in AI context, so
+  frequent excuses are noticed. Injury or illness mentions: the System says to
+  rest and see a doctor if serious, never orders training through pain.
+- Builder's guardrail: at most 2 "excused" per rolling 7 days, enforced in
+  code regardless of AI output (a third becomes "reduced").
+
+### 11. Detailed set log
+
+- Each `ExerciseSet` records `startedAt`, `finishedAt` (local timestamps),
+  derived `durationSeconds`, and `restTakenSeconds` (actual rest before it,
+  incl. skips/+15s). Quest records `startedAt`/`finishedAt` already partly
+  exist; add total active vs rest time.
+- AI context gets per-exercise recent sets with duration and rest taken, plus
+  the time of day trained, so it can note e.g. "rest is running long" or
+  "you train best at 07:00".
+- Quest-clear screen and day history show: start/end time, total time, each
+  set with value, time taken and rest taken.
+
 ## Left to the builder
 
 - Exact normalization edge cases and tests for the slug.
