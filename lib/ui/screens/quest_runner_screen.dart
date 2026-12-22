@@ -9,7 +9,6 @@ import 'package:arise/state/providers.dart';
 import 'package:arise/ui/form_video.dart';
 import 'package:arise/state/game_controller.dart' show SystemNotifier;
 import 'package:arise/ui/screens/events.dart';
-import 'package:arise/ui/screens/status_window.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
 import 'package:arise/services/sound_service.dart';
@@ -246,18 +245,13 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
     final after = ref.read(gameControllerProvider).value!.player;
     // Level-up XP is reported by the overlay; this panel shows the raw gain.
     final xp = after.totalXp - before.totalXp;
-    final gains = [
-      for (final s in StatType.values)
-        if (statValue(after, s) - statValue(before, s) > 0)
-          '${s.name.toUpperCase()} +${statValue(after, s) - statValue(before, s)}',
-    ];
     ref.read(soundServiceProvider).play(Sfx.clear);
     await showSystemDialog(
       context,
       SystemCopy.questCleared,
       sound: false,
       extra: Text(
-        [SystemCopy.xpGained(xp), ...gains].join('   '),
+        SystemCopy.xpGained(xp),
         style: Theme.of(context).textTheme.labelLarge,
       ),
     );

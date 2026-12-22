@@ -53,13 +53,13 @@ class StatusWindow extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AriseSpace.sm),
-          _XpBar(value: need == 0 ? 0 : into / need),
+          XpBar(value: need == 0 ? 0 : into / need),
           const SizedBox(height: AriseSpace.lg),
           Row(
             children: [
               for (final s in StatType.values)
                 Expanded(
-                  child: StatTile(type: s, value: statValue(player, s)),
+                  child: StatTile(type: s, value: statDisplay(player, s)),
                 ),
             ],
           ),
@@ -73,12 +73,6 @@ class StatusWindow extends StatelessWidget {
               ),
               const SizedBox(width: AriseSpace.xs),
               Text('${SystemCopy.streak} ${player.streak}', style: muted),
-              const Spacer(),
-              if (player.unspentPoints > 0)
-                Text(
-                  '${SystemCopy.unspentPoints}: ${player.unspentPoints}',
-                  style: t.labelLarge?.copyWith(color: AriseColors.gold),
-                ),
             ],
           ),
         ],
@@ -87,18 +81,30 @@ class StatusWindow extends StatelessWidget {
   }
 }
 
-int statValue(PlayerState p, StatType s) => switch (s) {
-  StatType.str => p.stats.str,
-  StatType.agi => p.stats.agi,
-  StatType.vit => p.stats.vit,
-  StatType.sen => p.stats.sen,
-};
+/// STR/AGI/SEN/VIT as the latest Hunter Assessment scores ("--" before the
+/// first one). STR is push-ups/goblet squats, AGI burpees, SEN the share of
+/// days shown up, VIT the waist when it was logged.
+String statDisplay(PlayerState p, StatType s) {
+  if (p.assessments.isEmpty) return '--';
+  final a = p.assessments.reduce(
+    (x, y) => y.date.compareTo(x.date) >= 0 ? y : x,
+  );
+  return switch (s) {
+    StatType.str => '${a.pushUps}/${a.gobletSquats}',
+    StatType.agi => '${a.burpees3min}',
+    StatType.sen => '${(a.sen * 100).round()}%',
+    StatType.vit => a.waistCm == null ? '--' : '${_trim(a.waistCm!)} cm',
+  };
+}
+
+String _trim(double v) =>
+    v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
 
 class StatTile extends StatelessWidget {
   const StatTile({super.key, required this.type, required this.value});
 
   final StatType type;
-  final int value;
+  final String value;
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +115,10 @@ class StatTile extends StatelessWidget {
           type.name.toUpperCase(),
           style: t.labelLarge?.copyWith(color: AriseColors.textSecondary),
         ),
-        Text('$value', style: t.headlineMedium),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(value, style: t.headlineMedium),
+        ),
       ],
     );
   }
@@ -140,8 +149,8 @@ class _RankBadge extends StatelessWidget {
 }
 
 /// XP bar that fills with a glowing gradient and a bright leading flare.
-class _XpBar extends StatelessWidget {
-  const _XpBar({required this.value});
+class XpBar extends StatelessWidget {
+  const XpBar({super.key, required this.value});
   final double value;
 
   @override

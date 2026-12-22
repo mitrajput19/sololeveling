@@ -1,3 +1,4 @@
+import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/state/game_controller.dart';
@@ -142,6 +143,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ]);
     }
 
+    final weak = p.assessments.isEmpty
+        ? null
+        : weakestLink(
+            p.assessments.reduce(
+              (a, b) => b.date.compareTo(a.date) >= 0 ? b : a,
+            ),
+            p.rank,
+          );
     final isReturn = p.todayStatus == TodayStatus.returnOfHunter;
     final isAssessment = today.quest?.kind == QuestKind.assessment;
     final emergencyWindow = now.hour >= 22 || now.hour < 1;
@@ -173,6 +182,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             : SystemCopy.questArrived.body),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
+            if (!cleared && weak != null) ...[
+              const SizedBox(height: AriseSpace.sm),
+              Text(
+                SystemCopy.weakestLinkLine(weak.test),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: AriseColors.gold),
+              ),
+            ],
             if (!cleared && today.quest != null) ...[
               const SizedBox(height: AriseSpace.sm),
               Text(

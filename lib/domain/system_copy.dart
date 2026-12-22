@@ -134,7 +134,6 @@ class SystemCopy {
   static const cancel = 'Cancel';
   static const confirm = 'Confirm';
   static String xpGained(int xp) => '+$xp XP';
-  static const unspentPoints = 'Unspent points';
   static const streak = 'Streak';
   static const level = 'LV';
   static const rank = 'RANK';
@@ -142,6 +141,24 @@ class SystemCopy {
   static const progressTitle = '[RECORD]';
   static const titlesTitle = '[TITLES]';
   static const assessmentsTitle = '[ASSESSMENTS]';
+  static const statsIntro =
+      'The same three tests, every 14 days: max push-ups, max goblet squats '
+      '(25 lb), burpees in three minutes. The record shows whether you are '
+      'getting stronger. Your rank is decided here.';
+  static String nextTestIn(int days) =>
+      days == 1 ? 'Next test in 1 day' : 'Next test in $days days';
+  static const testDue = 'Assessment due';
+  static const testDueLater =
+      'Assessment due. It opens on your next quest day.';
+  static const weakestLinkTitle = '[WEAKEST LINK]';
+  static String weakestLinkLine(String test) => switch (test) {
+    'pushUps' => 'Push-ups. The System is adding push-up volume.',
+    'gobletSquats' => 'Goblet Squat. The System is adding squat volume.',
+    _ => 'Burpees. The System is adding conditioning volume.',
+  };
+  static String toGo(int n) => '$n to go';
+  static const maxRank = 'MAX';
+  static const vitNoData = 'No waist logged yet. Record a body check on Home.';
   static const noTitles = 'No titles earned. Yet.';
   static const noAssessments = 'No assessments taken. Yet.';
   static const legendCleared = 'Cleared';

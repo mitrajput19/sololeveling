@@ -383,6 +383,100 @@ void main() {
     expect(m, isNot(contains('Bad state')));
   });
 
+  AssessmentResult res(
+    int daysAgo,
+    int push,
+    int goblet,
+    int burpees,
+    double sen, {
+    double? waist,
+    int? steps,
+  }) => AssessmentResult(
+    date: gameDay(now).addDays(-daysAgo),
+    pushUps: push,
+    gobletSquats: goblet,
+    burpees3min: burpees,
+    sen: sen,
+    waistCm: waist,
+    avgSteps: steps,
+    rankAfter: Rank.e,
+    passed: true,
+  );
+
+  testWidgets('stats: no assessments shows intro with Begin that starts it', (
+    tester,
+  ) async {
+    await pumpApp(tester, (p) => p.copyWith(assessments: const []));
+    await tapText(tester, SystemCopy.navStats);
+    expect(find.text(SystemCopy.statsIntro), findsOneWidget);
+    await tapText(tester, SystemCopy.begin);
+    expect(find.byType(QuestRunnerScreen), findsOneWidget);
+  });
+
+  testWidgets('stats: three results show trend, standard and gap', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      (p) => p.copyWith(
+        assessments: [
+          res(37, 12, 10, 18, .71, waist: 94, steps: 5200),
+          res(23, 16, 14, 22, .8),
+          res(9, 19, 15, 27, .86, waist: 91, steps: 6800),
+        ],
+      ),
+    );
+    await tapText(tester, SystemCopy.navStats);
+    expect(find.text('12 → 16 → 19'), findsOneWidget);
+    expect(find.text('D: 15 ✓'), findsOneWidget);
+    expect(find.text('10 → 14 → 15'), findsOneWidget);
+    expect(find.text('5 to go'), findsOneWidget);
+    expect(find.text('3 to go'), findsOneWidget);
+    expect(find.text('71% → 80% → 86%'), findsOneWidget);
+    expect(find.textContaining('94 → 91 cm'), findsOneWidget);
+    expect(find.textContaining('5.2k → 6.8k'), findsOneWidget);
+    expect(find.text(SystemCopy.nextTestIn(5)), findsOneWidget);
+    expect(
+      find.text(SystemCopy.weakestLinkLine('gobletSquats')),
+      findsOneWidget,
+    );
+    expect(find.text(SystemCopy.begin), findsNothing);
+  });
+
+  testWidgets('stats: Monarch shows MAX and no weakest link', (tester) async {
+    await pumpApp(
+      tester,
+      (p) =>
+          p.copyWith(rank: Rank.monarch, assessments: [res(3, 80, 85, 95, 1)]),
+    );
+    await tapText(tester, SystemCopy.navStats);
+    expect(find.text('MAX'), findsNWidgets(4));
+    expect(find.textContaining('The System is adding'), findsNothing);
+  });
+
+  testWidgets('home shows the weakest link line', (tester) async {
+    await pumpApp(
+      tester,
+      (p) => p.copyWith(assessments: [res(9, 19, 15, 27, .86)]),
+    );
+    expect(
+      find.text(SystemCopy.weakestLinkLine('gobletSquats')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('status window shows latest test scores, no points', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      (p) =>
+          p.copyWith(unspentPoints: 3, assessments: [res(9, 19, 15, 27, .86)]),
+    );
+    expect(find.textContaining('Unspent points'), findsNothing);
+    expect(find.text('86%'), findsOneWidget);
+  });
+
   testWidgets('stats screen has no point allocation', (tester) async {
     await pumpApp(tester, (p) => p.copyWith(unspentPoints: 3));
     await tapText(tester, SystemCopy.navStats);
