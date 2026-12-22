@@ -14,7 +14,8 @@ const int morningBlockMinutes = 15;
 
 bool _isReduced(DayRecord d) =>
     d.path == DayPath.tired ||
-    d.path == DayPath.walk ||
+    // A walk uses a slot only if it cleared the day.
+    (d.path == DayPath.walk && d.outcome == DayOutcome.clearedFatigued) ||
     d.path == DayPath.reduced ||
     d.appeal?.outcome == AppealOutcome.reduced;
 

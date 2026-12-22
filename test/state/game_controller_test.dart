@@ -9,6 +9,8 @@ import 'package:arise/domain/models.dart';
 import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/assessment.dart';
+import 'package:arise/domain/day_paths.dart';
+import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/progression.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
@@ -2102,23 +2104,92 @@ void main() {
     });
 
     test('plan-ahead needs 18:00 and refuses a third in 7 days', () async {
+      final repo = assessedRepo();
+      Future<void> cleared(LocalDate from, int days) async {
+        for (var i = 0; i < days; i++) {
+          await repo.saveDay(
+            DayRecord(
+              date: from.addDays(i),
+              timeZone: 'UTC',
+              outcome: DayOutcome.cleared,
+            ),
+          );
+        }
+      }
+
       final clock = FixedClock(at(26, 17, 59));
-      final c = make(assessedRepo(), clock);
+      final c = make(repo, clock);
       await view(c);
       await expectLater(ctl(c).planHeavyDay(), throwsStateError);
       clock.time = at(26, 18);
       await ctl(c).planHeavyDay();
       await expectLater(ctl(c).planHeavyDay(), throwsStateError); // same day
+      await cleared(today, 1);
       clock.time = at(27, 19);
       await ctl(c).refresh();
       await ctl(c).planHeavyDay();
+      await cleared(today.addDays(1), 1);
       clock.time = at(28, 19);
       await ctl(c).refresh();
       await expectLater(ctl(c).planHeavyDay(), throwsStateError);
       // A week later the earlier plans no longer count.
+      await cleared(today.addDays(2), 6);
       clock.time = DateTime(2026, 12, 4, 19);
       await ctl(c).refresh();
       await ctl(c).planHeavyDay();
+    });
+
+    test('a full workout after choosing the walk releases the slot', () async {
+      final clock = FixedClock(at(26, 22));
+      final repo = assessedRepo();
+      await repo.savePlayer(seeded().copyWith(streak: 1));
+      final c = make(repo, clock);
+      await view(c);
+      await ctl(c).chooseWalk();
+      await ctl(c).startQuest(QuestKind.normal);
+      await logAll(c);
+      final quest = (await view(c)).activeQuest!;
+      await ctl(c).finishQuest();
+      final v = await view(c);
+      expect(v.today.path, DayPath.full);
+      expect(v.today.walk, isNull);
+      expect(v.today.outcome, DayOutcome.cleared);
+      expect(
+        v.player.totalXp,
+        quest.xp ?? rewardXp(QuestKind.normal, streak: 1),
+      );
+      expect(reducedPathsInLast7(v.days, today.addDays(1)), 0);
+    });
+
+    test('planning is refused when tomorrow is an assessment day', () async {
+      final repo = MemoryRepository()
+        ..player = seeded().copyWith(
+          lastClosedDate: today.addDays(-1),
+          assessments: [
+            AssessmentResult(
+              date: today.addDays(-13),
+              pushUps: 10,
+              gobletSquats: 10,
+              burpees3min: 10,
+              sen: 0,
+              rankAfter: Rank.e,
+              passed: true,
+            ),
+          ],
+        );
+      final c = make(repo, FixedClock(at(26, 19)));
+      await view(c);
+      await expectLater(ctl(c).planHeavyDay(), throwsStateError);
+    });
+
+    test('planning is refused while a penalty is owed', () async {
+      final repo = assessedRepo();
+      await repo.savePlayer(
+        seeded().copyWith(todayStatus: TodayStatus.penaltyZone),
+      );
+      final c = make(repo, FixedClock(at(26, 19)));
+      await view(c);
+      await expectLater(ctl(c).planHeavyDay(), throwsStateError);
     });
 
     test('untouched orders for tomorrow are rebuilt', () async {
@@ -2128,12 +2199,21 @@ void main() {
           date: today.addDays(1),
           timeZone: 'UTC',
           directive: const SystemDirective(brief: 'old'),
+          quest: buildQuest(
+            QuestKind.normal,
+            seeded(),
+            Focus.push,
+            lib,
+            recoveryWeek: false,
+          ),
         ),
       );
       final c = make(repo, FixedClock(at(26, 19)));
       await view(c);
       await ctl(c).planHeavyDay();
-      expect((await storedDay(repo, today.addDays(1)))!.directive, isNull);
+      final next = (await storedDay(repo, today.addDays(1)))!;
+      expect(next.directive, isNull);
+      expect(next.quest, isNull);
     });
 
     test('old records and players read without the new fields', () {

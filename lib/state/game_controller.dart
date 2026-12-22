@@ -871,9 +871,15 @@ class GameController extends AsyncNotifier<GameView> {
         outcome: outcome,
         finishedAt: now,
         quest: quest,
-        path:
-            _today.path ??
-            (kind == QuestKind.assessment ? DayPath.assessment : DayPath.full),
+        // A full workout after choosing the walk drops the walk: the day
+        // is a full clear and the reduced slot is released.
+        walk: _today.walk?.done == false ? null : _today.walk,
+        path: _today.path == DayPath.walk && _today.walk?.done == false
+            ? DayPath.full
+            : _today.path ??
+                  (kind == QuestKind.assessment
+                      ? DayPath.assessment
+                      : DayPath.full),
         // Penalty still owed: free startedAt so the penalty can be started.
         startedAt: pending ? null : _today.startedAt,
       ),
@@ -1121,6 +1127,12 @@ class GameController extends AsyncNotifier<GameView> {
       throw StateError('Planning ahead opens at 18:00');
     }
     final tomorrow = _today.date.addDays(1);
+    if (_inPenalty) throw StateError('Penalty Zone: clear the penalty first');
+    if (_player.todayStatus != TodayStatus.returnOfHunter &&
+        nextAssessmentDue(_player.assessments, tomorrow).compareTo(tomorrow) <=
+            0) {
+      throw StateError('Tomorrow is a Hunter Assessment day');
+    }
     if (_player.heavyDayFor == tomorrow) {
       throw StateError('Tomorrow is already planned');
     }
@@ -1142,8 +1154,10 @@ class GameController extends AsyncNotifier<GameView> {
         next.startedAt == null &&
         next.outcome == null &&
         next.directive != null) {
-      await _repo.saveDay(next.copyWith(directive: null));
-      _days[tomorrow] = next.copyWith(directive: null);
+      // The quest goes too: it is rebuilt when the day loads.
+      final cleared = next.copyWith(directive: null, quest: null);
+      await _repo.saveDay(cleared);
+      _days[tomorrow] = cleared;
     }
     _emit();
   }

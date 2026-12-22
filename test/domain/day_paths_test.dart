@@ -6,10 +6,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   final today = LocalDate(2026, 3, 10);
-  DayRecord day(int back, {DayPath? path, AppealOutcome? appeal}) => DayRecord(
+  DayRecord day(
+    int back, {
+    DayPath? path,
+    AppealOutcome? appeal,
+    DayOutcome? outcome,
+  }) => DayRecord(
     date: today.addDays(-back),
     timeZone: 'UTC',
     path: path,
+    outcome: outcome,
     appeal: appeal == null
         ? null
         : Appeal(
@@ -26,12 +32,21 @@ void main() {
   test('counts tired, walk and appeal-reduced together', () {
     final days = m([
       day(1, path: DayPath.tired),
-      day(2, path: DayPath.walk),
+      day(2, path: DayPath.walk, outcome: DayOutcome.clearedFatigued),
       day(3, appeal: AppealOutcome.reduced),
       day(4, appeal: AppealOutcome.excused),
       day(5, path: DayPath.full),
     ]);
     expect(reducedPathsInLast7(days, today), 3);
+  });
+
+  test('a walk that never cleared the day uses no slot', () {
+    final days = m([
+      day(1, path: DayPath.walk, outcome: DayOutcome.missed),
+      day(2, path: DayPath.walk),
+      day(3, path: DayPath.tired),
+    ]);
+    expect(reducedPathsInLast7(days, today), 1);
   });
 
   test('a day with path reduced and a reduced appeal counts once', () {
@@ -48,7 +63,10 @@ void main() {
   });
 
   test('available again date when capped', () {
-    final days = m([day(5, path: DayPath.tired), day(2, path: DayPath.walk)]);
+    final days = m([
+      day(5, path: DayPath.tired),
+      day(2, path: DayPath.walk, outcome: DayOutcome.clearedFatigued),
+    ]);
     expect(reducedAvailable(days, today), isFalse);
     expect(reducedAvailableAgain(days, today), today.addDays(-5).addDays(7));
   });
