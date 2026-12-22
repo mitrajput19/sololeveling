@@ -82,7 +82,10 @@ void main() {
     );
     addTearDown(c.dispose);
     await c.read(gameControllerProvider.future);
-    await c.read(gameControllerProvider.notifier).completeAwakening();
+    final n = c.read(gameControllerProvider.notifier);
+    await n.startQuest(QuestKind.assessment);
+    await n.logSet(0, reps: 5);
+    await n.finishQuest();
     expect(
       (await c.read(gameControllerProvider.future)).pendingEvents,
       contains('levelUp:2'),

@@ -78,6 +78,7 @@ void main() {
           {'name': 'Push-Up', 'reps': 10, 'amrap': true},
           {'name': 'Squat', 'reps': 10},
           {'name': 'Lunge', 'reps': 10},
+          {'name': 'Lunge', 'reps': 10},
         ],
         'minutes': 30,
         'xp': 40,
@@ -153,11 +154,29 @@ void main() {
     expect(q(quest(4, 10, xp: 120), base: 100).xp, 120);
   });
 
-  test('cutoff is 20:30 until 01:00', () {
+  test('orders window is 06:00 to 20:30', () {
+    expect(pastAiCutoff(DateTime(2026, 1, 2, 5, 59)), isTrue);
+    expect(pastAiCutoff(DateTime(2026, 1, 2, 6, 5)), isFalse);
     expect(pastAiCutoff(DateTime(2026, 1, 1, 20, 29)), isFalse);
     expect(pastAiCutoff(DateTime(2026, 1, 1, 20, 30)), isTrue);
     expect(pastAiCutoff(DateTime(2026, 1, 2, 0, 30)), isTrue);
     expect(pastAiCutoff(DateTime(2026, 1, 2, 7)), isFalse);
+  });
+
+  test('parseAiQuest keeps the per-set morning flag', () {
+    final q = parseAiQuest(
+      {
+        'sets': [
+          {'name': 'Push-Up', 'reps': 10, 'morning': true},
+          {'name': 'Squat', 'reps': 10},
+          {'name': 'Lunge', 'reps': 10},
+        ],
+        'minutes': 10,
+      },
+      kind: QuestKind.penalty,
+      focus: Focus.push,
+    );
+    expect(q!.sets.map((s) => s.morning), [true, false, false]);
   });
 
   test('memory keeps the last verdicts and schedules reviews weekly', () {

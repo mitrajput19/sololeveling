@@ -18,7 +18,6 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context).textTheme;
-    final awakening = ref.watch(awakeningReminderProvider);
     final account = ref.watch(accountLabelProvider);
     final look = ref.watch(appearanceProvider);
     final lookNotifier = ref.read(appearanceProvider.notifier);
@@ -34,22 +33,6 @@ class SettingsScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(SystemCopy.awakeningToggle, style: t.bodyLarge),
-                    subtitle: Text(
-                      SystemCopy.awakening.body,
-                      style: t.bodyMedium?.copyWith(
-                        color: AriseColors.textSecondary,
-                      ),
-                    ),
-                    value: awakening.value ?? true,
-                    onChanged: awakening.hasValue
-                        ? (v) => ref
-                              .read(awakeningReminderProvider.notifier)
-                              .set(v)
-                        : null,
-                  ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text('System sounds', style: t.bodyLarge),

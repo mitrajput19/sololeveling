@@ -22,15 +22,13 @@ class ScheduledMessage {
 }
 
 class _Slot {
-  const _Slot(this.hour, this.minute, this.line, {this.warning = true});
+  const _Slot(this.hour, this.minute, this.line);
   final int hour;
   final int minute;
   final SystemLine line;
-  final bool warning; // dropped once the day's quest is cleared
 }
 
 const _slots = <_Slot>[
-  _Slot(7, 20, SystemCopy.awakening, warning: false),
   _Slot(19, 50, SystemCopy.questArrived),
   _Slot(21, 30, SystemCopy.warning2h),
   _Slot(22, 0, SystemCopy.emergency),
@@ -46,7 +44,6 @@ List<ScheduledMessage> planMessages({
   required LocalDate from,
   required int days,
   required Set<LocalDate> clearedDates,
-  required bool awakeningEnabled,
   Map<String, String> todayWarnings = const {},
 }) {
   final out = <ScheduledMessage>[];
@@ -60,15 +57,14 @@ List<ScheduledMessage> planMessages({
     ).difference(_epoch).inDays;
     for (var s = 0; s < _slots.length; s++) {
       final slot = _slots[s];
-      if (cleared && slot.warning) continue;
-      if (s == 0 && !awakeningEnabled) continue;
+      if (cleared) continue; // the day's quest is done: no warnings
       out.add(
         ScheduledMessage(
           id: dayNum * 10 + s,
           at: DateTime(date.year, date.month, date.day, slot.hour, slot.minute),
           title: slot.line.title,
-          body: i == 0 && s > 0
-              ? todayWarnings[directiveWarningKeys[s - 1]] ?? slot.line.body
+          body: i == 0
+              ? todayWarnings[directiveWarningKeys[s]] ?? slot.line.body
               : slot.line.body,
         ),
       );
@@ -83,13 +79,9 @@ Iterable<int> dayMessageIds(Iterable<int> pendingIds) =>
     pendingIds.where((id) => id < 900000);
 
 class NotificationService implements SystemNotifier {
-  NotificationService({
-    this.awakeningEnabled = true,
-    FlutterLocalNotificationsPlugin? plugin,
-  }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+  NotificationService({FlutterLocalNotificationsPlugin? plugin})
+    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
-  /// Mutable so the Settings toggle applies on the next reschedule.
-  bool awakeningEnabled;
   final FlutterLocalNotificationsPlugin _plugin;
   bool _ready = false;
 
@@ -181,7 +173,6 @@ class NotificationService implements SystemNotifier {
       from: today,
       days: horizonDays,
       clearedDates: clearedDates,
-      awakeningEnabled: awakeningEnabled,
       todayWarnings: todayWarnings,
     );
     // Only cancel the day-message ids; rest-end and water reminders are

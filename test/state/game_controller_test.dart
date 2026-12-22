@@ -257,101 +257,6 @@ void main() {
       expect(p.unspentPoints, 0);
     });
 
-    final awk = {
-      'sets': [
-        for (final n in ['Jumping Jack', 'Push-Up', 'Bodyweight Squat'])
-          for (var i = 0; i < 2; i++)
-            {'name': n, 'reps': 10, 'restSeconds': 10},
-      ],
-      'minutes': 8,
-      'xp': 10,
-    };
-
-    test('System chooses the awakening and its sets feed records', () async {
-      final repo = assessedRepo();
-      final c = make(
-        repo,
-        FixedClock(day1),
-        null,
-        FakeBrain(
-          DailyOrders(
-            directive: const SystemDirective(),
-            quest: aiQuest,
-            awakening: awk,
-          ),
-        ),
-      );
-      await view(c);
-      await settle();
-      final v = await view(c);
-      final aq = v.today.awakeningQuest!;
-      expect(aq.kind, QuestKind.awakening);
-      expect(aq.sets.map((s) => s.name).toSet().length, 3);
-      final done = aq.copyWith(
-        sets: [for (final s in aq.sets) s.copyWith(loggedReps: 12)],
-      );
-      await ctl(c).completeAwakening(done: done);
-      final p = (await view(c)).player;
-      expect(p.records[exerciseKey('Push-Up')]?.bestValue, 12);
-    });
-
-    test('invalid or core-only awakening keeps the fallback', () async {
-      final c = make(
-        assessedRepo(),
-        FixedClock(day1),
-        null,
-        FakeBrain(
-          DailyOrders(
-            directive: const SystemDirective(),
-            awakening: {
-              'sets': [
-                for (final n in ['Crunch', 'Plank', 'Sit-Up'])
-                  {'name': n, 'reps': 10},
-              ],
-              'minutes': 5,
-              'xp': 10,
-            },
-          ),
-        ),
-      );
-      await view(c);
-      await settle();
-      expect((await view(c)).today.awakeningQuest, isNull);
-    });
-
-    test('awakening over 10 minutes is rejected', () async {
-      final c = make(
-        assessedRepo(),
-        FixedClock(day1),
-        null,
-        FakeBrain(
-          DailyOrders(
-            directive: const SystemDirective(),
-            awakening: {...awk, 'minutes': 25},
-          ),
-        ),
-      );
-      await view(c);
-      await settle();
-      expect((await view(c)).today.awakeningQuest, isNull);
-    });
-
-    test('awakening is not replaced once done', () async {
-      final repo = assessedRepo();
-      final brain = FakeBrain(
-        DailyOrders(directive: const SystemDirective(), awakening: awk),
-      );
-      final probe = make(repo, FixedClock(day1), null, FakeBrain(null));
-      final today = (await view(probe)).today;
-      await repo.saveDay(today.copyWith(awakeningDone: true));
-      final c = make(repo, FixedClock(day1), null, brain);
-      await view(c);
-      await settle();
-      final v = await view(c);
-      expect(v.today.awakeningDone, isTrue);
-      expect(v.today.awakeningQuest, isNull);
-    });
-
     test('silent System: quest waits until 20:30, then fallback', () async {
       final clock = FixedClock(day1); // 10:00
       final brain = FakeBrain(null);
@@ -655,19 +560,17 @@ void main() {
     },
   );
 
-  test('awakening and rest check-in once per day', () async {
+  test('rest check-in once per day', () async {
     final repo = assessedRepo();
     final clock = FixedClock(day1);
     final c = make(repo, clock);
     await view(c);
-    await ctl(c).completeAwakening();
-    await expectLater(ctl(c).completeAwakening(), throwsStateError);
     await expectLater(ctl(c).restCheckIn(), throwsStateError);
     clock.time = DateTime(2026, 11, 27, 0, 15);
     await ctl(c).restCheckIn();
     final v = await view(c);
     expect(v.today.date, LocalDate(2026, 11, 26));
-    expect(v.player.totalXp, 20);
+    expect(v.player.totalXp, 10);
     expect(v.player.stats, const Stats(str: 5, agi: 5, vit: 5, sen: 5));
     await expectLater(ctl(c).restCheckIn(), throwsStateError);
   });
@@ -1746,6 +1649,176 @@ void main() {
       await ctl(c).logSet(0, reps: 20);
       await ctl(c).finishQuest();
       expect((await view(c)).player.assessments.single.avgSteps, isNull);
+    });
+  });
+
+  group('flexible day', () {
+    final evening = DateTime(2026, 11, 26, 18);
+    final today = LocalDate(2026, 11, 26);
+
+    Future<void> saveBack(
+      MemoryRepository repo,
+      int back, {
+      DayPath path = DayPath.tired,
+    }) => repo.saveDay(
+      DayRecord(
+        date: today.addDays(-back),
+        timeZone: 'UTC',
+        outcome: DayOutcome.clearedFatigued,
+        path: path,
+      ),
+    );
+
+    test('tired: not before 17:00, allowed at 17:00', () async {
+      final clock = FixedClock(DateTime(2026, 11, 26, 16, 59));
+      final c = make(assessedRepo(), clock);
+      await view(c);
+      await expectLater(ctl(c).useTired(), throwsStateError);
+      clock.time = DateTime(2026, 11, 26, 17);
+      await ctl(c).useTired();
+      expect((await view(c)).today.path, DayPath.tired);
+    });
+
+    test('tired cap: 2 tired in the last 6 days refuse a third', () async {
+      final repo = assessedRepo();
+      await saveBack(repo, 1);
+      await saveBack(repo, 4);
+      final c = make(repo, FixedClock(evening));
+      await view(c);
+      await expectLater(ctl(c).useTired(), throwsStateError);
+      expect((await view(c)).today.path, isNull);
+    });
+
+    test('tired cap is shared with walk and appeal-reduced days', () async {
+      final repo = assessedRepo();
+      await saveBack(repo, 1, path: DayPath.walk);
+      await repo.saveDay(
+        DayRecord(
+          date: today.addDays(-2),
+          timeZone: 'UTC',
+          appeal: Appeal(
+            text: 't',
+            reply: 'r',
+            outcome: AppealOutcome.reduced,
+            at: evening,
+          ),
+        ),
+      );
+      final c = make(repo, FixedClock(evening));
+      await view(c);
+      await expectLater(ctl(c).useTired(), throwsStateError);
+    });
+
+    test('an old tired day outside the window does not count', () async {
+      final repo = assessedRepo();
+      await saveBack(repo, 1);
+      await saveBack(repo, 7);
+      final c = make(repo, FixedClock(evening));
+      await view(c);
+      await ctl(c).useTired();
+      expect((await view(c)).today.path, DayPath.tired);
+    });
+
+    test('tired is refused on assessment days', () async {
+      final repo = MemoryRepository()..player = seeded(assessed: false);
+      final c = make(repo, FixedClock(evening));
+      expect((await view(c)).today.quest!.kind, QuestKind.assessment);
+      await expectLater(ctl(c).useTired(), throwsStateError);
+    });
+
+    test('appeal reduced past the shared cap becomes denied', () async {
+      final repo = assessedRepo();
+      await saveBack(repo, 1);
+      await saveBack(repo, 2, path: DayPath.walk);
+      final brain = FakeBrain(
+        null,
+        appealReply: const AppealReply(
+          outcome: AppealOutcome.reduced,
+          reply: 'Ruled.',
+        ),
+      );
+      final c = make(repo, FixedClock(day1), null, brain);
+      await view(c);
+      final a = await ctl(c).appeal('Tired.');
+      expect(a!.outcome, AppealOutcome.denied);
+    });
+
+    test(
+      'morning sets are kept; clear after tired: streak +1, XP half',
+      () async {
+        final repo = assessedRepo();
+        await repo.savePlayer(seeded().copyWith(streak: 3));
+        final clock = FixedClock(DateTime(2026, 11, 26, 7));
+        final c = make(repo, clock);
+        await view(c);
+        await ctl(c).startQuest(QuestKind.normal);
+        await ctl(c).logSet(0, reps: 9);
+        await ctl(c).logSet(1, reps: 8);
+        final before = (await view(c)).today.quest!;
+        expect(before.sets.length, greaterThan(2));
+
+        clock.time = evening;
+        await ctl(c).useTired();
+        var v = await view(c);
+        final q = v.today.quest!;
+        expect(q.sets[0].loggedReps, 9);
+        expect(q.sets[1].loggedReps, 8);
+        expect(q.sets.skip(2).every((s) => !s.done), isTrue);
+        expect(q.sets.length, isNot(before.sets.length));
+        expect(q.xp, rewardXp(QuestKind.normal, streak: 3) ~/ 2);
+
+        await ctl(c).startQuest(QuestKind.fatigued);
+        await logAll(c);
+        await ctl(c).finishQuest();
+        v = await view(c);
+        expect(isClearedOutcome(v.today.outcome), isTrue);
+        expect(v.today.path, DayPath.tired);
+        expect(v.player.streak, 4);
+        expect(v.player.totalXp, rewardXp(QuestKind.normal, streak: 3) ~/ 2);
+        // The morning sets feed the personal records.
+        expect(v.player.records.isNotEmpty, isTrue);
+      },
+    );
+
+    test(
+      'pause then resume keeps progress; set timing is not stretched',
+      () async {
+        final clock = FixedClock(DateTime(2026, 11, 26, 7));
+        final c = make(assessedRepo(), clock);
+        await view(c);
+        await ctl(c).startQuest(QuestKind.normal);
+        await ctl(c).startSet(0);
+        await ctl(c).logSet(0, reps: 7);
+        await ctl(c).startSet(1);
+        await ctl(c).pauseQuest();
+        var q = (await view(c)).activeQuest!;
+        expect(q.sets[0].loggedReps, 7);
+        expect(q.sets[1].startedAt, isNull);
+
+        clock.time = DateTime(2026, 11, 26, 19, 30);
+        await ctl(c).refresh();
+        q = (await view(c)).activeQuest!;
+        expect(q.sets[0].loggedReps, 7);
+        await ctl(c).startSet(1);
+        q = (await view(c)).activeQuest!;
+        expect(q.sets[1].startedAt, isNotNull);
+        expect(q.sets[1].restTakenSeconds, isNull); // a break, not a rest
+      },
+    );
+
+    test('orders consult runs at 06:05 and not at 05:55', () async {
+      final brain = FakeBrain(
+        DailyOrders(directive: const SystemDirective(brief: 'Morning.')),
+      );
+      final clock = FixedClock(DateTime(2026, 11, 26, 5, 55));
+      final c = make(assessedRepo(), clock, null, brain);
+      await view(c);
+      await Future<void>.delayed(Duration.zero);
+      expect(brain.orderCalls, 0);
+      clock.time = DateTime(2026, 11, 26, 6, 5);
+      await ctl(c).retrySystem();
+      expect(brain.orderCalls, 1);
+      expect((await view(c)).today.directive?.brief, 'Morning.');
     });
   });
 }

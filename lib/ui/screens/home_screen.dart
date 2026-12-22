@@ -1,10 +1,11 @@
+import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/assessment.dart';
+import 'package:arise/domain/day_paths.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/ui/screens/appeal_card.dart';
-import 'package:arise/ui/screens/awakening_screen.dart';
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/quest_runner_screen.dart';
 import 'package:arise/ui/screens/status_window.dart';
@@ -155,6 +156,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final isAssessment = today.quest?.kind == QuestKind.assessment;
     final emergencyWindow = now.hour >= 22 || now.hour < 1;
     final mainActive = active != null && active.kind != QuestKind.penalty;
+    final quest = today.quest;
+    final partial = quest != null && !cleared && quest.sets.any((s) => s.done);
+    final showMorning =
+        quest != null &&
+        !cleared &&
+        !isAssessment &&
+        !inPenalty &&
+        !partial &&
+        now.hour >= 6 &&
+        now.hour < 12;
+    final tiredOpen =
+        quest != null &&
+        !cleared &&
+        !isAssessment &&
+        !inPenalty &&
+        tiredWindowOpen(now) &&
+        (today.path == null || today.path == DayPath.full) &&
+        quest.kind != QuestKind.fatigued;
+    final tiredLeft = reducedAvailable(v.days, today.date);
+    final tiredAgain = reducedAvailableAgain(v.days, today.date);
     cards.add(
       SystemPanel(
         title: excused
@@ -194,11 +215,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             if (!cleared && today.quest != null) ...[
               const SizedBox(height: AriseSpace.sm),
               Text(
-                SystemCopy.questSummary(
-                  today.quest!.sets.length,
-                  today.quest!.estimatedMinutes,
-                ),
+                partial
+                    ? SystemCopy.progressLine(
+                        percentDone(today.quest!),
+                        minutesLeft(today.quest!),
+                      )
+                    : SystemCopy.questSummary(
+                        today.quest!.sets.length,
+                        today.quest!.estimatedMinutes,
+                      ),
                 style: Theme.of(context).textTheme.labelLarge,
+              ),
+            ],
+            if (showMorning) ...[
+              const SizedBox(height: AriseSpace.sm),
+              Text(
+                SystemCopy.morningBlock(morningBlockMinutesOf(today.quest!)),
+                key: const ValueKey('morning-block'),
+                style: Theme.of(
+                  context,
+                ).textTheme.labelLarge?.copyWith(color: AriseColors.gold),
+              ),
+              Text(
+                SystemCopy.morningBlockHint,
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
             if (!cleared) ...[
@@ -206,7 +246,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               if (mainActive)
                 FilledButton(
                   onPressed: inPenalty ? null : () => openRunner(context, ref),
-                  child: const Text(SystemCopy.continueQuest),
+                  child: Text(
+                    partial ? SystemCopy.resumeQuest : SystemCopy.continueQuest,
+                  ),
                 )
               else ...[
                 if (v.awaitingSystem && !blocked) ...[
@@ -256,6 +298,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ],
                 ],
               ],
+              if (tiredOpen) ..._tiredButton(ctl, tiredLeft, tiredAgain, start),
             ],
           ],
         ),
@@ -264,6 +307,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return cards;
   }
+
+  List<Widget> _tiredButton(
+    GameController ctl,
+    bool available,
+    LocalDate? again,
+    Future<void> Function(Future<void> Function()) start,
+  ) => [
+    const SizedBox(height: AriseSpace.sm),
+    OutlinedButton(
+      key: const ValueKey('tired'),
+      onPressed: available
+          ? () => start(() async {
+              await ctl.useTired();
+              await ctl.startQuest(QuestKind.fatigued);
+            })
+          : null,
+      child: Text(
+        available || again == null
+            ? SystemCopy.tiredButton
+            : SystemCopy.tiredAgain(again.toKey()),
+      ),
+    ),
+  ];
 
   /// True while a quest start or runner route is in progress (double-tap guard).
   bool _inFlight = false;
@@ -300,12 +366,6 @@ class _Chips extends ConsumerWidget {
     final now = ref.read(clockProvider).now();
     final restWindow = (now.hour == 23 && now.minute >= 30) || now.hour < 1;
     final chips = <Widget>[
-      if (!view.today.awakeningDone)
-        ActionChip(
-          avatar: const Icon(Icons.wb_twilight_outlined, size: 18),
-          label: const Text(SystemCopy.awakeningChip),
-          onPressed: () => AwakeningScreen.open(context, ref),
-        ),
       if (restWindow && !view.today.restCheckIn)
         ActionChip(
           avatar: const Icon(Icons.bedtime_outlined, size: 18),

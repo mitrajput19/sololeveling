@@ -189,8 +189,7 @@ void main() {
     await brain.dailyOrders({});
     expect(bodies[0], contains('Reuse the exact name'));
     expect(bodies[0], contains('No cheerleading'));
-    expect(bodies[0], contains('awakening: 10 minutes or less'));
-    expect(bodies[0], contains('vary daily'));
+    expect(bodies[0], contains('morning: set morning=true'));
     expect(bodies[0], isNot(contains('rulebook')));
     expect(bodies[0], isNot(contains('RANK TRIAL')));
     expect(

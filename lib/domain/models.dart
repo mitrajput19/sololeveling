@@ -32,6 +32,10 @@ enum QuestKind {
 /// no penalty, and the streak neither grows nor breaks.
 enum DayOutcome { cleared, clearedFatigued, clearedEmergency, missed, excused }
 
+/// How a day was cleared. [tired], [walk] and [reduced] are the reduced
+/// paths: they clear the day for the streak at half XP and share one cap.
+enum DayPath { full, tired, walk, reduced, assessment }
+
 /// True when [o] counts as a cleared Daily Quest.
 bool isClearedOutcome(DayOutcome? o) =>
     o == DayOutcome.cleared ||
@@ -138,6 +142,7 @@ class ExerciseSet {
     this.finishedAt,
     this.restSeconds,
     this.restTakenSeconds,
+    this.morning = false,
   });
 
   factory ExerciseSet.fromJson(Map<String, dynamic> j) => ExerciseSet(
@@ -153,6 +158,7 @@ class ExerciseSet {
     finishedAt: _dt(j['finishedAt']),
     restSeconds: j['restSeconds'] as int?,
     restTakenSeconds: j['restTakenSeconds'] as int?,
+    morning: (j['morning'] as bool?) ?? false,
   );
 
   static DateTime? _dt(Object? v) => v is String ? DateTime.tryParse(v) : null;
@@ -172,6 +178,9 @@ class ExerciseSet {
 
   /// Planned rest after this set, and the rest actually taken before it.
   final int? restSeconds, restTakenSeconds;
+
+  /// Part of the suggested morning block (AI orders mark these).
+  final bool morning;
 
   /// Seconds between start and finish, when both were recorded.
   int? get durationSeconds => startedAt == null || finishedAt == null
@@ -194,7 +203,9 @@ class ExerciseSet {
     Object? finishedAt = _unset,
     Object? restSeconds = _unset,
     Object? restTakenSeconds = _unset,
+    bool? morning,
   }) => ExerciseSet(
+    morning: morning ?? this.morning,
     name: name,
     cue: cue,
     exerciseId: exerciseId ?? this.exerciseId,
@@ -238,6 +249,7 @@ class ExerciseSet {
     if (finishedAt != null) 'finishedAt': finishedAt!.toIso8601String(),
     if (restSeconds != null) 'restSeconds': restSeconds,
     if (restTakenSeconds != null) 'restTakenSeconds': restTakenSeconds,
+    if (morning) 'morning': true,
   };
 
   @override
@@ -254,10 +266,12 @@ class ExerciseSet {
       other.startedAt == startedAt &&
       other.finishedAt == finishedAt &&
       other.restSeconds == restSeconds &&
-      other.restTakenSeconds == restTakenSeconds;
+      other.restTakenSeconds == restTakenSeconds &&
+      other.morning == morning;
 
   @override
   int get hashCode => Object.hash(
+    morning,
     exerciseId,
     targetReps,
     targetSeconds,
@@ -404,6 +418,7 @@ class DayRecord {
     this.appeal,
     this.movement,
     this.movementDone = false,
+    this.path,
   });
 
   factory DayRecord.fromJson(Map<String, dynamic> j) => DayRecord(
@@ -453,6 +468,7 @@ class DayRecord {
         ? Movement.fromJson(Map<String, dynamic>.from(j['movement'] as Map))
         : null,
     movementDone: (j['movementDone'] as bool?) ?? false,
+    path: DayPath.values.where((x) => x.name == j['path']).firstOrNull,
   );
 
   final LocalDate date;
@@ -489,6 +505,9 @@ class DayRecord {
   /// Paid out once per day (20 XP, AGI 1).
   final bool movementDone;
 
+  /// How the day was (or is being) cleared; null on old records.
+  final DayPath? path;
+
   DayRecord copyWith({
     LocalDate? date,
     Object? outcome = _unset,
@@ -509,7 +528,9 @@ class DayRecord {
     Object? appeal = _unset,
     Object? movement = _unset,
     bool? movementDone,
+    Object? path = _unset,
   }) => DayRecord(
+    path: identical(path, _unset) ? this.path : path as DayPath?,
     movement: identical(movement, _unset)
         ? this.movement
         : movement as Movement?,
@@ -563,6 +584,7 @@ class DayRecord {
     if (appeal != null) 'appeal': appeal!.toJson(),
     if (movement != null) 'movement': movement!.toJson(),
     if (movementDone) 'movementDone': true,
+    if (path != null) 'path': path!.name,
   };
 
   @override
@@ -586,6 +608,7 @@ class DayRecord {
       other.appeal == appeal &&
       other.movement == movement &&
       other.movementDone == movementDone &&
+      other.path == path &&
       _listEq(other.water, water);
 
   @override
@@ -597,6 +620,7 @@ class DayRecord {
     appeal,
     movement,
     movementDone,
+    path,
     directive,
     awakeningQuest,
     date,

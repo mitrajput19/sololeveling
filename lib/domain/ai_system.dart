@@ -7,9 +7,6 @@ import 'package:arise/domain/system_directive.dart';
 // The only two limits the AI System cannot break.
 const int maxAiQuestMinutes = 90;
 
-/// The morning Awakening must fit in this many minutes.
-const int maxAwakeningMinutes = 10;
-
 /// Direct core/ab work is refused by name, whatever the AI says.
 const _coreWords = [
   'crunch',
@@ -50,9 +47,10 @@ bool isCoreExercise(String name) {
   return _coreWords.any(n.contains);
 }
 
-/// When the stored rule-based quest takes over for the day.
+/// Orders are requested from 06:00 until 20:30; outside that window the
+/// stored rule-based quest is what the Player has.
 bool pastAiCutoff(DateTime now) =>
-    now.hour > 20 || (now.hour == 20 && now.minute >= 30) || now.hour < 1;
+    now.hour > 20 || (now.hour == 20 && now.minute >= 30) || now.hour < 6;
 
 String _slug(String s) => s
     .toLowerCase()
@@ -103,6 +101,7 @@ QuestPlan? parseAiQuest(
         targetReps: validReps ? reps : null,
         targetSeconds: validReps ? null : seconds,
         amrap: r['amrap'] == true && validReps,
+        morning: r['morning'] == true,
         restSeconds: _int(r['restSeconds'])?.clamp(10, 300),
       ),
     );
@@ -144,7 +143,6 @@ class DailyOrders {
     required this.directive,
     this.quest,
     this.penalty,
-    this.awakening,
     this.movement,
   });
 
@@ -154,9 +152,6 @@ class DailyOrders {
   /// Raw quest JSON, parsed by the controller with the day's kind/focus.
   final Object? quest;
   final Object? penalty;
-
-  /// Raw morning Awakening JSON (10 minutes or less).
-  final Object? awakening;
 
   /// Daily movement side quest (steps or minutes), if the System set one.
   final Movement? movement;

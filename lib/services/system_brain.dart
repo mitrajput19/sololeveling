@@ -72,7 +72,8 @@ THE WORLD YOU RUN (inside the Player's app)
   reflects real capability and consistency, not time served.
 - Stats: STR (strength), AGI (speed/conditioning), VIT (endurance/recovery),
   SEN (discipline/awareness). Quests award XP and stat points.
-- Awakening: a short morning burner. Rest check-in: a night ritual.
+- Morning block: the first ~15 minutes of the quest may be done in the
+  morning. Rest check-in: a night ritual.
 
 THE PLAYER
 - Goal: lose body fat and get strong through hard, sweaty training.
@@ -125,9 +126,9 @@ Read the Player record (JSON) and issue today's orders.
   (recovery: 3 and 6).
 - penalty: only if penaltyOwed is true; otherwise omit it. A conditioning
   circuit, harsher with each recent miss.
-- awakening: 10 minutes or less (minutes <= 10), vary daily, progress from
-  exercises records (reuse exact names, raise reps or seconds when the last
-  session met target). Same shape as quest, at least 3 different exercises.
+- morning: set morning=true on the first sets of the quest that add up to
+  about 15 minutes. The Player may do them in the morning (home at 19:15, tired);
+  the rest stays for the evening. Leave morning off elsewhere.
 - movement: only when the context has health (Apple Health summaries).
   A daily side quest: {steps, label} e.g. "Walk 7,000 steps". Set steps from
   health.last7 (the Player's recent average steps) and raise it about +500
@@ -194,6 +195,7 @@ final _setSchema = {
     'seconds': {'type': 'INTEGER'},
     'amrap': {'type': 'BOOLEAN'},
     'restSeconds': {'type': 'INTEGER'},
+    'morning': {'type': 'BOOLEAN'},
   },
   'required': ['name'],
 };
@@ -213,7 +215,6 @@ final _ordersSchema = {
   'properties': {
     'quest': _questSchema,
     'penalty': _questSchema,
-    'awakening': _questSchema,
     'movement': {
       'type': 'OBJECT',
       'properties': {
@@ -391,7 +392,6 @@ class GeminiSystemBrain implements SystemBrain {
         directive: SystemDirective.fromJson(j),
         quest: j['quest'],
         penalty: j['penalty'],
-        awakening: j['awakening'],
         movement: _movement(j['movement']),
       );
     } catch (e) {

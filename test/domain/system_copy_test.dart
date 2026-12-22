@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('all lines non-empty and bracketed', () {
     final lines = [
-      SystemCopy.awakening,
       SystemCopy.questArrived,
       SystemCopy.warning2h,
       SystemCopy.emergency,

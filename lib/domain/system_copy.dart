@@ -11,10 +11,6 @@ class SystemCopy {
   const SystemCopy._();
 
   // Scheduled notifications.
-  static const awakening = SystemLine(
-    '[AWAKENING]',
-    'The morning burner is available. Three minutes. Rise, Player.',
-  );
   static const questArrived = SystemLine(
     '[DAILY QUEST HAS ARRIVED]',
     'Quest: Preparation to Become Strong. Begin with a single set.',
@@ -54,9 +50,6 @@ class SystemCopy {
     'The task is complete. Rewards have been recorded.',
   );
 
-  static const awakeningTitle = '[AWAKENING]';
-  static const awakeningDoneBody =
-      'The body is awake. Rewards have been recorded. The Daily Quest awaits.';
   static const awaitingSystem =
       'The System is preparing the quest. If it is silent by 20:30, the stored quest will be issued.';
   static const retrySystem = 'Summon the System';
@@ -96,6 +89,15 @@ class SystemCopy {
   static const begin = 'Begin';
   static const beginPenalty = 'Enter the Penalty Zone';
   static const continueQuest = 'Continue';
+  static const resumeQuest = 'Resume';
+  static const pauseForLater = 'Pause for later';
+  static const tiredButton = "I'm tired: short version";
+  static String tiredAgain(String date) => 'Tired is available again $date';
+  static String morningBlock(int minutes) => 'Morning block · ~$minutes min';
+  static const morningBlockHint =
+      'Do it now and the evening is shorter. Optional.';
+  static String progressLine(int percent, int minutes) =>
+      "$percent% of today's quest done · ~$minutes min left";
   static const fatigued = "I'm fatigued";
   static const emergencyButton = 'Emergency Quest';
   static const appealTitle = '[SPEAK TO THE SYSTEM]';
@@ -110,7 +112,6 @@ class SystemCopy {
   static const restDayTitle = '[REST DAY]';
   static const restDayBody =
       'The day is excused. No penalty. The streak is held.';
-  static const awakeningChip = 'Awakening ritual';
   static const restChip = 'Rest check-in';
   static const setComplete = 'Set complete';
   static const finishQuest = 'Complete quest';
@@ -220,7 +221,6 @@ class SystemCopy {
   static String firstClear(String name, String value) =>
       '[FIRST CLEAR] $name $value';
   static const settingsTitle = '[SETTINGS]';
-  static const awakeningToggle = 'Awakening reminder';
   static const waterTitle = '[HYDRATION]';
   static const undo = 'Undo';
   static const dietTitle = '[DIET]';
@@ -294,6 +294,11 @@ class SystemCopy {
         '[SYSTEM] The System is listening. Wait.',
     'No appeal to follow up': '[SYSTEM] There is nothing to add to.',
     'Already followed up': '[SYSTEM] You have had your word.',
+    'Tired opens at 17:00': '[SYSTEM] The Tired option opens at 17:00.',
+    'Reduced days used up: 2 per 7 days':
+        '[SYSTEM] Two reduced days this week. Finish the quest in full.',
+    'The Hunter Assessment cannot be reduced':
+        '[SYSTEM] The Hunter Assessment cannot be shortened.',
     'The System is preparing the quest':
         '[SYSTEM] The quest is not yet issued. Wait.',
   };

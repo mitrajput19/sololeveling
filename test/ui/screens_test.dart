@@ -69,6 +69,7 @@ void main() {
     SystemNotifier notifier = const NoopSystemNotifier(),
     SystemBrain? brain,
     void Function(MemoryRepository)? seed,
+    DateTime? at,
   }) async {
     tester.view.physicalSize = const Size(900, 2400);
     tester.view.devicePixelRatio = 1;
@@ -93,7 +94,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          clockProvider.overrideWithValue(FixedClock(now)),
+          clockProvider.overrideWithValue(FixedClock(at ?? now)),
           repositoryProvider.overrideWithValue(repo),
           libraryProvider.overrideWith((ref) async => lib),
           notificationServiceProvider.overrideWithValue(notifier),
@@ -190,6 +191,76 @@ void main() {
     await tapText(tester, SystemCopy.restSkip);
     expect(find.text(SystemCopy.setOf(1, n)), findsNothing);
     expect(find.text(SystemCopy.setOf(2, n)), findsOneWidget);
+  });
+
+  group('flexible day', () {
+    testWidgets('morning block shown before noon, not after', (tester) async {
+      await pumpApp(tester, (p) => p);
+      expect(find.byKey(const ValueKey('morning-block')), findsOneWidget);
+      expect(find.text(SystemCopy.tiredButton), findsNothing);
+    });
+
+    testWidgets('pause during rest: Home shows progress, Resume, no timer', (
+      tester,
+    ) async {
+      final rec = RecNotifier();
+      await pumpApp(tester, (p) => p, notifier: rec);
+      await tapText(tester, SystemCopy.begin);
+      await tapText(tester, SystemCopy.setComplete);
+      expect(find.text(SystemCopy.restTitle), findsOneWidget);
+      await tapText(tester, SystemCopy.pauseForLater);
+      expect(find.byType(QuestRunnerScreen), findsNothing);
+      expect(rec.log, contains('cancel'));
+      expect(find.textContaining("% of today's quest done"), findsOneWidget);
+      expect(find.text(SystemCopy.resumeQuest), findsOneWidget);
+      expect(find.byKey(const ValueKey('morning-block')), findsNothing);
+      await tapText(tester, SystemCopy.resumeQuest);
+      expect(find.byType(QuestRunnerScreen), findsOneWidget);
+      expect(find.text(SystemCopy.restTitle), findsNothing);
+    });
+
+    testWidgets('tired button appears from 17:00 and shortens the quest', (
+      tester,
+    ) async {
+      await pumpApp(tester, (p) => p, at: DateTime(2026, 11, 28, 18));
+      expect(find.byKey(const ValueKey('morning-block')), findsNothing);
+      await tapText(tester, SystemCopy.tiredButton);
+      expect(find.byType(QuestRunnerScreen), findsOneWidget);
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(QuestRunnerScreen)),
+      );
+      final v = c.read(gameControllerProvider).value!;
+      expect(v.today.path, DayPath.tired);
+      expect(v.activeQuest!.estimatedMinutes, inInclusiveRange(15, 20));
+    });
+
+    testWidgets('tired button disabled with the date when the cap is used', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        (p) => p,
+        at: DateTime(2026, 11, 28, 18),
+        seed: (r) {
+          for (final back in [1, 3]) {
+            r.days[LocalDate(2026, 11, 28).addDays(-back)] = DayRecord(
+              date: LocalDate(2026, 11, 28).addDays(-back),
+              timeZone: 'UTC',
+              outcome: DayOutcome.clearedFatigued,
+              path: DayPath.tired,
+            );
+          }
+        },
+      );
+      final label = SystemCopy.tiredAgain('2026-12-02');
+      expect(find.text(label), findsOneWidget);
+      expect(
+        tester
+            .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, label))
+            .onPressed,
+        isNull,
+      );
+    });
   });
 
   group('rest timer', () {
@@ -514,13 +585,6 @@ void main() {
     await tapText(tester, SystemCopy.navStats);
     expect(find.byKey(const Key('add-str')), findsNothing);
     expect(find.text(SystemCopy.confirm), findsNothing);
-  });
-
-  testWidgets('awakening chip hidden after completion', (tester) async {
-    await pumpApp(tester, (p) => p);
-    expect(find.text(SystemCopy.awakeningChip), findsOneWidget);
-    await tapText(tester, SystemCopy.awakeningChip);
-    expect(find.text(SystemCopy.awakeningChip), findsNothing);
   });
 
   testWidgets('level-up overlay appears after a finish that levels up', (

@@ -12,6 +12,7 @@ import 'package:arise/domain/rollover.dart';
 import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/assessment.dart';
+import 'package:arise/domain/day_paths.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/services/health_service.dart';
 import 'package:arise/domain/wellness.dart';
@@ -396,17 +397,6 @@ class GameController extends AsyncNotifier<GameView> {
         if (q != null) rec = rec.copyWith(penaltyQuest: q);
       }
     }
-    if (!rec.awakeningDone && !pastAiCutoff(_now())) {
-      final a = parseAiQuest(
-        orders.awakening,
-        kind: QuestKind.awakening,
-        focus: Focus.recovery,
-        baseXp: rewardXp(QuestKind.awakening, streak: _player.streak),
-      );
-      if (a != null && a.estimatedMinutes <= maxAwakeningMinutes) {
-        rec = rec.copyWith(awakeningQuest: a);
-      }
-    }
     await _saveToday(rec);
     // A target already passed today pays at once.
     if (_healthDate == _today.date) await _payMovement();
@@ -425,7 +415,6 @@ class GameController extends AsyncNotifier<GameView> {
     ),
     'stats': _player.stats.toJson(),
     'titles': _player.titles.toList(),
-    'awakeningDoneToday': _today.awakeningDone,
     ...await _healthContext(),
   };
 
@@ -537,8 +526,7 @@ class GameController extends AsyncNotifier<GameView> {
     // the penalty may be started (the day's logged sets are never replaced).
     if (_today.quest?.kind == QuestKind.assessment &&
         kind != QuestKind.assessment &&
-        kind != QuestKind.penalty &&
-        kind != QuestKind.awakening) {
+        kind != QuestKind.penalty) {
       throw StateError('The Hunter Assessment is due: start it first');
     }
     switch (kind) {
@@ -594,6 +582,34 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
+  /// "Pause for later": progress is already saved per set. The set on
+  /// screen (started, not logged) is un-started so a later resume times it
+  /// afresh instead of counting the break.
+  Future<void> pauseQuest() => _serial(_pauseQuest);
+
+  Future<void> _pauseQuest() async {
+    await _sync();
+    final active = _active;
+    if (active == null) return;
+    if (!active.sets.any((s) => !s.done && s.startedAt != null)) return;
+    final sets = [
+      for (final s in active.sets)
+        s.done || s.startedAt == null
+            ? s
+            : s.copyWith(startedAt: null, restTakenSeconds: null),
+    ];
+    final plan = active.copyWith(sets: sets);
+    await _saveToday(
+      _inPenalty
+          ? _today.copyWith(penaltyQuest: plan)
+          : _today.copyWith(quest: plan),
+    );
+    _emit();
+  }
+
+  /// A longer gap than this between sets is a break, not a rest.
+  static const _maxRestSeconds = 30 * 60;
+
   /// Marks set [index] as started now and records the rest taken since the
   /// previous set finished.
   Future<void> startSet(int index) => _serial(() => _startSet(index));
@@ -616,7 +632,8 @@ class GameController extends AsyncNotifier<GameView> {
     final sets = [...active.sets];
     sets[index] = sets[index].copyWith(
       startedAt: now,
-      restTakenSeconds: prev == null
+      restTakenSeconds:
+          prev == null || now.difference(prev).inSeconds > _maxRestSeconds
           ? null
           : now.difference(prev).inSeconds.clamp(0, 1 << 30),
     );
@@ -814,6 +831,9 @@ class GameController extends AsyncNotifier<GameView> {
         outcome: outcome,
         finishedAt: now,
         quest: quest,
+        path:
+            _today.path ??
+            (kind == QuestKind.assessment ? DayPath.assessment : DayPath.full),
         // Penalty still owed: free startedAt so the penalty can be started.
         startedAt: pending ? null : _today.startedAt,
       ),
@@ -884,13 +904,20 @@ class GameController extends AsyncNotifier<GameView> {
       // The code-side guardrail: a third excuse in 7 days becomes reduced.
       // An excuse stays excused even while a penalty is owed: the penalty
       // carries over to the next day that is not excused.
-      final outcome = enforceExcuseLimit(reply.outcome, _days, date);
+      // Reduced shares one cap with tired and walk: past it, the quest stands.
+      var outcome = enforceExcuseLimit(reply.outcome, _days, date);
+      if (outcome == AppealOutcome.reduced && !reducedAvailable(_days, date)) {
+        outcome = AppealOutcome.denied;
+      }
       final now = _now();
       var rec = _today;
       if (outcome == AppealOutcome.excused) {
         rec = rec.copyWith(outcome: DayOutcome.excused, finishedAt: now);
       } else if (outcome == AppealOutcome.reduced) {
-        rec = rec.copyWith(quest: await _reducedQuest(reply.quest, rec));
+        rec = rec.copyWith(
+          quest: await _reducedQuest(reply.quest, rec),
+          path: DayPath.reduced,
+        );
       }
       final appeal = Appeal(
         text: t,
@@ -952,12 +979,76 @@ class GameController extends AsyncNotifier<GameView> {
     });
   }
 
+  // ---------------------------------------------------------------- tired
+
+  /// Minutes for the Tired path.
+  static const tiredMinutes = (15, 20);
+
+  /// One-tap "Tired": from 17:00, the undone sets become a 15-20 minute
+  /// version. Sets already logged (e.g. a morning block) stay. Clears the day
+  /// for the streak at half XP. Shares the reduced cap (2 per rolling 7 days)
+  /// with walk and appeal-reduced days. Never on assessment days.
+  Future<void> useTired() => _serial(_useTired);
+
+  Future<void> _useTired() async {
+    await _sync();
+    final now = _now();
+    final rec = _today;
+    final quest = rec.quest;
+    if (quest == null) throw StateError('No quest to reduce');
+    if (rec.outcome != null) throw StateError('Today is already cleared');
+    if (quest.kind == QuestKind.assessment) {
+      throw StateError('The Hunter Assessment cannot be reduced');
+    }
+    if (_inPenalty) throw StateError('Penalty Zone: clear the penalty first');
+    if (!tiredWindowOpen(now)) throw StateError('Tired opens at 17:00');
+    if (rec.path != null && rec.path != DayPath.full) {
+      throw StateError('Today already uses a reduced path');
+    }
+    if (!reducedAvailable(_days, rec.date)) {
+      throw StateError('Reduced days used up: 2 per 7 days');
+    }
+    final kept = [
+      for (final s in quest.sets)
+        if (s.done) s,
+    ];
+    if (kept.length == quest.sets.length) {
+      throw StateError('Nothing left to reduce');
+    }
+    final reduced = await _reducedQuest(null, rec, range: tiredMinutes);
+    // The slow part is over: re-check nothing moved while it ran.
+    if (_today.outcome != null || _today.date != rec.date) {
+      throw StateError('Today is already cleared');
+    }
+    final plan = QuestPlan(
+      kind: QuestKind.fatigued,
+      focus: quest.focus,
+      sets: [...kept, ...reduced.sets],
+      estimatedMinutes: estimateMinutes(
+        QuestPlan(
+          kind: QuestKind.fatigued,
+          focus: quest.focus,
+          sets: [...kept, ...reduced.sets],
+          estimatedMinutes: 0,
+        ),
+      ),
+      xp: reduced.xp,
+    );
+    await _saveToday(_today.copyWith(quest: plan, path: DayPath.tired));
+    await _reschedule();
+    _emit();
+  }
+
   /// Minutes for a reduced quest.
   static const reducedMinutes = (10, 20);
 
   /// The AI's shorter quest when it parses (10-20 min, 2+ exercises, 4+
   /// sets), else the built-in emergency circuit. Counts as a full clear.
-  Future<QuestPlan> _reducedQuest(Object? raw, DayRecord rec) async {
+  Future<QuestPlan> _reducedQuest(
+    Object? raw,
+    DayRecord rec, {
+    (int, int) range = reducedMinutes,
+  }) async {
     final base = rec.quest;
     final focus = base?.focus ?? _focus(rec.date);
     final xp = rewardXp(QuestKind.normal, streak: _player.streak) ~/ 2;
@@ -971,8 +1062,8 @@ class GameController extends AsyncNotifier<GameView> {
     );
     final lib = await _lib();
     if (ai != null &&
-        ai.estimatedMinutes >= reducedMinutes.$1 &&
-        ai.estimatedMinutes <= reducedMinutes.$2) {
+        ai.estimatedMinutes >= range.$1 &&
+        ai.estimatedMinutes <= range.$2) {
       return QuestPlan(
         kind: ai.kind,
         focus: ai.focus,
@@ -981,7 +1072,7 @@ class GameController extends AsyncNotifier<GameView> {
         xp: xp,
       );
     }
-    // Built-in: the emergency circuit, repeated until it lasts 10+ minutes.
+    // Built-in: the emergency circuit, repeated until it lasts the minimum.
     final short = _build(QuestKind.emergency, lib, rec.date);
     final round = short.sets.take(3).toList();
     var plan = QuestPlan(
@@ -991,7 +1082,7 @@ class GameController extends AsyncNotifier<GameView> {
       estimatedMinutes: 0,
       xp: xp,
     );
-    // Grow round by round to at least 10 minutes, never past 20.
+    // Grow round by round to at least the minimum, never past the maximum.
     var rounds = 1;
     int minutesFor(int r) => estimateMinutes(
       QuestPlan(
@@ -1002,8 +1093,8 @@ class GameController extends AsyncNotifier<GameView> {
       ),
     );
     while (rounds < 12 &&
-        minutesFor(rounds) < reducedMinutes.$1 &&
-        minutesFor(rounds + 1) <= reducedMinutes.$2) {
+        minutesFor(rounds) < range.$1 &&
+        minutesFor(rounds + 1) <= range.$2) {
       rounds++;
     }
     final sets = [for (var i = 0; i < rounds; i++) ...round];
@@ -1014,37 +1105,6 @@ class GameController extends AsyncNotifier<GameView> {
       estimatedMinutes: minutesFor(rounds),
       xp: xp,
     );
-  }
-
-  /// [done] is the awakening with its sets logged; they feed the records.
-  Future<void> completeAwakening({QuestPlan? done}) =>
-      _serial(() => _completeAwakening(done));
-
-  Future<void> _completeAwakening(QuestPlan? done) async {
-    await _sync();
-    if (_today.awakeningDone) throw StateError('Awakening already done');
-    final lib = await _lib();
-    final records = done == null
-        ? _player.records
-        : applyQuest(
-            _player.records,
-            done,
-            _today.date,
-            (s) => exerciseName(s, lib),
-          );
-    final p = _player.copyWith(
-      records: records,
-      totalXp:
-          _player.totalXp +
-          rewardXp(QuestKind.awakening, streak: _player.streak),
-    );
-    await _commit(
-      _player,
-      p,
-      _today.copyWith(awakeningDone: true),
-      extraEvents: _recordEventStrings(_player.records, records),
-    );
-    _emit();
   }
 
   // ------------------------------------------------- body, diet and water

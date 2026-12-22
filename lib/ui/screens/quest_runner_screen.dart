@@ -231,6 +231,24 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
     if (rest > 0) setState(() => _beginRest(rest, index + 1));
   }
 
+  /// Saves and leaves; the quest stays open on Home to resume later.
+  Future<void> _pauseForLater() async {
+    if (_busy) return;
+    _timer?.cancel();
+    _timer = null;
+    _countTicker?.cancel();
+    _countTicker = null;
+    setState(_clearRest);
+    setState(() => _busy = true);
+    final ok = await runAction(
+      context,
+      () => ref.read(gameControllerProvider.notifier).pauseQuest(),
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) Navigator.of(context).pop();
+  }
+
   Future<void> _finish(QuestPlan quest) async {
     if (_busy) return;
     setState(_clearRest);
@@ -454,6 +472,11 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
           ),
         if (canFinish) ...[
           const SizedBox(height: AriseSpace.sm),
+          OutlinedButton(
+            key: const ValueKey('pause-later'),
+            onPressed: _busy ? null : _pauseForLater,
+            child: const Text(SystemCopy.pauseForLater),
+          ),
           TextButton(
             onPressed: _busy ? null : () => _finish(quest),
             child: const Text(SystemCopy.endEarly),
@@ -537,6 +560,11 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
         ),
         if (quest.sets.any((s) => s.done)) ...[
           const SizedBox(height: AriseSpace.sm),
+          OutlinedButton(
+            key: const ValueKey('pause-later'),
+            onPressed: _busy ? null : _pauseForLater,
+            child: const Text(SystemCopy.pauseForLater),
+          ),
           TextButton(
             onPressed: _busy ? null : () => _finish(quest),
             child: const Text(SystemCopy.endEarly),
