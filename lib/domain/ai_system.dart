@@ -7,6 +7,9 @@ import 'package:arise/domain/system_directive.dart';
 // The only two limits the AI System cannot break.
 const int maxAiQuestMinutes = 90;
 
+/// The morning Awakening must fit in this many minutes.
+const int maxAwakeningMinutes = 10;
+
 /// Direct core/ab work is refused by name, whatever the AI says.
 const _coreWords = [
   'crunch',
@@ -145,7 +148,12 @@ QuestPlan? parseAiQuest(
 
 /// Everything the AI System sends for one day.
 class DailyOrders {
-  const DailyOrders({required this.directive, this.quest, this.penalty});
+  const DailyOrders({
+    required this.directive,
+    this.quest,
+    this.penalty,
+    this.awakening,
+  });
 
   /// Messages (brief, warnings) and legacy tuning knobs.
   final SystemDirective directive;
@@ -153,6 +161,9 @@ class DailyOrders {
   /// Raw quest JSON, parsed by the controller with the day's kind/focus.
   final Object? quest;
   final Object? penalty;
+
+  /// Raw morning Awakening JSON (10 minutes or less).
+  final Object? awakening;
 }
 
 class RankVerdict {

@@ -107,6 +107,9 @@ Read the Player record (JSON) and issue today's orders.
   (recovery: 3 and 6).
 - penalty: only if penaltyOwed is true; otherwise omit it. A conditioning
   circuit, harsher with each recent miss.
+- awakening: 10 minutes or less (minutes <= 10), vary daily, progress from
+  exercises records (reuse exact names, raise reps or seconds when the last
+  session met target). Same shape as quest, at least 3 different exercises.
 - brief: one or two sentences for today's quest card, referencing the
   record concretely.
 - warnings: replacement texts for today's reminders, escalating
@@ -173,6 +176,7 @@ final _ordersSchema = {
   'properties': {
     'quest': _questSchema,
     'penalty': _questSchema,
+    'awakening': _questSchema,
     'brief': {'type': 'STRING'},
     'warnings': {
       'type': 'OBJECT',
@@ -342,6 +346,7 @@ class GeminiSystemBrain implements SystemBrain {
         directive: SystemDirective.fromJson(j),
         quest: j['quest'],
         penalty: j['penalty'],
+        awakening: j['awakening'],
       );
     } catch (e) {
       debugPrint('System brain (orders) failed: $e');

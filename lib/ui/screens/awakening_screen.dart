@@ -17,16 +17,18 @@ class AwakeningScreen extends ConsumerStatefulWidget {
   const AwakeningScreen({super.key});
 
   static Future<void> open(BuildContext context, WidgetRef ref) async {
-    final done = await Navigator.of(context).push<bool>(
+    final done = await Navigator.of(context).push<m.QuestPlan>(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => const AwakeningScreen(),
       ),
     );
-    if (done == true && context.mounted) {
+    if (done != null && context.mounted) {
       if (await runAction(
             context,
-            ref.read(gameControllerProvider.notifier).completeAwakening,
+            () => ref
+                .read(gameControllerProvider.notifier)
+                .completeAwakening(done: done),
           ) &&
           context.mounted) {
         await presentEvents(context, ref);
@@ -40,6 +42,8 @@ class AwakeningScreen extends ConsumerStatefulWidget {
 
 class _AwakeningScreenState extends ConsumerState<AwakeningScreen> {
   int _index = 0;
+  m.QuestPlan? _quest;
+  final _loggedSets = <m.ExerciseSet>[];
   int? _remaining; // seconds left on a running timer
   Timer? _timer;
 
@@ -66,6 +70,16 @@ class _AwakeningScreenState extends ConsumerState<AwakeningScreen> {
 
   void _next() {
     _timer?.cancel();
+    final sets = _quest?.sets;
+    if (sets != null && _index < sets.length) {
+      final s = sets[_index];
+      _loggedSets.add(
+        s.copyWith(
+          loggedReps: s.targetReps,
+          loggedSeconds: s.targetReps == null ? s.targetSeconds : null,
+        ),
+      );
+    }
     setState(() {
       _index++;
       _remaining = null;
@@ -80,12 +94,11 @@ class _AwakeningScreenState extends ConsumerState<AwakeningScreen> {
     if (lib == null || player == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    final sets = buildQuest(
-      m.QuestKind.awakening,
-      player,
-      m.Focus.recovery,
-      lib,
-    ).sets;
+    final today = ref.watch(gameControllerProvider).value?.today;
+    final quest = _quest ??=
+        today?.awakeningQuest ??
+        buildQuest(m.QuestKind.awakening, player, m.Focus.recovery, lib);
+    final sets = quest.sets;
     final finished = _index >= sets.length;
 
     return Scaffold(
@@ -102,7 +115,9 @@ class _AwakeningScreenState extends ConsumerState<AwakeningScreen> {
                   const SystemMessage(SystemCopy.awakeningDoneBody),
                   const SizedBox(height: AriseSpace.xl),
                   FilledButton(
-                    onPressed: () => Navigator.of(context).pop(true),
+                    onPressed: () => Navigator.of(
+                      context,
+                    ).pop(quest.copyWith(sets: List.of(_loggedSets))),
                     child: const Text(SystemCopy.acknowledge),
                   ),
                 ],

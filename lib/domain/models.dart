@@ -349,6 +349,7 @@ class DayRecord {
     this.awakeningDone = false,
     this.restCheckIn = false,
     this.directive,
+    this.awakeningQuest,
   });
 
   factory DayRecord.fromJson(Map<String, dynamic> j) => DayRecord(
@@ -375,6 +376,11 @@ class DayRecord {
             Map<String, dynamic>.from(j['directive'] as Map),
           )
         : null,
+    awakeningQuest: j['awakeningQuest'] is Map
+        ? QuestPlan.fromJson(
+            Map<String, dynamic>.from(j['awakeningQuest'] as Map),
+          )
+        : null,
   );
 
   final LocalDate date;
@@ -391,6 +397,9 @@ class DayRecord {
   /// The AI System's orders for this day (null: rule-based day).
   final SystemDirective? directive;
 
+  /// The System's chosen morning Awakening (null: built-in template).
+  final QuestPlan? awakeningQuest;
+
   DayRecord copyWith({
     LocalDate? date,
     Object? outcome = _unset,
@@ -403,6 +412,7 @@ class DayRecord {
     bool? awakeningDone,
     bool? restCheckIn,
     Object? directive = _unset,
+    Object? awakeningQuest = _unset,
   }) => DayRecord(
     date: date ?? this.date,
     outcome: identical(outcome, _unset) ? this.outcome : outcome as DayOutcome?,
@@ -423,6 +433,9 @@ class DayRecord {
     directive: identical(directive, _unset)
         ? this.directive
         : directive as SystemDirective?,
+    awakeningQuest: identical(awakeningQuest, _unset)
+        ? this.awakeningQuest
+        : awakeningQuest as QuestPlan?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -437,6 +450,7 @@ class DayRecord {
     'awakeningDone': awakeningDone,
     'restCheckIn': restCheckIn,
     'directive': directive?.toJson(),
+    'awakeningQuest': awakeningQuest?.toJson(),
   };
 
   @override
@@ -452,11 +466,13 @@ class DayRecord {
       other.timeZone == timeZone &&
       other.awakeningDone == awakeningDone &&
       other.restCheckIn == restCheckIn &&
-      other.directive == directive;
+      other.directive == directive &&
+      other.awakeningQuest == awakeningQuest;
 
   @override
   int get hashCode => Object.hash(
     directive,
+    awakeningQuest,
     date,
     outcome,
     quest,

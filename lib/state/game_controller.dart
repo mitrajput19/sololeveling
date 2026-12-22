@@ -294,6 +294,17 @@ class GameController extends AsyncNotifier<GameView> {
         if (q != null) rec = rec.copyWith(penaltyQuest: q);
       }
     }
+    if (!rec.awakeningDone && !pastAiCutoff(_now())) {
+      final a = parseAiQuest(
+        orders.awakening,
+        kind: QuestKind.awakening,
+        focus: Focus.recovery,
+        baseXp: rewardXp(QuestKind.awakening, streak: _player.streak),
+      );
+      if (a != null && a.estimatedMinutes <= maxAwakeningMinutes) {
+        rec = rec.copyWith(awakeningQuest: a);
+      }
+    }
     await _saveToday(rec);
     await _reschedule();
     _emit();
@@ -741,18 +752,35 @@ class GameController extends AsyncNotifier<GameView> {
     );
   }
 
-  Future<void> completeAwakening() => _serial(() => _completeAwakening());
+  /// [done] is the awakening with its sets logged; they feed the records.
+  Future<void> completeAwakening({QuestPlan? done}) =>
+      _serial(() => _completeAwakening(done));
 
-  Future<void> _completeAwakening() async {
+  Future<void> _completeAwakening(QuestPlan? done) async {
     await _sync();
     if (_today.awakeningDone) throw StateError('Awakening already done');
+    final lib = await _lib();
+    final records = done == null
+        ? _player.records
+        : applyQuest(
+            _player.records,
+            done,
+            _today.date,
+            (s) => exerciseName(s, lib),
+          );
     final p = _player.copyWith(
+      records: records,
       totalXp:
           _player.totalXp +
           rewardXp(QuestKind.awakening, streak: _player.streak),
       stats: _player.stats.add(StatType.sen, 1),
     );
-    await _commit(_player, p, _today.copyWith(awakeningDone: true));
+    await _commit(
+      _player,
+      p,
+      _today.copyWith(awakeningDone: true),
+      extraEvents: _recordEventStrings(_player.records, records),
+    );
     _emit();
   }
 

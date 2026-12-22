@@ -201,6 +201,101 @@ void main() {
       expect(p.stats.agi, 5 + 1);
     });
 
+    final awk = {
+      'sets': [
+        for (final n in ['Jumping Jack', 'Push-Up', 'Bodyweight Squat'])
+          for (var i = 0; i < 2; i++)
+            {'name': n, 'reps': 10, 'restSeconds': 10},
+      ],
+      'minutes': 8,
+      'xp': 10,
+    };
+
+    test('System chooses the awakening and its sets feed records', () async {
+      final repo = MemoryRepository();
+      final c = make(
+        repo,
+        FixedClock(day1),
+        null,
+        FakeBrain(
+          DailyOrders(
+            directive: const SystemDirective(),
+            quest: aiQuest,
+            awakening: awk,
+          ),
+        ),
+      );
+      await view(c);
+      await settle();
+      final v = await view(c);
+      final aq = v.today.awakeningQuest!;
+      expect(aq.kind, QuestKind.awakening);
+      expect(aq.sets.map((s) => s.name).toSet().length, 3);
+      final done = aq.copyWith(
+        sets: [for (final s in aq.sets) s.copyWith(loggedReps: 12)],
+      );
+      await ctl(c).completeAwakening(done: done);
+      final p = (await view(c)).player;
+      expect(p.records[exerciseKey('Push-Up')]?.bestValue, 12);
+    });
+
+    test('invalid or core-only awakening keeps the fallback', () async {
+      final c = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        null,
+        FakeBrain(
+          DailyOrders(
+            directive: const SystemDirective(),
+            awakening: {
+              'sets': [
+                for (final n in ['Crunch', 'Plank', 'Sit-Up'])
+                  {'name': n, 'reps': 10},
+              ],
+              'minutes': 5,
+              'xp': 10,
+            },
+          ),
+        ),
+      );
+      await view(c);
+      await settle();
+      expect((await view(c)).today.awakeningQuest, isNull);
+    });
+
+    test('awakening over 10 minutes is rejected', () async {
+      final c = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        null,
+        FakeBrain(
+          DailyOrders(
+            directive: const SystemDirective(),
+            awakening: {...awk, 'minutes': 25},
+          ),
+        ),
+      );
+      await view(c);
+      await settle();
+      expect((await view(c)).today.awakeningQuest, isNull);
+    });
+
+    test('awakening is not replaced once done', () async {
+      final repo = MemoryRepository();
+      final brain = FakeBrain(
+        DailyOrders(directive: const SystemDirective(), awakening: awk),
+      );
+      final probe = make(repo, FixedClock(day1), null, FakeBrain(null));
+      final today = (await view(probe)).today;
+      await repo.saveDay(today.copyWith(awakeningDone: true));
+      final c = make(repo, FixedClock(day1), null, brain);
+      await view(c);
+      await settle();
+      final v = await view(c);
+      expect(v.today.awakeningDone, isTrue);
+      expect(v.today.awakeningQuest, isNull);
+    });
+
     test('silent System: quest waits until 20:30, then fallback', () async {
       final clock = FixedClock(day1); // 10:00
       final brain = FakeBrain(null);

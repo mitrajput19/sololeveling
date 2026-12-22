@@ -163,6 +163,8 @@ void main() {
     await brain.rankReview({});
     expect(bodies[0], contains('Reuse the exact name'));
     expect(bodies[0], contains('No cheerleading'));
+    expect(bodies[0], contains('awakening: 10 minutes or less'));
+    expect(bodies[0], contains('vary daily'));
     expect(bodies[1], contains('Judge by exercises records'));
   });
 }
