@@ -3,6 +3,7 @@ import 'package:arise/services/notification_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  notificationIdScopeTests();
   const start = LocalDate(2026, 11, 28);
 
   test('6 messages per day with awakening, 5 without', () {
@@ -63,5 +64,18 @@ void main() {
     );
     expect(m.map((e) => e.id).toSet().length, m.length);
     expect(m.every((e) => e.id > 0 && e.id < 2147483647), isTrue);
+  });
+}
+
+void notificationIdScopeTests() {
+  test('reschedule cancels only day-message ids, not rest-end or water', () {
+    final ids = dayMessageIds([
+      200000,
+      200005,
+      NotificationService.restEndId,
+      NotificationService.waterBaseId,
+      NotificationService.waterBaseId + 3,
+    ]);
+    expect(ids, [200000, 200005]);
   });
 }

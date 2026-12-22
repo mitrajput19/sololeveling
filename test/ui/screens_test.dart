@@ -278,6 +278,33 @@ void main() {
     });
   });
 
+  testWidgets('cancelled Monarch km prompt keeps the rest panel', (
+    tester,
+  ) async {
+    final rec = RecNotifier();
+    await pumpApp(
+      tester,
+      (p) => p.copyWith(rank: Rank.monarch, createdAt: DateTime(2025, 1, 1)),
+      notifier: rec,
+    );
+    await ProviderScope.containerOf(
+      tester.element(find.byType(MainShell)),
+    ).read(gameControllerProvider.notifier).startMonarchTrial();
+    await tester.pumpAndSettle();
+    if (find.text(SystemCopy.acknowledge).evaluate().isNotEmpty) {
+      await tapText(tester, SystemCopy.acknowledge);
+    }
+    await tapText(tester, SystemCopy.continueQuest);
+    await tapText(tester, SystemCopy.setComplete);
+    expect(find.text(SystemCopy.restTitle), findsOneWidget);
+    await tapText(tester, SystemCopy.endEarly);
+    expect(find.text(SystemCopy.walkRunTitle), findsOneWidget);
+    await tapText(tester, SystemCopy.cancel);
+    expect(find.text(SystemCopy.walkRunTitle), findsNothing);
+    expect(find.text(SystemCopy.restTitle), findsOneWidget);
+    expect(rec.log, isNot(contains('cancel')));
+  });
+
   testWidgets('double-tapping Begin pushes exactly one runner route', (
     tester,
   ) async {

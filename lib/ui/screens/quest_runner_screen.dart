@@ -233,21 +233,23 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
         ],
       ),
     );
-    c.dispose();
+    // Not disposed here: the dialog's exit animation still reads it. A bare
+    // controller holds no resources, so GC reclaims it.
     return km;
   }
 
   Future<void> _finish(QuestPlan quest) async {
     if (_busy) return;
-    _clearRest();
     final isMonarch =
         quest.kind == QuestKind.rankTrial &&
         quest.sets.any((s) => s.exerciseId == 'pistol_squat');
     double? km;
     if (isMonarch) {
       km = await _askKm();
-      if (km == null) return;
+      if (km == null) return; // cancelled: rest panel stays untouched
+      if (!mounted) return;
     }
+    setState(_clearRest);
     setState(() => _busy = true);
     final ctl = ref.read(gameControllerProvider.notifier);
     final before = (await ref.read(gameControllerProvider.future)).player;

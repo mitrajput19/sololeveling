@@ -271,8 +271,7 @@ class _WellnessSettings extends ConsumerWidget {
     final reminders = ref.watch(waterRemindersProvider);
 
     void setContainer(int i, WaterContainer c) {
-      final next = [...containers]..[i] = c;
-      ref.read(waterContainersProvider.notifier).set(next);
+      ref.read(waterContainersProvider.notifier).updateContainer(i, c);
     }
 
     Future<void> pick(bool start) async {
@@ -372,13 +371,16 @@ class _ContainerRowState extends State<_ContainerRow> {
   }
 
   void _save() {
-    final name = _name.text.trim();
-    final ml = int.tryParse(_ml.text.trim());
-    if (name.isEmpty || ml == null || ml < 50 || ml > 3000) {
-      // Invalid: put the stored values back.
-      _name.text = widget.container.name;
-      _ml.text = '${widget.container.ml}';
-      return;
+    var name = _name.text.trim();
+    var ml = int.tryParse(_ml.text.trim());
+    // Revert only the invalid field to its stored value.
+    if (name.isEmpty) {
+      name = widget.container.name;
+      _name.text = name;
+    }
+    if (ml == null || ml < 50 || ml > 3000) {
+      ml = widget.container.ml;
+      _ml.text = '$ml';
     }
     final c = WaterContainer(name, ml);
     if (c != widget.container) widget.onChanged(c);

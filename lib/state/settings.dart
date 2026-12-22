@@ -81,6 +81,14 @@ class WaterContainers extends AsyncNotifier<List<WaterContainer>> {
     return defaultWaterContainers;
   }
 
+  /// Replaces one container, reading the latest state at call time so quick
+  /// edits in different rows never overwrite each other.
+  Future<void> updateContainer(int index, WaterContainer c) async {
+    final cur = state.value ?? await future;
+    if (index < 0 || index >= cur.length) return;
+    await set([...cur]..[index] = c);
+  }
+
   Future<void> set(List<WaterContainer> v) async {
     state = AsyncData(v);
     try {

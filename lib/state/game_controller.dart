@@ -1152,6 +1152,8 @@ class GameController extends AsyncNotifier<GameView> {
         WaterEntry(container: container.name, ml: container.ml, at: now),
       ],
     );
+    // Reward is judged against the target at log time; a later quest clear
+    // raising the target (+0.5 L) neither revokes nor re-grants it (intended).
     if (!rec.waterRewarded && waterTotalMl(rec.water) >= _waterTarget(rec)) {
       rec = rec.copyWith(waterRewarded: true);
       final p = _player.copyWith(

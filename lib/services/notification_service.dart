@@ -77,6 +77,11 @@ List<ScheduledMessage> planMessages({
   return out;
 }
 
+/// Ids owned by the day-message planner (everything below the reserved
+/// 900000+ range used by rest-end and water reminders).
+Iterable<int> dayMessageIds(Iterable<int> pendingIds) =>
+    pendingIds.where((id) => id < 900000);
+
 class NotificationService implements SystemNotifier {
   NotificationService({
     this.awakeningEnabled = true,
@@ -179,7 +184,12 @@ class NotificationService implements SystemNotifier {
       awakeningEnabled: awakeningEnabled,
       todayWarnings: todayWarnings,
     );
-    await _plugin.cancelAll();
+    // Only cancel the day-message ids; rest-end and water reminders are
+    // owned elsewhere and must survive a reschedule.
+    final pending = await _plugin.pendingNotificationRequests();
+    for (final id in dayMessageIds(pending.map((p) => p.id))) {
+      await _plugin.cancel(id: id);
+    }
     final now = DateTime.now();
     for (final m in msgs) {
       if (!m.at.isAfter(now)) continue;
