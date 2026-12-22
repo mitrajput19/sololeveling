@@ -119,6 +119,8 @@ Read the Player record (JSON) and issue today's orders.
   session met target). Same shape as quest, at least 3 different exercises.
 - brief: one or two sentences for today's quest card, referencing the
   record concretely.
+- history result "excused" is a rest day the System approved: not a miss and
+  not a clear. Do not count it as either.
 - goal and bodyChecks: the Player is cutting body fat by goal.by. Favour
   conditioning density and full-body work. history diet (protein, noSugar,
   window) and waterMl show how the Player eats and drinks. If waist and
@@ -141,6 +143,8 @@ Perform the weekly rank review.
 - If a rulebook exists, judge strictly by it and do not return a new one.
 - Judge by exercises records, consistency, and the other signals in the
   record. Never by ladder steps.
+- history result "excused" is a rest day the System approved: not a miss and
+  not a clear. Do not count it as either.
 - pastVerdicts are your previous judgements. Stay consistent with them:
   change your verdict only if the record has changed.
 - Return rank: the rank the Player holds after this review (may be the same,

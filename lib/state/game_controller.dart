@@ -414,8 +414,11 @@ class GameController extends AsyncNotifier<GameView> {
     }
   }
 
+  /// An excused day owes nothing: the penalty waits for the next day.
   bool get _inPenalty =>
-      _player.todayStatus == TodayStatus.penaltyZone && !_today.penaltyCleared;
+      _player.todayStatus == TodayStatus.penaltyZone &&
+      !_today.penaltyCleared &&
+      _today.outcome != DayOutcome.excused;
 
   QuestPlan? get _active {
     if (_today.startedAt == null) return null;
@@ -778,84 +781,100 @@ class GameController extends AsyncNotifier<GameView> {
 
   /// Speak to the System. Only before today's quest is started or closed,
   /// once per day. Returns the stored appeal, or null when the System is
-  /// silent (nothing is stored then).
-  Future<Appeal?> appeal(String text) => _serial(() => _appeal(text));
-
-  Future<Appeal?> _appeal(String text) async {
-    await _sync();
+  /// silent (nothing is stored then). The slow AI call runs outside the
+  /// action queue; state is re-validated before anything is saved.
+  Future<Appeal?> appeal(String text) async {
     final t = text.trim();
+    final ctx = await _serial(() async {
+      await _sync();
+      _checkAppealText(t);
+      if (_today.appeal != null) throw StateError('Already spoke today');
+      if (_today.startedAt != null || _today.outcome != null) {
+        throw StateError('Too late to appeal');
+      }
+      return (
+        date: _today.date,
+        context: {
+          ...await _context(_today.quest),
+          'appeal': {'text': t},
+          'excusedLast7Days': excusedInLast7(_days, _today.date),
+        },
+      );
+    });
+    final reply = await ref.read(systemBrainProvider).appeal(ctx.context);
+    if (reply == null) return null;
+    return _serial(() async {
+      if (_today.date != ctx.date) return null;
+      if (_today.appeal != null) throw StateError('Already spoke today');
+      if (_today.startedAt != null || _today.outcome != null) {
+        throw StateError('Too late to appeal');
+      }
+      final date = _today.date;
+      // The code-side guardrail: a third excuse in 7 days becomes reduced.
+      // An excuse stays excused even while a penalty is owed: the penalty
+      // carries over to the next day that is not excused.
+      final outcome = enforceExcuseLimit(reply.outcome, _days, date);
+      final now = _now();
+      var rec = _today;
+      if (outcome == AppealOutcome.excused) {
+        rec = rec.copyWith(outcome: DayOutcome.excused, finishedAt: now);
+      } else if (outcome == AppealOutcome.reduced) {
+        rec = rec.copyWith(quest: await _reducedQuest(reply.quest, rec));
+      }
+      final appeal = Appeal(
+        text: t,
+        reply: reply.reply,
+        outcome: outcome,
+        at: now,
+      );
+      await _saveToday(rec.copyWith(appeal: appeal));
+      await _reschedule();
+      _emit();
+      return appeal;
+    });
+  }
+
+  void _checkAppealText(String t) {
     if (t.isEmpty) throw StateError('Say what is happening');
     if (t.length > maxAppealLength) throw StateError('Appeal too long');
-    if (_today.appeal != null) throw StateError('Already spoke today');
-    if (_today.startedAt != null || _today.outcome != null) {
-      throw StateError('Too late to appeal');
-    }
-    final date = _today.date;
-    final reply = await ref.read(systemBrainProvider).appeal({
-      ...await _context(_today.quest),
-      'appeal': {'text': t},
-      'excusedLast7Days': excusedInLast7(_days, date),
-    });
-    if (reply == null) return null;
-    if (_today.date != date ||
-        _today.appeal != null ||
-        _today.startedAt != null ||
-        _today.outcome != null) {
-      return null;
-    }
-    var outcome = enforceExcuseLimit(reply.outcome, _days, date);
-    // The penalty is owed whatever happens: no rest day while it stands.
-    if (outcome == AppealOutcome.excused && _inPenalty) {
-      outcome = AppealOutcome.reduced;
-    }
-    final now = _now();
-    var rec = _today;
-    if (outcome == AppealOutcome.excused) {
-      rec = rec.copyWith(outcome: DayOutcome.excused, finishedAt: now);
-    } else if (outcome == AppealOutcome.reduced) {
-      rec = rec.copyWith(quest: await _reducedQuest(reply.quest, rec));
-    }
-    final appeal = Appeal(
-      text: t,
-      reply: reply.reply,
-      outcome: outcome,
-      at: now,
-    );
-    await _saveToday(rec.copyWith(appeal: appeal));
-    await _reschedule();
-    _emit();
-    return appeal;
   }
 
   /// One follow-up to today's appeal. The ruling stands; the System answers.
-  Future<Appeal?> appealFollowUp(String text) =>
-      _serial(() => _appealFollowUp(text));
-
-  Future<Appeal?> _appealFollowUp(String text) async {
-    await _sync();
+  Future<Appeal?> appealFollowUp(String text) async {
     final t = text.trim();
-    if (t.isEmpty) throw StateError('Say what is happening');
-    if (t.length > maxAppealLength) throw StateError('Appeal too long');
-    final a = _today.appeal;
-    if (a == null) throw StateError('No appeal to follow up');
-    if (a.followUp != null) throw StateError('Already followed up');
-    final date = _today.date;
-    final reply = await ref.read(systemBrainProvider).appeal({
-      ...await _context(_today.quest),
-      'appeal': {
-        'text': a.text,
-        'outcome': a.outcome.name,
-        'reply': a.reply,
-        'followUp': t,
-      },
-      'excusedLast7Days': excusedInLast7(_days, date),
+    final prep = await _serial(() async {
+      await _sync();
+      _checkAppealText(t);
+      final a = _today.appeal;
+      if (a == null) throw StateError('No appeal to follow up');
+      if (a.followUp != null) throw StateError('Already followed up');
+      return (
+        date: _today.date,
+        appeal: a,
+        context: {
+          ...await _context(_today.quest),
+          'appeal': {
+            'text': a.text,
+            'outcome': a.outcome.name,
+            'reply': a.reply,
+            'followUp': t,
+          },
+          'excusedLast7Days': excusedInLast7(_days, _today.date),
+        },
+      );
     });
+    final reply = await ref.read(systemBrainProvider).appeal(prep.context);
     if (reply == null) return null;
-    if (_today.date != date || _today.appeal != a) return null;
-    final next = a.withFollowUp(t, reply.reply);
-    await _saveToday(_today.copyWith(appeal: next));
-    _emit();
-    return next;
+    return _serial(() async {
+      if (_today.date != prep.date) return null;
+      final a = _today.appeal;
+      if (a == null || a != prep.appeal) return null;
+      if (a.followUp != null) throw StateError('Already followed up');
+      final next = a.withFollowUp(t, reply.reply);
+      await _saveToday(_today.copyWith(appeal: next));
+      _emit();
+      return next;
+    });
   }
 
   /// Minutes for a reduced quest.
@@ -898,7 +917,7 @@ class GameController extends AsyncNotifier<GameView> {
       estimatedMinutes: 0,
       xp: xp,
     );
-    for (var r = 1; r < 8; r++) {
+    for (var r = 1; r <= 12; r++) {
       plan = QuestPlan(
         kind: plan.kind,
         focus: plan.focus,

@@ -87,7 +87,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final today = v.today;
     final now = ref.read(clockProvider).now();
     final inPenalty =
-        p.todayStatus == TodayStatus.penaltyZone && !today.penaltyCleared;
+        p.todayStatus == TodayStatus.penaltyZone &&
+        !today.penaltyCleared &&
+        today.outcome != DayOutcome.excused;
     final cleared = today.outcome != null;
     final excused = today.outcome == DayOutcome.excused;
     final active = v.activeQuest;

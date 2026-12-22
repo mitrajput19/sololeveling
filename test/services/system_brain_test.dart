@@ -42,6 +42,27 @@ void main() {
     expect(sent.body, contains('seeing a doctor'));
   });
 
+  test('orders and review prompts explain excused days', () async {
+    final bodies = <String>[];
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [],
+      client: MockClient((req) async {
+        bodies.add(req.body);
+        return http.Response(
+          _reply(jsonEncode({'brief': 'x', 'rank': 'e', 'reason': 'r'})),
+          200,
+        );
+      }),
+    );
+    await brain.dailyOrders({});
+    await brain.rankReview({});
+    expect(bodies, hasLength(2));
+    for (final b in bodies) {
+      expect(b, contains('rest day the System approved'));
+    }
+  });
+
   test('Noop brain: appeal is null', () async {
     expect(await const NoopSystemBrain().appeal({}), isNull);
   });

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:arise/core/clock.dart';
@@ -40,7 +41,14 @@ class FakeNotifier implements SystemNotifier {
 }
 
 class FakeBrain implements SystemBrain {
-  FakeBrain(this.orders, {this.verdictText, this.review, this.appealReply});
+  FakeBrain(
+    this.orders, {
+    this.verdictText,
+    this.review,
+    this.appealReply,
+    this.appealGate,
+  });
+  final Completer<void>? appealGate;
   final DailyOrders? orders;
   final AppealReply? appealReply;
   final appealContexts = <Map<String, dynamic>>[];
@@ -68,6 +76,7 @@ class FakeBrain implements SystemBrain {
   @override
   Future<AppealReply?> appeal(Map<String, dynamic> c) async {
     appealContexts.add(c);
+    await appealGate?.future;
     return appealReply;
   }
 }
@@ -1243,6 +1252,89 @@ void main() {
         expect(q.sets.length, greaterThanOrEqualTo(4));
       },
     );
+
+    test(
+      'excused while a penalty is owed stays excused; penalty carries',
+      () async {
+        final repo = MemoryRepository();
+        await repo.savePlayer(
+          seeded().copyWith(
+            todayStatus: TodayStatus.penaltyZone,
+            lastClosedDate: LocalDate.fromDateTime(day1).addDays(-1),
+          ),
+        );
+        final clock = FixedClock(day1);
+        final n = FakeNotifier();
+        final c = make(repo, clock, n, brainFor(AppealOutcome.excused));
+        await view(c);
+        final a = await ctl(c).appeal('Food poisoning.');
+        expect(a!.outcome, AppealOutcome.excused);
+        var v = await view(c);
+        expect(v.today.outcome, DayOutcome.excused);
+        expect(n.lastCleared, contains(v.today.date)); // no warnings today
+        await expectLater(
+          ctl(c).startQuest(QuestKind.penalty),
+          throwsStateError,
+        );
+
+        clock.time = DateTime(2026, 11, 27, 10);
+        await ctl(c).refresh();
+        v = await view(c);
+        expect(v.player.todayStatus, TodayStatus.penaltyZone);
+        expect(v.today.penaltyQuest, isNotNull);
+        expect(v.today.penaltyCleared, isFalse);
+      },
+    );
+
+    test('other actions run while the System is thinking', () async {
+      final gate = Completer<void>();
+      final brain = FakeBrain(
+        null,
+        appealReply: const AppealReply(
+          outcome: AppealOutcome.denied,
+          reply: 'No.',
+        ),
+        appealGate: gate,
+      );
+      final c = make(MemoryRepository(), FixedClock(day1), null, brain);
+      await view(c);
+      final pending = ctl(c).appeal('Tired.');
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(brain.appealContexts, hasLength(1));
+      final bottle = (await view(c)).today.water; // still empty
+      expect(bottle, isEmpty);
+      await ctl(c)
+          .setDiet(const DietCheck(protein: true))
+          .timeout(const Duration(seconds: 2));
+      expect((await view(c)).today.diet, const DietCheck(protein: true));
+      gate.complete();
+      final a = await pending;
+      expect(a!.outcome, AppealOutcome.denied);
+      expect((await view(c)).today.diet, const DietCheck(protein: true));
+    });
+
+    test('quest started while the System thinks: appeal is refused', () async {
+      final gate = Completer<void>();
+      final brain = FakeBrain(
+        null,
+        appealReply: const AppealReply(
+          outcome: AppealOutcome.excused,
+          reply: 'Rest.',
+        ),
+        appealGate: gate,
+      );
+      final c = make(MemoryRepository(), FixedClock(day1), null, brain);
+      await view(c);
+      final pending = ctl(c).appeal('Sick.');
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      await ctl(c).startQuest(QuestKind.fatigued);
+      gate.complete();
+      await expectLater(pending, throwsStateError);
+      expect((await view(c)).today.outcome, isNull);
+      expect((await view(c)).today.appeal, isNull);
+    });
 
     test('denied changes nothing', () async {
       final c = make(

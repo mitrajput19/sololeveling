@@ -162,11 +162,7 @@ void main() {
     final days = {
       _day(1): DayRecord(date: _day(1), timeZone: 'UTC', quest: q2),
       _day(0): DayRecord(date: _day(0), timeZone: 'UTC', quest: q1),
-      _day(2): DayRecord(
-        date: _day(2),
-        timeZone: 'UTC',
-        penaltyQuest: pen,
-      ),
+      _day(2): DayRecord(date: _day(2), timeZone: 'UTC', penaltyQuest: pen),
     };
     var expected = applyQuest({}, q1, _day(0), _name);
     expected = applyQuest(expected, q2, _day(1), _name);
