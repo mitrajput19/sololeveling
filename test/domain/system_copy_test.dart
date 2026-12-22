@@ -56,4 +56,11 @@ void main() {
       isNot(SystemCopy.authErrorMessage(null)),
     );
   });
+
+  test('waterLeft has no naive plurals', () {
+    expect(
+      SystemCopy.waterLeft('Office bottle', 2, 'Home glass', 4),
+      '2 × Office bottle or 4 × Home glass left',
+    );
+  });
 }

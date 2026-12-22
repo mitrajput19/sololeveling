@@ -231,8 +231,16 @@ class _WellnessSettings extends ConsumerWidget {
         context: context,
         initialTime: TimeOfDay(hour: cur ~/ 60, minute: cur % 60),
       );
-      if (r == null) return;
+      if (r == null || !context.mounted) return;
       final m = r.hour * 60 + r.minute;
+      final from = start ? m : window.startMinutes;
+      final to = start ? window.endMinutes : m;
+      if (from >= to) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text(SystemCopy.eatingWindowInvalid)),
+        );
+        return;
+      }
       ref
           .read(eatingWindowProvider.notifier)
           .set(
@@ -248,42 +256,10 @@ class _WellnessSettings extends ConsumerWidget {
         Text(SystemCopy.containersLabel, style: t.labelLarge),
         const SizedBox(height: AriseSpace.sm),
         for (var i = 0; i < containers.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AriseSpace.sm),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextFormField(
-                    key: ValueKey('cname$i-${containers[i].name}'),
-                    initialValue: containers[i].name,
-                    decoration: const InputDecoration(labelText: 'Name'),
-                    onFieldSubmitted: (v) {
-                      if (v.trim().isEmpty) return;
-                      setContainer(
-                        i,
-                        WaterContainer(v.trim(), containers[i].ml),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(width: AriseSpace.md),
-                Expanded(
-                  flex: 2,
-                  child: TextFormField(
-                    key: ValueKey('cml$i-${containers[i].ml}'),
-                    initialValue: '${containers[i].ml}',
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'ml'),
-                    onFieldSubmitted: (v) {
-                      final ml = int.tryParse(v);
-                      if (ml == null || ml < 50 || ml > 3000) return;
-                      setContainer(i, WaterContainer(containers[i].name, ml));
-                    },
-                  ),
-                ),
-              ],
-            ),
+          _ContainerRow(
+            key: ValueKey('container$i'),
+            container: containers[i],
+            onChanged: (c) => setContainer(i, c),
           ),
         const SizedBox(height: AriseSpace.sm),
         Text(SystemCopy.eatingWindowLabel, style: t.labelLarge),
@@ -314,6 +290,82 @@ class _WellnessSettings extends ConsumerWidget {
               : null,
         ),
       ],
+    );
+  }
+}
+
+/// Name and volume fields for one water container; saves on submit,
+/// editing complete and focus loss.
+class _ContainerRow extends StatefulWidget {
+  const _ContainerRow({
+    super.key,
+    required this.container,
+    required this.onChanged,
+  });
+
+  final WaterContainer container;
+  final void Function(WaterContainer) onChanged;
+
+  @override
+  State<_ContainerRow> createState() => _ContainerRowState();
+}
+
+class _ContainerRowState extends State<_ContainerRow> {
+  late final _name = TextEditingController(text: widget.container.name);
+  late final _ml = TextEditingController(text: '${widget.container.ml}');
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _ml.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final name = _name.text.trim();
+    final ml = int.tryParse(_ml.text.trim());
+    if (name.isEmpty || ml == null || ml < 50 || ml > 3000) {
+      // Invalid: put the stored values back.
+      _name.text = widget.container.name;
+      _ml.text = '${widget.container.ml}';
+      return;
+    }
+    final c = WaterContainer(name, ml);
+    if (c != widget.container) widget.onChanged(c);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AriseSpace.sm),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: Focus(
+              onFocusChange: (f) => f ? null : _save(),
+              child: TextField(
+                controller: _name,
+                decoration: const InputDecoration(labelText: 'Name'),
+                onEditingComplete: _save,
+              ),
+            ),
+          ),
+          const SizedBox(width: AriseSpace.md),
+          Expanded(
+            flex: 2,
+            child: Focus(
+              onFocusChange: (f) => f ? null : _save(),
+              child: TextField(
+                controller: _ml,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'ml'),
+                onEditingComplete: _save,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

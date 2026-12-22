@@ -1,5 +1,5 @@
 import 'package:arise/core/local_date.dart';
-import 'package:arise/domain/models.dart';
+import 'package:arise/domain/models.dart' show isClearedOutcome;
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/state/game_controller.dart';
@@ -56,54 +56,14 @@ class BodyCheckCard extends ConsumerWidget {
   }
 
   Future<void> _ask(BuildContext context, WidgetRef ref) async {
-    final waist = TextEditingController();
-    final weight = TextEditingController();
     final ctl = ref.read(gameControllerProvider.notifier);
-    final ok = await showDialog<bool>(
+    final res = await showDialog<(String, String)>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text(SystemCopy.bodyCheckTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: const Key('waistField'),
-              controller: waist,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(
-                labelText: SystemCopy.waistField,
-              ),
-            ),
-            const SizedBox(height: AriseSpace.md),
-            TextField(
-              key: const Key('weightField'),
-              controller: weight,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(
-                labelText: SystemCopy.weightField,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text(SystemCopy.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(SystemCopy.save),
-          ),
-        ],
-      ),
+      builder: (_) => const _BodyCheckDialog(),
     );
-    final w = double.tryParse(waist.text.replaceAll(',', '.'));
-    final k = double.tryParse(weight.text.replaceAll(',', '.'));
-    if (ok != true || !context.mounted) return;
+    if (res == null || !context.mounted) return;
+    final w = double.tryParse(res.$1.replaceAll(',', '.'));
+    final k = double.tryParse(res.$2.replaceAll(',', '.'));
     if (w == null ||
         k == null ||
         w < minWaistCm ||
@@ -134,8 +94,7 @@ class WaterCard extends ConsumerWidget {
     final logged = waterTotalMl(view.today.water);
     final target = waterTargetMl(
       weightKg: latestWeightKg(view.player.bodyChecks),
-      questCleared:
-          view.today.outcome != null && view.today.outcome != DayOutcome.missed,
+      questCleared: isClearedOutcome(view.today.outcome),
     );
     final a = containers[0];
     final b = containers[1];
@@ -252,6 +211,64 @@ class DietCard extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Owns its text controllers so they are disposed with the dialog route.
+class _BodyCheckDialog extends StatefulWidget {
+  const _BodyCheckDialog();
+
+  @override
+  State<_BodyCheckDialog> createState() => _BodyCheckDialogState();
+}
+
+class _BodyCheckDialogState extends State<_BodyCheckDialog> {
+  final _waist = TextEditingController();
+  final _weight = TextEditingController();
+
+  @override
+  void dispose() {
+    _waist.dispose();
+    _weight.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const numeric = TextInputType.numberWithOptions(decimal: true);
+    return AlertDialog(
+      title: const Text(SystemCopy.bodyCheckTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const Key('waistField'),
+            controller: _waist,
+            keyboardType: numeric,
+            decoration: const InputDecoration(labelText: SystemCopy.waistField),
+          ),
+          const SizedBox(height: AriseSpace.md),
+          TextField(
+            key: const Key('weightField'),
+            controller: _weight,
+            keyboardType: numeric,
+            decoration: const InputDecoration(
+              labelText: SystemCopy.weightField,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text(SystemCopy.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (_waist.text, _weight.text)),
+          child: const Text(SystemCopy.save),
+        ),
+      ],
     );
   }
 }

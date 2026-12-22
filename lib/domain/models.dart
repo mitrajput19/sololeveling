@@ -23,6 +23,12 @@ enum QuestKind {
 
 enum DayOutcome { cleared, clearedFatigued, clearedEmergency, missed }
 
+/// True when [o] counts as a cleared Daily Quest.
+bool isClearedOutcome(DayOutcome? o) =>
+    o == DayOutcome.cleared ||
+    o == DayOutcome.clearedFatigued ||
+    o == DayOutcome.clearedEmergency;
+
 enum TodayStatus { normal, penaltyZone, returnOfHunter }
 
 /// Sentinel so nullable fields can be cleared via copyWith.

@@ -167,8 +167,7 @@ class SystemCopy {
       '[SYSTEM] Waist must be 40-200 cm and weight 30-300 kg.';
   static String daysToGoal(int d) => '$d days to the goal';
   static String waterLeft(String a, int na, String b, int nb) =>
-      '$na more ${a.toLowerCase()}${na == 1 ? '' : 's'} or '
-      '$nb ${b.toLowerCase()}${nb == 1 ? '' : 's'} to go';
+      '$na × $a or $nb × $b left';
   static const waterDone = 'Target reached.';
   static const waterRemindersToggle = 'Water reminders';
   static const waterRemindersBody =
@@ -176,6 +175,8 @@ class SystemCopy {
   static const containersLabel = 'Water containers';
   static const eatingWindowLabel = 'Eating window';
   static const save = 'Save';
+  static const eatingWindowInvalid =
+      '[SYSTEM] The eating window must start before it ends.';
   static const account = 'Account';
   static const signOut = 'Sign out';
   static const navHome = 'Home';

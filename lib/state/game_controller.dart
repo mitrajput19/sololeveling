@@ -889,7 +889,7 @@ class GameController extends AsyncNotifier<GameView> {
 
   int _waterTarget(DayRecord rec) => waterTargetMl(
     weightKg: latestWeightKg(_player.bodyChecks),
-    questCleared: _clearedOutcomes.contains(rec.outcome),
+    questCleared: isClearedOutcome(rec.outcome),
   );
 
   Future<void> restCheckIn() => _serial(() => _restCheckIn());
