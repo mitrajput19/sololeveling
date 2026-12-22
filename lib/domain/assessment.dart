@@ -80,6 +80,7 @@ class AssessmentResult {
     this.waistCm,
     this.avgSteps,
     required this.rankAfter,
+    required this.passed,
   });
 
   factory AssessmentResult.fromJson(Map<String, dynamic> j) => AssessmentResult(
@@ -91,10 +92,13 @@ class AssessmentResult {
     sen: (j['sen'] as num).toDouble(),
     waistCm: (j['waistCm'] as num?)?.toDouble(),
     avgSteps: (j['avgSteps'] as num?)?.toInt(),
-    rankAfter: Rank.values.firstWhere(
-      (r) => r.name == j['rankAfter'],
-      orElse: () => throw FormatException('Unknown rank', j['rankAfter']),
-    ),
+    rankAfter: _rankAfter(j['rankAfter']),
+    passed: (j['passed'] as bool?) ?? _rankAfter(j['rankAfter']) != Rank.e,
+  );
+
+  static Rank _rankAfter(Object? v) => Rank.values.firstWhere(
+    (r) => r.name == v,
+    orElse: () => throw FormatException('Unknown rank', v),
   );
 
   final LocalDate date;
@@ -105,6 +109,9 @@ class AssessmentResult {
   final double sen;
   final double? waistCm;
   final int? avgSteps;
+
+  /// Rank went up in this assessment (or already at the top rank).
+  final bool passed;
   final Rank rankAfter;
 
   Map<String, dynamic> toJson() => {
@@ -117,6 +124,7 @@ class AssessmentResult {
     'waistCm': waistCm,
     'avgSteps': avgSteps,
     'rankAfter': rankAfter.name,
+    'passed': passed,
   };
 
   @override
@@ -130,7 +138,8 @@ class AssessmentResult {
       other.sen == sen &&
       other.waistCm == waistCm &&
       other.avgSteps == avgSteps &&
-      other.rankAfter == rankAfter;
+      other.rankAfter == rankAfter &&
+      other.passed == passed;
 
   @override
   int get hashCode => Object.hash(
@@ -143,8 +152,14 @@ class AssessmentResult {
     waistCm,
     avgSteps,
     rankAfter,
+    passed,
   );
 }
+
+/// A set timed by a countdown whose result is a rep count (e.g. burpees in
+/// 3 minutes): count down [ExerciseSet.targetSeconds], then ask for reps.
+bool isTimedCount(ExerciseSet s) =>
+    s.targetSeconds != null && s.amrap && s.targetReps == null;
 
 const int assessmentBurpeeSeconds = 180;
 
@@ -192,6 +207,13 @@ AssessmentResult scoreAssessment(
   final hasKnee = done.sets.any(
     (s) => s.exerciseId == 'knee_push_up' && s.loggedReps != null,
   );
+  final after = promotedRank(
+    current,
+    pushUps: push,
+    gobletSquats: goblet,
+    burpees3min: burpees,
+    sen: sen,
+  );
   return AssessmentResult(
     date: date,
     pushUps: push,
@@ -201,13 +223,8 @@ AssessmentResult scoreAssessment(
     sen: sen,
     waistCm: waistCm,
     avgSteps: avgSteps,
-    rankAfter: promotedRank(
-      current,
-      pushUps: push,
-      gobletSquats: goblet,
-      burpees3min: burpees,
-      sen: sen,
-    ),
+    rankAfter: after,
+    passed: after.index > current.index || current == Rank.monarch,
   );
 }
 
@@ -237,14 +254,9 @@ Rank promotedRank(
 /// rank) +14 days; after a failed one +7.
 LocalDate nextAssessmentDue(List<AssessmentResult> history, LocalDate today) {
   if (history.isEmpty) return today;
-  final sorted = [...history]..sort((a, b) => a.date.compareTo(b.date));
-  final last = sorted.last;
-  final before = sorted.length > 1
-      ? sorted[sorted.length - 2].rankAfter
-      : Rank.e;
-  final passed = before == Rank.monarch || last.rankAfter.index > before.index;
+  final last = history.reduce((a, b) => b.date.compareTo(a.date) >= 0 ? b : a);
   return last.date.addDays(
-    passed ? assessmentIntervalDays : assessmentRetryDays,
+    last.passed ? assessmentIntervalDays : assessmentRetryDays,
   );
 }
 

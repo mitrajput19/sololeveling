@@ -7,15 +7,21 @@ import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-AssessmentResult res(LocalDate d, Rank after, {int push = 10, int g = 10}) =>
-    AssessmentResult(
-      date: d,
-      pushUps: push,
-      gobletSquats: g,
-      burpees3min: 20,
-      sen: .5,
-      rankAfter: after,
-    );
+AssessmentResult res(
+  LocalDate d,
+  Rank after, {
+  int push = 10,
+  int g = 10,
+  bool? passed,
+}) => AssessmentResult(
+  date: d,
+  pushUps: push,
+  gobletSquats: g,
+  burpees3min: 20,
+  sen: .5,
+  rankAfter: after,
+  passed: passed ?? after != Rank.e,
+);
 
 DayRecord day(LocalDate d, DayOutcome? o) =>
     DayRecord(date: d, outcome: o, timeZone: 'UTC');
@@ -90,12 +96,19 @@ void main() {
       final d = today.addDays(-3);
       expect(nextAssessmentDue([res(d, Rank.e)], today), d.addDays(7));
     });
-    test('compares against the previous rank', () {
+    test('uses the stored passed flag', () {
       final a = today.addDays(-20);
       final b = today.addDays(-6);
       expect(
-        nextAssessmentDue([res(a, Rank.d), res(b, Rank.d)], today),
+        nextAssessmentDue([
+          res(a, Rank.d),
+          res(b, Rank.d, passed: false),
+        ], today),
         b.addDays(7),
+      );
+      expect(
+        nextAssessmentDue([res(a, Rank.e, passed: true)], today),
+        a.addDays(14),
       );
     });
   });
@@ -150,6 +163,7 @@ void main() {
           burpees3min: 27,
           sen: .8,
           rankAfter: Rank.e,
+          passed: false,
         ),
         Rank.e,
       )!;
@@ -167,6 +181,7 @@ void main() {
         burpees3min: b,
         sen: .8,
         rankAfter: Rank.e,
+        passed: false,
       );
       expect(weakestLink(half(0, 0, 0), Rank.e)!.test, 'pushUps');
       expect(weakestLink(half(15, 0, 0), Rank.e)!.test, 'gobletSquats');
@@ -187,6 +202,8 @@ void main() {
         'burpees',
       ]);
       expect(q.sets[2].targetSeconds, 180);
+      expect(isTimedCount(q.sets[2]), isTrue);
+      expect(isTimedCount(q.sets[0]), isFalse);
       expect(q.sets.every((s) => s.amrap), isTrue);
     });
 
@@ -214,6 +231,7 @@ void main() {
       expect(r.waistCm, 90);
       expect(r.avgSteps, 6000);
       expect(r.rankAfter, Rank.c);
+      expect(r.passed, isTrue);
     });
 
     test('knee push-ups are recorded separately', () {
@@ -228,6 +246,8 @@ void main() {
       final r = scoreAssessment(done, date: today, sen: 1, current: Rank.e);
       expect(r.pushUps, 0);
       expect(r.kneePushUps, 14);
+      expect(r.passed, isFalse);
+      expect(nextAssessmentDue([r], today), today.addDays(7));
     });
   });
 
@@ -243,6 +263,7 @@ void main() {
         waistCm: 91.5,
         avgSteps: 6800,
         rankAfter: Rank.d,
+        passed: true,
       );
       expect(AssessmentResult.fromJson(jsonDecode(jsonEncode(r.toJson()))), r);
     });
