@@ -356,4 +356,4 @@ bool _listEq<T>(List<T> a, List<T> b) {
 
 /// Display name of a logged exercise: the AI-given name, else the library's.
 String exerciseName(ExerciseSet s, ExerciseLibrary lib) =>
-    s.name ?? lib.byId(s.exerciseId).name;
+    s.name ?? lib.tryById(s.exerciseId)?.name ?? s.exerciseId;

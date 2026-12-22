@@ -729,7 +729,17 @@ void main() {
         final repo = MemoryRepository()
           ..player = seeded(created: DateTime(2026, 11, 20, 9)).copyWith(
             schemaVersion: 1,
-            memory: const SystemMemory(rulebook: 'old rules'),
+            memory: SystemMemory(
+              rulebook: 'old rules',
+              lastReview: LocalDate(2026, 11, 20),
+              verdicts: [
+                RankVerdict(
+                  date: LocalDate(2026, 11, 20),
+                  rank: Rank.e,
+                  reason: 'ok',
+                ),
+              ],
+            ),
           );
         for (final d in [22, 23, 24]) {
           repo.days[LocalDate(2026, 11, d)] = DayRecord(
@@ -756,6 +766,46 @@ void main() {
         expect(v2.player.records, isEmpty);
       },
     );
+
+    test('migration tolerates unknown ids and skips unfinished days', () async {
+      final repo = MemoryRepository()
+        ..player = seeded(
+          created: DateTime(2026, 11, 20, 9),
+        ).copyWith(schemaVersion: 1);
+      repo.days[LocalDate(2026, 11, 22)] = DayRecord(
+        date: LocalDate(2026, 11, 22),
+        outcome: DayOutcome.cleared,
+        quest: const QuestPlan(
+          kind: QuestKind.normal,
+          focus: Focus.push,
+          sets: [
+            ExerciseSet(
+              exerciseId: 'retired_move',
+              targetReps: 5,
+              loggedReps: 5,
+            ),
+          ],
+          estimatedMinutes: 5,
+        ),
+        timeZone: 'UTC',
+      );
+      repo.days[LocalDate(2026, 11, 26)] = DayRecord(
+        date: LocalDate(2026, 11, 26),
+        quest: pushQuest(),
+        timeZone: 'UTC',
+      );
+      final c = make(repo, FixedClock(day1));
+      final v = await view(c);
+      expect(v.player.schemaVersion, PlayerState.currentSchemaVersion);
+      expect(v.player.records.keys, ['retired-move']);
+    });
+
+    test('failed backfill leaves v1 and still loads', () async {
+      final repo = _FailingDays()..player = seeded().copyWith(schemaVersion: 1);
+      final c = make(repo, FixedClock(day1));
+      final v = await view(c);
+      expect(v.player.schemaVersion, 1);
+    });
 
     test('clearing above the previous best emits a record event', () async {
       final key = exerciseKey(lib.byId('push_up').name);
@@ -811,5 +861,15 @@ class _WarningNotifier extends FakeNotifier {
   }) async {
     lastWarnings = todayWarnings;
     await super.reschedule(today: today, clearedDates: clearedDates);
+  }
+}
+
+class _FailingDays extends MemoryRepository {
+  int calls = 0;
+  @override
+  Future<Map<LocalDate, DayRecord>> loadDays({required LocalDate from}) async {
+    // The first call is the normal 60-day load; the backfill call throws.
+    if (calls++ == 1) throw Exception('boom');
+    return super.loadDays(from: from);
   }
 }

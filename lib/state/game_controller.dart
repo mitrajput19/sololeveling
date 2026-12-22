@@ -148,16 +148,36 @@ class GameController extends AsyncNotifier<GameView> {
     if (r.player != p) await repo.savePlayer(r.player);
     p = r.player;
     if (p.schemaVersion < PlayerState.currentSchemaVersion) {
-      final all = await repo.loadDays(from: gameDay(p.createdAt));
-      p = p.copyWith(
-        records: rebuildRecords(all, (s) => exerciseName(s, lib)),
-        memory: SystemMemory(
-          lastReview: p.memory.lastReview,
-          verdicts: p.memory.verdicts,
-        ),
-        schemaVersion: PlayerState.currentSchemaVersion,
-      );
-      await repo.savePlayer(p);
+      PlayerState? migrated;
+      try {
+        final all = await repo.loadDays(from: gameDay(p.createdAt));
+        // Only finished work counts; an in-progress quest is applied on finish.
+        final done = <LocalDate, DayRecord>{
+          for (final e in all.entries)
+            e.key: DayRecord(
+              date: e.key,
+              timeZone: e.value.timeZone,
+              quest: e.value.outcome != null ? e.value.quest : null,
+              penaltyQuest: e.value.penaltyCleared
+                  ? e.value.penaltyQuest
+                  : null,
+            ),
+        };
+        final next = p.copyWith(
+          records: rebuildRecords(done, (s) => exerciseName(s, lib)),
+          memory: SystemMemory(
+            lastReview: p.memory.lastReview,
+            verdicts: p.memory.verdicts,
+          ),
+          schemaVersion: PlayerState.currentSchemaVersion,
+        );
+        await repo.savePlayer(next);
+        migrated = next;
+      } catch (e) {
+        // Stay on v1 and retry next launch rather than blocking the app.
+        debugPrint('Records migration failed: $e');
+      }
+      if (migrated != null) p = migrated;
     }
     if (p.todayStatus != statusBefore) {
       if (p.todayStatus == TodayStatus.penaltyZone) _events.add('penalty');
