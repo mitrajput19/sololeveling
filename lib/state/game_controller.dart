@@ -296,6 +296,12 @@ class GameController extends AsyncNotifier<GameView> {
         rec.outcome == null) {
       // The assessment replaces a normal quest that has not been started.
       rec = rec.copyWith(quest: _build(QuestKind.assessment, lib, today));
+    } else if (p.todayStatus == TodayStatus.returnOfHunter &&
+        rec.quest!.kind == QuestKind.assessment &&
+        rec.startedAt == null &&
+        rec.outcome == null) {
+      // A return day defers the assessment.
+      rec = rec.copyWith(quest: _build(QuestKind.returnOfHunter, lib, today));
     }
     if (p.todayStatus == TodayStatus.penaltyZone &&
         !rec.penaltyCleared &&
@@ -530,8 +536,12 @@ class GameController extends AsyncNotifier<GameView> {
       throw StateError('Penalty Zone: clear the penalty quest first');
     }
     final now = _now();
+    // The assessment cannot be swapped for an easier quest: only itself and
+    // the penalty may be started (the day's logged sets are never replaced).
     if (_today.quest?.kind == QuestKind.assessment &&
-        (kind == QuestKind.normal || kind == QuestKind.returnOfHunter)) {
+        kind != QuestKind.assessment &&
+        kind != QuestKind.penalty &&
+        kind != QuestKind.awakening) {
       throw StateError('The Hunter Assessment is due: start it first');
     }
     switch (kind) {
@@ -796,7 +806,7 @@ class GameController extends AsyncNotifier<GameView> {
                   .reduce((a, b) => b.date.compareTo(a.date) >= 0 ? b : a)
                   .waistCm,
         avgSteps: avgSteps,
-        current: p.rank,
+        current: before.rank,
       );
       p = p.copyWith(
         assessments: [...p.assessments, result],

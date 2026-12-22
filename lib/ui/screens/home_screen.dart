@@ -214,25 +214,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                   child: const Text(SystemCopy.begin),
                 ),
-                const SizedBox(height: AriseSpace.sm),
-                OutlinedButton(
-                  onPressed: blocked
-                      ? null
-                      : () => start(() => ctl.startQuest(QuestKind.fatigued)),
-                  child: const Text(SystemCopy.fatigued),
-                ),
-                if (emergencyWindow) ...[
+                if (!isAssessment) ...[
                   const SizedBox(height: AriseSpace.sm),
                   OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: AriseColors.gold),
-                    ),
                     onPressed: blocked
                         ? null
-                        : () =>
-                              start(() => ctl.startQuest(QuestKind.emergency)),
-                    child: const Text(SystemCopy.emergencyButton),
+                        : () => start(() => ctl.startQuest(QuestKind.fatigued)),
+                    child: const Text(SystemCopy.fatigued),
                   ),
+                  if (emergencyWindow) ...[
+                    const SizedBox(height: AriseSpace.sm),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: AriseColors.gold),
+                      ),
+                      onPressed: blocked
+                          ? null
+                          : () => start(
+                              () => ctl.startQuest(QuestKind.emergency),
+                            ),
+                      child: const Text(SystemCopy.emergencyButton),
+                    ),
+                  ],
                 ],
               ],
             ],

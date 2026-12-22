@@ -1671,6 +1671,64 @@ void main() {
       },
     );
 
+    test('fatigued and emergency cannot replace a due assessment', () async {
+      final repo = testedFortnight();
+      final clock = FixedClock(DateTime(2026, 11, 26, 23));
+      final c = make(repo, clock);
+      await view(c);
+      await expectLater(
+        ctl(c).startQuest(QuestKind.fatigued),
+        throwsStateError,
+      );
+      await expectLater(
+        ctl(c).startQuest(QuestKind.emergency),
+        throwsStateError,
+      );
+      await ctl(c).startQuest(QuestKind.assessment);
+      await ctl(c).logSet(0, reps: 12);
+      await expectLater(
+        ctl(c).startQuest(QuestKind.fatigued),
+        throwsStateError,
+      );
+      final q = (await view(c)).today.quest!;
+      expect(q.kind, QuestKind.assessment);
+      expect(q.sets[0].loggedReps, 12);
+    });
+
+    test('reduced appeal clears today; the assessment carries over', () async {
+      final repo = testedFortnight();
+      final brain = FakeBrain(
+        null,
+        appealReply: const AppealReply(
+          outcome: AppealOutcome.reduced,
+          reply: 'Reduced.',
+        ),
+      );
+      final c = make(repo, FixedClock(day1), null, brain);
+      expect((await view(c)).today.quest!.kind, QuestKind.assessment);
+      await ctl(c).appeal('Tired.');
+      expect((await view(c)).today.quest!.kind, isNot(QuestKind.assessment));
+      await ctl(c).startQuest(QuestKind.normal);
+      await logAll(c);
+      await ctl(c).finishQuest();
+      final v = await view(c);
+      expect(v.today.outcome, DayOutcome.clearedFatigued);
+      expect(v.player.assessments, isEmpty);
+      final next = make(repo, FixedClock(DateTime(2026, 11, 27, 10)));
+      expect((await view(next)).today.quest!.kind, QuestKind.assessment);
+    });
+
+    test('a return day defers a stored assessment', () async {
+      final repo = testedFortnight();
+      final c = make(repo, FixedClock(day1));
+      expect((await view(c)).today.quest!.kind, QuestKind.assessment);
+      repo.player = repo.player!.copyWith(
+        todayStatus: TodayStatus.returnOfHunter,
+      );
+      final c2 = make(repo, FixedClock(day1));
+      expect((await view(c2)).today.quest!.kind, QuestKind.returnOfHunter);
+    });
+
     test('Health supplies avgSteps for the result', () async {
       final repo = testedFortnight();
       final c = make(
