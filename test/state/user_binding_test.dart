@@ -11,6 +11,7 @@ import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class StreamAuth implements AuthService {
   final ctrl = StreamController<String?>.broadcast();
@@ -46,6 +47,7 @@ class OnlineProbe implements ConnectivityProbe {
 void main() {
   final day1 = DateTime(2026, 11, 26, 9);
   late ExerciseLibrary lib;
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   setUpAll(() {
     lib = ExerciseLibrary.fromJson(
       File('assets/exercises.json').readAsStringSync(),

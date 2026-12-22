@@ -4,6 +4,7 @@ import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
 import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/records.dart';
+import 'package:arise/domain/wellness.dart';
 
 /// Notification slots the System may rewrite for today.
 const directiveWarningKeys = [
@@ -219,6 +220,9 @@ Map<String, dynamic> brainContext({
       if (d?.quest != null) 'setsDonePct': (completion(d!.quest) * 100).round(),
       if (d?.penaltyQuest != null) 'penaltyCleared': d!.penaltyCleared,
       if (i <= 7 && d?.quest != null) 'sets': setsOf(d!.quest),
+      if (i <= 7 && d?.diet != null) 'diet': d!.diet!.toJson(),
+      if (i <= 7 && d != null && d.water.isNotEmpty)
+        'waterMl': waterTotalMl(d.water),
     });
   }
   var missedLast7 = 0;
@@ -234,6 +238,15 @@ Map<String, dynamic> brainContext({
     'status': player.todayStatus.name,
     'penaltyOwed': penaltyOwed,
     'missedLast7Days': missedLast7,
+    'goal': {
+      'type': 'fatLoss',
+      'by': fatLossGoalDate.toKey(),
+      'daysLeft': today.daysUntil(fatLossGoalDate),
+    },
+    'bodyChecks': [
+      for (final b in player.bodyChecks.reversed.take(8).toList().reversed)
+        {'date': b.date.toKey(), 'waistCm': b.waistCm, 'weightKg': b.weightKg},
+    ],
     'ladders': {
       for (final e in player.ladders.entries)
         e.key: {'step': e.value.step, 'reps': e.value.reps},

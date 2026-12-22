@@ -1,6 +1,7 @@
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/system_directive.dart';
+import 'package:arise/domain/wellness.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -137,6 +138,31 @@ class NotificationService implements SystemNotifier {
   Future<void> cancelRestEnd() async {
     if (!_ready) return;
     await _plugin.cancel(id: restEndId);
+  }
+
+  /// Ids for the four water reminders (never collide with day-based ids).
+  static const waterBaseId = 900010;
+
+  @override
+  Future<void> scheduleWaterReminders(List<DateTime> at) async {
+    if (!_ready) return;
+    for (var i = 0; i < waterReminderHours.length; i++) {
+      await _plugin.cancel(id: waterBaseId + i);
+    }
+    for (final t in at) {
+      final i = waterReminderHours.indexOf(t.hour);
+      if (i < 0) continue;
+      await _plugin.zonedSchedule(
+        id: waterBaseId + i,
+        title: SystemCopy.waterNotifyTitle,
+        body: SystemCopy.waterNotifyBody,
+        scheduledDate: tz.TZDateTime.from(t, tz.local),
+        notificationDetails: const NotificationDetails(
+          iOS: DarwinNotificationDetails(),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
   }
 
   @override

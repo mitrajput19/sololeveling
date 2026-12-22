@@ -19,6 +19,8 @@ class ThrowingNotifier implements SystemNotifier {
   @override
   Future<void> cancelRestEnd() async {}
   @override
+  Future<void> scheduleWaterReminders(List<DateTime> at) async {}
+  @override
   Future<void> reschedule({
     required LocalDate today,
     required Set<LocalDate> clearedDates,

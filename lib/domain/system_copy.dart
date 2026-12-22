@@ -120,6 +120,8 @@ class SystemCopy {
   static String restNext(String name) => 'NEXT  $name';
   static const restNotifyTitle = '[SYSTEM]';
   static const restNotifyBody = 'Rest over. Next set.';
+  static const waterNotifyTitle = '[SYSTEM]';
+  static const waterNotifyBody = 'Hydration is behind schedule. Drink.';
   static const walkRunTitle = '[DISTANCE]';
   static const walkRunBody = 'Report the distance covered in the walk-run.';
   static const walkRunField = 'Kilometres';

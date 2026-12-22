@@ -112,6 +112,13 @@ Read the Player record (JSON) and issue today's orders.
   session met target). Same shape as quest, at least 3 different exercises.
 - brief: one or two sentences for today's quest card, referencing the
   record concretely.
+- goal and bodyChecks: the Player is cutting body fat by goal.by. Favour
+  conditioning density and full-body work. history diet (protein, noSugar,
+  window) and waterMl show how the Player eats and drinks. If waist and
+  weight were flat across the last 2 body checks, raise the steps or tighten
+  diet orders (in brief and warnings) before adding training volume. If
+  weight fell by more than 1% of bodyweight per week, say so and ease off.
+  NEVER prescribe fasting, calorie numbers or crash diets.
 - warnings: replacement texts for today's reminders, escalating
   (questArrived 19:50, warning2h 21:30, emergency 22:00, warningPenalty
   22:30, finalWarning 23:30). questArrived should name today's main
@@ -139,6 +146,8 @@ The Player has just finished a quest. Its sets with targets and logged values
 are in todaysQuest. Write one or two cold sentences judging the performance:
 note shortfalls against targets, or acknowledge a clean clear without praise.
 Compare to exercises best/last and name any improvement with numbers.
+If bodyChecks exist, you may cite the change ("Waist 94 to 91 cm. N days
+remain.").
 Plain text only, no brackets, no title.
 ''';
 

@@ -13,6 +13,8 @@ import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/domain/trials.dart';
+import 'package:arise/domain/wellness.dart';
+import 'package:arise/state/settings.dart';
 import 'package:arise/state/providers.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +34,10 @@ abstract class SystemNotifier {
   /// One-shot reminder for when the rest between sets ends (app backgrounded).
   Future<void> scheduleRestEnd(Duration inDuration);
   Future<void> cancelRestEnd();
+
+  /// Replaces the day's gentle water reminders with one per time in [at]
+  /// (empty cancels them).
+  Future<void> scheduleWaterReminders(List<DateTime> at);
 }
 
 class NoopSystemNotifier implements SystemNotifier {
@@ -45,6 +51,9 @@ class NoopSystemNotifier implements SystemNotifier {
 
   @override
   Future<void> cancelRestEnd() async {}
+
+  @override
+  Future<void> scheduleWaterReminders(List<DateTime> at) async {}
 
   @override
   Future<void> reschedule({
@@ -78,6 +87,9 @@ class GameView {
   /// Today's quest is still being prepared by the AI System.
   final bool awaitingSystem;
 }
+
+/// "Small XP" for a diet check-in or reaching the water target.
+const wellnessXp = 10;
 
 const _clearedOutcomes = {
   DayOutcome.cleared,
@@ -784,6 +796,102 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
+  // ------------------------------------------------- body, diet and water
+
+  /// Records this week's waist and weight (replaces a check from today).
+  Future<void> addBodyCheck(double waistCm, double weightKg) =>
+      _serial(() => _addBodyCheck(waistCm, weightKg));
+
+  Future<void> _addBodyCheck(double waistCm, double weightKg) async {
+    if (!waistCm.isFinite || waistCm < minWaistCm || waistCm > maxWaistCm) {
+      throw ArgumentError.value(waistCm, 'waistCm', 'must be 40-200 cm');
+    }
+    if (!weightKg.isFinite ||
+        weightKg < minWeightKg ||
+        weightKg > maxWeightKg) {
+      throw ArgumentError.value(weightKg, 'weightKg', 'must be 30-300 kg');
+    }
+    await _sync();
+    final check = BodyCheck(
+      date: _today.date,
+      waistCm: waistCm,
+      weightKg: weightKg,
+    );
+    final checks = [
+      for (final b in _player.bodyChecks)
+        if (b.date != check.date) b,
+      check,
+    ]..sort((a, b) => a.date.compareTo(b.date));
+    final p = _player.copyWith(bodyChecks: checks);
+    await _repo.savePlayer(p);
+    _player = p;
+    _emit();
+  }
+
+  /// Stores today's diet answers. The first "yes" of the day pays out once.
+  Future<void> setDiet(DietCheck diet) => _serial(() => _setDiet(diet));
+
+  Future<void> _setDiet(DietCheck diet) async {
+    await _sync();
+    var rec = _today.copyWith(diet: diet);
+    if (diet.yesCount >= 1 && !_today.dietRewarded) {
+      rec = rec.copyWith(dietRewarded: true);
+      final p = _player.copyWith(
+        totalXp: _player.totalXp + wellnessXp,
+        stats: _player.stats.add(StatType.sen, 1),
+      );
+      await _commit(_player, p, rec);
+    } else {
+      await _saveToday(rec);
+    }
+    _emit();
+  }
+
+  /// Logs one [container] of water. Reaching the day's target pays out once.
+  Future<void> addWater(WaterContainer container) =>
+      _serial(() => _addWater(container));
+
+  Future<void> _addWater(WaterContainer container) async {
+    await _sync();
+    final now = _now();
+    var rec = _today.copyWith(
+      water: [
+        ..._today.water,
+        WaterEntry(container: container.name, ml: container.ml, at: now),
+      ],
+    );
+    if (!rec.waterRewarded && waterTotalMl(rec.water) >= _waterTarget(rec)) {
+      rec = rec.copyWith(waterRewarded: true);
+      final p = _player.copyWith(
+        totalXp: _player.totalXp + wellnessXp,
+        stats: _player.stats.add(StatType.vit, 1),
+      );
+      await _commit(_player, p, rec);
+    } else {
+      await _saveToday(rec);
+    }
+    await _rescheduleWater();
+    _emit();
+  }
+
+  /// Removes the last water entry of today (a reward already paid stays).
+  Future<void> undoWater() => _serial(() => _undoWater());
+
+  Future<void> _undoWater() async {
+    await _sync();
+    if (_today.water.isEmpty) return;
+    await _saveToday(
+      _today.copyWith(water: _today.water.sublist(0, _today.water.length - 1)),
+    );
+    await _rescheduleWater();
+    _emit();
+  }
+
+  int _waterTarget(DayRecord rec) => waterTargetMl(
+    weightKg: latestWeightKg(_player.bodyChecks),
+    questCleared: _clearedOutcomes.contains(rec.outcome),
+  );
+
   Future<void> restCheckIn() => _serial(() => _restCheckIn());
 
   Future<void> _restCheckIn() async {
@@ -929,6 +1037,28 @@ class GameController extends AsyncNotifier<GameView> {
           );
     } catch (e) {
       debugPrint('reschedule failed: $e');
+    }
+    await _rescheduleWater();
+  }
+
+  /// Best-effort: schedules today's behind-pace water reminders.
+  Future<void> _rescheduleWater() async {
+    try {
+      var on = false;
+      try {
+        on = await ref.read(waterRemindersProvider.future);
+      } catch (_) {}
+      final at = on
+          ? waterReminderTimes(
+              today: _today.date,
+              now: _now(),
+              loggedMl: waterTotalMl(_today.water),
+              targetMl: _waterTarget(_today),
+            )
+          : const <DateTime>[];
+      await ref.read(notificationServiceProvider).scheduleWaterReminders(at);
+    } catch (e) {
+      debugPrint('water reminders failed: $e');
     }
   }
 

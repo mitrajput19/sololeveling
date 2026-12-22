@@ -9,6 +9,7 @@ import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/progression.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
+import 'package:arise/domain/wellness.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
@@ -24,6 +25,8 @@ class FakeNotifier implements SystemNotifier {
   Future<void> scheduleRestEnd(Duration inDuration) async {}
   @override
   Future<void> cancelRestEnd() async {}
+  @override
+  Future<void> scheduleWaterReminders(List<DateTime> at) async {}
   @override
   Future<void> reschedule({
     required LocalDate today,
@@ -1032,6 +1035,121 @@ void main() {
       final name = lib.byId('push_up').name;
       expect(v.pendingEvents, contains('record:$name:12:8'));
       expect(v.player.records[key]!.bestValue, 12);
+    });
+  });
+
+  group('body, diet and water', () {
+    const glass = WaterContainer('Home glass', 300);
+    const bottle = WaterContainer('Office bottle', 750);
+
+    test('body check stores, sorts and validates', () async {
+      final c = make(MemoryRepository(), FixedClock(day1));
+      await view(c);
+      await ctl(c).addBodyCheck(94, 88);
+      var v = await view(c);
+      expect(v.player.bodyChecks.single.waistCm, 94);
+      await ctl(c).addBodyCheck(93, 87.5); // same day replaces
+      v = await view(c);
+      expect(v.player.bodyChecks.single.weightKg, 87.5);
+      await expectLater(ctl(c).addBodyCheck(39, 80), throwsArgumentError);
+      await expectLater(ctl(c).addBodyCheck(201, 80), throwsArgumentError);
+      await expectLater(ctl(c).addBodyCheck(90, 29), throwsArgumentError);
+      await expectLater(ctl(c).addBodyCheck(90, 301), throwsArgumentError);
+      expect((await view(c)).player.bodyChecks, hasLength(1));
+    });
+
+    test('diet reward is granted once per day', () async {
+      final c = make(MemoryRepository(), FixedClock(day1));
+      final before = (await view(c)).player;
+      await ctl(c).setDiet(const DietCheck(protein: true));
+      await ctl(c).setDiet(const DietCheck(protein: true, noSugar: true));
+      await ctl(c).setDiet(const DietCheck());
+      await ctl(c).setDiet(const DietCheck(window: true));
+      final v = await view(c);
+      expect(v.player.totalXp, before.totalXp + wellnessXp);
+      expect(v.player.stats.sen, before.stats.sen + 1);
+      expect(v.today.diet, const DietCheck(window: true));
+    });
+
+    test('all-no diet grants nothing', () async {
+      final c = make(MemoryRepository(), FixedClock(day1));
+      final before = (await view(c)).player;
+      await ctl(c).setDiet(const DietCheck());
+      expect((await view(c)).player.totalXp, before.totalXp);
+    });
+
+    test('reaching the water target grants VIT once', () async {
+      final c = make(MemoryRepository(), FixedClock(day1));
+      final before = (await view(c)).player;
+      // No weight yet: 3000 ml target.
+      for (var i = 0; i < 3; i++) {
+        await ctl(c).addWater(bottle);
+      }
+      var v = await view(c);
+      expect(v.player.stats.vit, before.stats.vit);
+      await ctl(c).addWater(bottle); // 3000
+      await ctl(c).addWater(bottle); // over
+      v = await view(c);
+      expect(waterTotalMl(v.today.water), 3750);
+      expect(v.player.stats.vit, before.stats.vit + 1);
+      expect(v.player.totalXp, before.totalXp + wellnessXp);
+      await ctl(c).undoWater();
+      await ctl(c).addWater(bottle);
+      expect((await view(c)).player.stats.vit, before.stats.vit + 1);
+    });
+
+    test('undo removes the last entry', () async {
+      final c = make(MemoryRepository(), FixedClock(day1));
+      await view(c);
+      await ctl(c).undoWater(); // nothing to undo
+      await ctl(c).addWater(glass);
+      await ctl(c).addWater(bottle);
+      await ctl(c).undoWater();
+      final w = (await view(c)).today.water;
+      expect(w.single.container, 'Home glass');
+      expect(w.single.ml, 300);
+    });
+
+    test('water at 23:59 stays on the game day at 00:01', () async {
+      final clock = FixedClock(DateTime(2026, 11, 26, 23, 59));
+      final c = make(MemoryRepository(), clock);
+      await view(c);
+      await ctl(c).addWater(glass);
+      clock.time = DateTime(2026, 11, 27, 0, 1);
+      await ctl(c).addWater(glass);
+      final v = await view(c);
+      expect(v.today.date, LocalDate(2026, 11, 26));
+      expect(v.today.water, hasLength(2));
+    });
+
+    test('brain context carries goal, body checks, diet and water', () async {
+      final repo = MemoryRepository();
+      final c = make(repo, FixedClock(day1));
+      await view(c);
+      await ctl(c).addBodyCheck(94, 88);
+      final ctx = brainContext(
+        player: (await view(c)).player,
+        days: {
+          LocalDate(2026, 11, 25): DayRecord(
+            date: LocalDate(2026, 11, 25),
+            timeZone: 'UTC',
+            diet: const DietCheck(protein: true),
+            water: [
+              WaterEntry(container: 'x', ml: 900, at: DateTime(2026, 11, 25)),
+            ],
+          ),
+        },
+        today: LocalDate(2026, 11, 26),
+        todaysQuest: null,
+        penaltyOwed: false,
+      );
+      final goal = ctx['goal'] as Map;
+      expect(goal['by'], '2027-02-01');
+      expect(goal['daysLeft'], 67);
+      expect((ctx['bodyChecks'] as List).single['waistCm'], 94);
+      final h = (ctx['history'] as List).last as Map;
+      expect(h['waterMl'], 900);
+      expect((h['diet'] as Map)['protein'], isTrue);
     });
   });
 }
