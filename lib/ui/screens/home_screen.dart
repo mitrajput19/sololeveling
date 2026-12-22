@@ -67,7 +67,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 _Chips(view: v),
                 const SizedBox(height: AriseSpace.lg),
                 ..._questCards(context, ref, v),
-                if ((v.today.startedAt == null && v.today.outcome == null) ||
+                if ((v.today.outcome == null &&
+                        v.activeQuest?.kind != QuestKind.penalty) ||
                     v.today.outcome == DayOutcome.excused) ...[
                   const SizedBox(height: AriseSpace.lg),
                   AppealCard(view: v),
@@ -329,6 +330,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ],
                 ],
               ],
+              if (!inPenalty &&
+                  !v.awaitingSystem &&
+                  GameController.canReroll(
+                    v,
+                    now,
+                    enabled: ref.read(systemBrainProvider).enabled,
+                  )) ...[
+                const SizedBox(height: AriseSpace.sm),
+                OutlinedButton(
+                  key: const ValueKey('reroll'),
+                  onPressed: () => _askAgain(context, ctl),
+                  child: Text(
+                    '${SystemCopy.rerollButton} '
+                    '(${GameController.maxRerolls - today.rerolls} left)',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
               if (tiredOpen) ..._tiredButton(ctl, tiredLeft, tiredAgain, start),
               if (walkOpen) ...[
                 const SizedBox(height: AriseSpace.sm),
@@ -366,6 +385,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
 
     return cards;
+  }
+
+  Future<void> _askAgain(BuildContext context, GameController ctl) async {
+    if (_inFlight) return;
+    _inFlight = true;
+    try {
+      var fresh = false;
+      final ok = await runAction(context, () async {
+        fresh = await ctl.rerollQuest();
+      });
+      if (ok && !fresh && context.mounted) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text(SystemCopy.rerollSilent)));
+      }
+    } finally {
+      _inFlight = false;
+    }
   }
 
   List<Widget> _tiredButton(

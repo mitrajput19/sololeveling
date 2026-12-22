@@ -120,9 +120,7 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  testWidgets('Speak to the System: visible, replies, hidden once started', (
-    tester,
-  ) async {
+  testWidgets('Speak to the System: visible, replies', (tester) async {
     await pumpApp(tester, (p) => p, brain: _AppealBrain());
     expect(find.text(SystemCopy.appealTitle), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Fever and chills.');
@@ -132,14 +130,12 @@ void main() {
     expect(find.text(SystemCopy.appealFollowUpButton), findsOneWidget);
   });
 
-  testWidgets('appeal card is hidden after the quest is started', (
-    tester,
-  ) async {
+  testWidgets('appeal card stays after the quest is started', (tester) async {
     await pumpApp(tester, (p) => p, brain: _AppealBrain());
     await tapText(tester, SystemCopy.fatigued);
     Navigator.of(tester.element(find.byType(QuestRunnerScreen))).pop();
     await tester.pumpAndSettle();
-    expect(find.text(SystemCopy.appealTitle), findsNothing);
+    expect(find.text(SystemCopy.appealTitle), findsOneWidget);
   });
 
   testWidgets('water and body check cards on Home', (tester) async {

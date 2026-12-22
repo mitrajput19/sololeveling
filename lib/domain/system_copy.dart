@@ -59,6 +59,8 @@ class SystemCopy {
   static const awaitingSystem =
       'The System is preparing the quest. If it is silent by 20:30, the stored quest will be issued.';
   static const retrySystem = 'Summon the System';
+  static const rerollButton = 'Ask the System again';
+  static const rerollSilent = 'The System is silent. Try again later.';
   static const assessmentTitle = '[HUNTER ASSESSMENT]';
   static const assessmentBody =
       'Assessment due. Max push-ups. Max goblet squats. Burpees for three '
@@ -306,7 +308,8 @@ class SystemCopy {
     'Say what is happening': '[SYSTEM] Say what is happening.',
     'Appeal too long': '[SYSTEM] Too many words. 500 at most.',
     'Already spoke today': '[SYSTEM] You have spoken today. The ruling stands.',
-    'Too late to appeal': '[SYSTEM] The quest is underway. It is too late.',
+    'Too late to appeal':
+        '[SYSTEM] The day is already recorded. It is too late.',
     'The System is already listening':
         '[SYSTEM] The System is listening. Wait.',
     'No appeal to follow up': '[SYSTEM] There is nothing to add to.',
@@ -318,6 +321,13 @@ class SystemCopy {
         '[SYSTEM] The Hunter Assessment cannot be shortened.',
     'The System is preparing the quest':
         '[SYSTEM] The quest is not yet issued. Wait.',
+    'No more new orders today': '[SYSTEM] Two new orders a day. No more.',
+    'The System has closed for today':
+        '[SYSTEM] The System issues no new orders tonight.',
+    'Too late for new orders': '[SYSTEM] The orders changed. Try again.',
+    'Today already uses a reduced path':
+        '[SYSTEM] Today is already on a reduced path.',
+    'This quest cannot be re-rolled': '[SYSTEM] This quest stands.',
   };
 
   /// User-facing text for an action error: StateError message, never

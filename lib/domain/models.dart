@@ -468,6 +468,7 @@ class DayRecord {
     this.movementDone = false,
     this.path,
     this.walk,
+    this.rerolls = 0,
   });
 
   factory DayRecord.fromJson(Map<String, dynamic> j) => DayRecord(
@@ -521,6 +522,7 @@ class DayRecord {
     walk: j['walk'] is Map
         ? WalkState.fromJson(Map<String, dynamic>.from(j['walk'] as Map))
         : null,
+    rerolls: (j['rerolls'] as num?)?.toInt() ?? 0,
   );
 
   final LocalDate date;
@@ -563,6 +565,9 @@ class DayRecord {
   /// The late walk, if chosen today.
   final WalkState? walk;
 
+  /// Times the Player asked the System for fresh orders today.
+  final int rerolls;
+
   DayRecord copyWith({
     LocalDate? date,
     Object? outcome = _unset,
@@ -585,7 +590,9 @@ class DayRecord {
     bool? movementDone,
     Object? path = _unset,
     Object? walk = _unset,
+    int? rerolls,
   }) => DayRecord(
+    rerolls: rerolls ?? this.rerolls,
     walk: identical(walk, _unset) ? this.walk : walk as WalkState?,
     path: identical(path, _unset) ? this.path : path as DayPath?,
     movement: identical(movement, _unset)
@@ -643,11 +650,13 @@ class DayRecord {
     if (movementDone) 'movementDone': true,
     if (path != null) 'path': path!.name,
     if (walk != null) 'walk': walk!.toJson(),
+    if (rerolls > 0) 'rerolls': rerolls,
   };
 
   @override
   bool operator ==(Object other) =>
       other is DayRecord &&
+      other.rerolls == rerolls &&
       other.date == date &&
       other.outcome == outcome &&
       other.quest == quest &&
@@ -672,6 +681,7 @@ class DayRecord {
 
   @override
   int get hashCode => Object.hashAll([
+    rerolls,
     diet,
     Object.hashAll(water),
     dietRewarded,

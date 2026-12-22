@@ -423,12 +423,7 @@ class GameController extends AsyncNotifier<GameView> {
           base.kind != QuestKind.assessment &&
           rec.outcome == null &&
           rec.appeal?.outcome != AppealOutcome.reduced) {
-        final q = parseAiQuest(
-          orders.quest,
-          kind: base.kind,
-          focus: base.focus,
-          baseXp: rewardXp(base.kind, streak: _player.streak),
-        );
+        final q = await _aiMainQuest(orders.quest, base);
         if (q != null) rec = rec.copyWith(quest: q);
       }
       final pen = rec.penaltyQuest;
@@ -447,6 +442,131 @@ class GameController extends AsyncNotifier<GameView> {
     if (_healthDate == _today.date) await _payMovement();
     await _reschedule();
     _emit();
+  }
+
+  /// The AI's main quest for a day built as [base]. A normal or Return day
+  /// whose orders hold fewer than [minDayExercises] distinct exercises is
+  /// padded with floor-level sets from other ladders rather than refused.
+  Future<QuestPlan?> _aiMainQuest(Object? raw, QuestPlan base) async {
+    final xp = rewardXp(base.kind, streak: _player.streak);
+    final q = parseAiQuest(raw, kind: base.kind, focus: base.focus, baseXp: xp);
+    if (q != null) return q;
+    if (base.kind != QuestKind.normal &&
+        base.kind != QuestKind.returnOfHunter) {
+      return null;
+    }
+    final thin = parseAiQuest(
+      raw,
+      kind: base.kind,
+      focus: base.focus,
+      baseXp: xp,
+      minExercises: 1,
+      minSets: 1,
+    );
+    if (thin == null) return null;
+    final distinct = {
+      for (final x in thin.sets) exerciseKey(x.name ?? x.exerciseId),
+    }.length;
+    if (distinct >= minDayExercises) return null;
+    return padToFloor(thin, _player, await _lib());
+  }
+
+  /// Fresh orders asked for twice a day at most.
+  static const maxRerolls = 2;
+
+  /// Why "Ask the System again" is refused now, or null when it is open.
+  String? _rerollBlock() {
+    final rec = _today;
+    final q = rec.quest;
+    if (!ref.read(systemBrainProvider).enabled) return 'The System is offline';
+    if (rec.outcome != null) return 'Today is already cleared';
+    if (q == null) return 'No quest to replace';
+    if (q.kind != QuestKind.normal && q.kind != QuestKind.returnOfHunter) {
+      return 'This quest cannot be re-rolled';
+    }
+    if (_inPenalty) return 'Penalty Zone: clear the penalty first';
+    if (rec.path != null && rec.path != DayPath.full) {
+      return 'Today already uses a reduced path';
+    }
+    if (rec.rerolls >= maxRerolls) return 'No more new orders today';
+    if (_pastRerollCutoff(_now())) return 'The System has closed for today';
+    return null;
+  }
+
+  /// Unlike [pastAiCutoff], the small hours before 06:00 are open: they
+  /// force the consult the early fallback skipped.
+  bool _pastRerollCutoff(DateTime now) =>
+      now.hour > 20 || (now.hour == 20 && now.minute >= 30);
+
+  /// True when [rerollQuest] is open right now (for the Home button).
+  static bool canReroll(GameView v, DateTime now, {required bool enabled}) {
+    final rec = v.today;
+    final q = rec.quest;
+    return enabled &&
+        rec.outcome == null &&
+        q != null &&
+        (q.kind == QuestKind.normal || q.kind == QuestKind.returnOfHunter) &&
+        (rec.path == null || rec.path == DayPath.full) &&
+        rec.rerolls < maxRerolls &&
+        !(now.hour > 20 || (now.hour == 20 && now.minute >= 30)) &&
+        v.activeQuest?.kind != QuestKind.penalty &&
+        v.player.todayStatus != TodayStatus.penaltyZone;
+  }
+
+  /// "Ask the System again": fresh orders replace today's main quest, the
+  /// sets already done staying in front. Returns false when the System is
+  /// silent (nothing changes, nothing is spent). The slow AI call runs
+  /// outside the action queue; state is re-validated before saving.
+  Future<bool> rerollQuest() async {
+    final prep = await _serial(() async {
+      await _sync();
+      final why = _rerollBlock();
+      if (why != null) throw StateError(why);
+      return (
+        date: _today.date,
+        rerolls: _today.rerolls,
+        context: await _context(_today.quest),
+      );
+    });
+    final orders = await ref
+        .read(systemBrainProvider)
+        .dailyOrders(prep.context);
+    if (orders == null) return false;
+    return _serial(() async {
+      await _sync();
+      if (_today.date != prep.date || _today.rerolls != prep.rerolls) {
+        throw StateError('Too late for new orders');
+      }
+      final why = _rerollBlock();
+      if (why != null) throw StateError(why);
+      final base = _today.quest!;
+      final fresh = await _aiMainQuest(orders.quest, base);
+      if (fresh == null) return false;
+      _walkDate = prep.date;
+      _walkTarget = orders.walkSteps;
+      var rec = _today.copyWith(
+        directive: orders.directive,
+        quest: _keepDone(base, fresh),
+        rerolls: _today.rerolls + 1,
+      );
+      if (prep.context.containsKey('health') && orders.movement != null) {
+        rec = rec.copyWith(movement: orders.movement);
+      }
+      await _stopRest();
+      await _saveToday(rec);
+      await _reschedule();
+      _emit();
+      return true;
+    });
+  }
+
+  /// A rest timer must not outlive the quest it was timing.
+  Future<void> _stopRest() async {
+    try {
+      await ref.read(notificationServiceProvider).cancelRestEnd();
+    } catch (e) {
+      debugPrint('cancelRestEnd failed: $e');
+    }
   }
 
   /// The System's late-walk target for [_walkDate] (not persisted: a restart
@@ -914,8 +1034,8 @@ class GameController extends AsyncNotifier<GameView> {
 
   // --------------------------------------------------------------- appeals
 
-  /// Speak to the System. Only before today's quest is started or closed,
-  /// once per day. Returns the stored appeal, or null when the System is
+  /// Speak to the System. Before or during today's quest, never once it is
+  /// closed, once per day. Returns the stored appeal, or null when the System is
   /// silent (nothing is stored then). The slow AI call runs outside the
   /// action queue; state is re-validated before anything is saved.
   Future<Appeal?> appeal(String text) => _guardAppeal(() => _appeal(text));
@@ -939,7 +1059,7 @@ class GameController extends AsyncNotifier<GameView> {
       await _sync();
       _checkAppealText(t);
       if (_today.appeal != null) throw StateError('Already spoke today');
-      if (_today.startedAt != null || _today.outcome != null) {
+      if (_today.outcome != null || (_inPenalty && _today.startedAt != null)) {
         throw StateError('Too late to appeal');
       }
       return (
@@ -957,7 +1077,7 @@ class GameController extends AsyncNotifier<GameView> {
       await _sync();
       if (_today.date != ctx.date) throw StateError('Too late to appeal');
       if (_today.appeal != null) throw StateError('Already spoke today');
-      if (_today.startedAt != null || _today.outcome != null) {
+      if (_today.outcome != null || (_inPenalty && _today.startedAt != null)) {
         throw StateError('Too late to appeal');
       }
       final date = _today.date;
@@ -989,6 +1109,7 @@ class GameController extends AsyncNotifier<GameView> {
         outcome: outcome,
         at: now,
       );
+      if (rec != _today) await _stopRest();
       await _saveToday(rec.copyWith(appeal: appeal));
       await _reschedule();
       _emit();

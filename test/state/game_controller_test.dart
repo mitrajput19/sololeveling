@@ -1174,26 +1174,70 @@ void main() {
       expect((await view(c)).today.diet, const DietCheck(protein: true));
     });
 
-    test('quest started while the System thinks: appeal is refused', () async {
-      final gate = Completer<void>();
-      final brain = FakeBrain(
+    test(
+      'quest started while the System thinks: appeal still counts',
+      () async {
+        final gate = Completer<void>();
+        final brain = FakeBrain(
+          null,
+          appealReply: const AppealReply(
+            outcome: AppealOutcome.excused,
+            reply: 'Rest.',
+          ),
+          appealGate: gate,
+        );
+        final c = make(assessedRepo(), FixedClock(day1), null, brain);
+        await view(c);
+        final pending = ctl(c).appeal('Sick.');
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+        await ctl(c).startQuest(QuestKind.fatigued);
+        gate.complete();
+        await pending;
+        expect((await view(c)).today.outcome, DayOutcome.excused);
+      },
+    );
+
+    test('appeal after start, reduced: done sets kept, path reduced', () async {
+      final reduced = {
+        'sets': [
+          for (var i = 0; i < 3; i++) {'name': 'Push-Up', 'reps': 12},
+          for (var i = 0; i < 3; i++) {'name': 'Squat', 'reps': 15},
+        ],
+        'minutes': 15,
+      };
+      final c = make(
+        assessedRepo(),
+        FixedClock(day1),
         null,
-        appealReply: const AppealReply(
-          outcome: AppealOutcome.excused,
-          reply: 'Rest.',
-        ),
-        appealGate: gate,
+        brainFor(AppealOutcome.reduced, quest: reduced),
       );
-      final c = make(assessedRepo(), FixedClock(day1), null, brain);
       await view(c);
-      final pending = ctl(c).appeal('Sick.');
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
       await ctl(c).startQuest(QuestKind.fatigued);
-      gate.complete();
-      await expectLater(pending, throwsStateError);
-      expect((await view(c)).today.outcome, isNull);
-      expect((await view(c)).today.appeal, isNull);
+      await ctl(c).logSet(0, reps: 8);
+      await ctl(c).logSet(1, reps: 8);
+      final a = await ctl(c).appeal('My shoulder hurts.');
+      expect(a!.outcome, AppealOutcome.reduced);
+      final v = await view(c);
+      expect(v.today.path, DayPath.reduced);
+      expect(v.today.quest!.sets.take(2).every((s) => s.done), isTrue);
+      expect(v.today.quest!.sets.length, 8);
+    });
+
+    test('appeal after start, excused: day excused, sets kept', () async {
+      final c = make(
+        assessedRepo(),
+        FixedClock(day1),
+        null,
+        brainFor(AppealOutcome.excused),
+      );
+      await view(c);
+      await ctl(c).startQuest(QuestKind.fatigued);
+      await ctl(c).logSet(0, reps: 8);
+      await ctl(c).appeal('Family emergency.');
+      final v = await view(c);
+      expect(v.today.outcome, DayOutcome.excused);
+      expect(v.today.quest!.sets.first.done, isTrue);
     });
 
     test('appeal outliving midnight saves nothing', () async {
@@ -1290,7 +1334,7 @@ void main() {
       expect((await view(c)).today.outcome, isNull);
     });
 
-    test('only once per day, before the quest starts, max 500 chars', () async {
+    test('only once per day, max 500 chars, still open after start', () async {
       final c = make(
         assessedRepo(),
         FixedClock(day1),
@@ -1310,7 +1354,7 @@ void main() {
       );
       await view(c2);
       await ctl(c2).startQuest(QuestKind.fatigued);
-      await expectLater(ctl(c2).appeal('late'), throwsStateError);
+      expect(await ctl(c2).appeal('late'), isNotNull);
     });
 
     test('one follow-up, ruling unchanged', () async {
@@ -2257,6 +2301,107 @@ void main() {
       expect(back.heavyPlans, isEmpty);
     });
   });
+  group('ask the System again', () {
+    final evening = DateTime(2026, 11, 26, 18);
+    Map<String, dynamic> questOf(String tag) => {
+      'sets': [
+        for (final n in ['Push-Up', 'Squat', 'Row', 'Dip'])
+          for (var i = 0; i < 3; i++) {'name': '$n $tag', 'reps': 10},
+      ],
+      'minutes': 20,
+    };
+    DailyOrders ordersOf(String tag) =>
+        DailyOrders(directive: const SystemDirective(), quest: questOf(tag));
+
+    Future<void> settle() async {
+      for (var i = 0; i < 5; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    test('after 2 logged sets: sets kept, replaced, 3rd refused', () async {
+      final brain = _SeqBrain([
+        ordersOf('A'),
+        ordersOf('B'),
+        ordersOf('C'),
+        ordersOf('D'),
+      ]);
+      final c = make(assessedRepo(), FixedClock(day1), null, brain);
+      await view(c);
+      await settle();
+      await ctl(c).startQuest(QuestKind.normal);
+      await ctl(c).logSet(0, reps: 10);
+      await ctl(c).logSet(1, reps: 10);
+      expect(await ctl(c).rerollQuest(), isTrue);
+      var v = await view(c);
+      expect(v.today.rerolls, 1);
+      final sets = v.today.quest!.sets;
+      expect(sets.length, 14);
+      expect(sets.take(2).every((s) => s.done), isTrue);
+      expect(sets.take(2).every((s) => s.name!.endsWith('A')), isTrue);
+      expect(sets.skip(2).every((s) => s.name!.endsWith('B')), isTrue);
+      expect(await ctl(c).rerollQuest(), isTrue);
+      v = await view(c);
+      expect(v.today.rerolls, 2);
+      await expectLater(ctl(c).rerollQuest(), throwsStateError);
+    });
+
+    test('AI silent: nothing changes, no reroll spent', () async {
+      final brain = _SeqBrain([ordersOf('A'), null]);
+      final c = make(assessedRepo(), FixedClock(day1), null, brain);
+      await view(c);
+      await settle();
+      final before = (await view(c)).today;
+      expect(await ctl(c).rerollQuest(), isFalse);
+      final after = (await view(c)).today;
+      expect(after.rerolls, 0);
+      expect(after.quest, before.quest);
+    });
+
+    test('refused on assessment day and on a reduced path', () async {
+      final repo = MemoryRepository()..player = seeded(assessed: false);
+      final c = make(
+        repo,
+        FixedClock(evening),
+        null,
+        _SeqBrain([ordersOf('A')]),
+      );
+      expect((await view(c)).today.quest!.kind, QuestKind.assessment);
+      await expectLater(ctl(c).rerollQuest(), throwsStateError);
+
+      final c2 = make(
+        assessedRepo(),
+        FixedClock(evening),
+        null,
+        _SeqBrain([ordersOf('A')]),
+      );
+      await view(c2);
+      await settle();
+      await ctl(c2).useTired();
+      expect((await view(c2)).today.path, DayPath.tired);
+      await expectLater(ctl(c2).rerollQuest(), throwsStateError);
+    });
+
+    test('AI orders with 1 exercise are padded to 3 distinct', () async {
+      final thin = DailyOrders(
+        directive: const SystemDirective(),
+        quest: {
+          'sets': [
+            for (var i = 0; i < 5; i++) {'name': 'Push-Up', 'reps': 10},
+          ],
+        },
+      );
+      final c = make(assessedRepo(), FixedClock(day1), null, _SeqBrain([thin]));
+      await view(c);
+      await settle();
+      final q = (await view(c)).today.quest!;
+      expect(
+        q.sets.map((s) => s.name ?? s.exerciseId).toSet().length,
+        greaterThanOrEqualTo(3),
+      );
+      expect(q.sets.length, 7);
+    });
+  });
 }
 
 class _WarningNotifier extends FakeNotifier {
@@ -2284,5 +2429,17 @@ class _FailingDays extends MemoryRepository {
     // The first call is the normal 60-day load; the backfill call throws.
     if (calls++ == 1) throw Exception('boom');
     return super.loadDays(from: from);
+  }
+}
+
+/// Hands out one order per call; the last entry repeats once the list ends.
+class _SeqBrain extends FakeBrain {
+  _SeqBrain(this.seq) : super(null);
+  final List<DailyOrders?> seq;
+  int _i = 0;
+  @override
+  Future<DailyOrders?> dailyOrders(Map<String, dynamic> c) async {
+    orderCalls++;
+    return _i < seq.length ? seq[_i++] : seq.last;
   }
 }

@@ -1,6 +1,7 @@
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
+import 'package:arise/domain/records.dart' show exerciseKey;
 
 /// 7-day training rotation, advanced only via [PlayerState.rotationIndex].
 const rotation = [
@@ -142,6 +143,32 @@ _Block _current(
   );
 }
 
+/// Fewest distinct exercises a normal or Return of the Hunter day may have.
+const int minDayExercises = 3;
+
+const _padLadders = ['push', 'squat', 'pull', 'hinge', 'shoulder', 'arms'];
+
+/// [plan] with floor-level sets from other ladders added, one set each,
+/// until it holds [minDayExercises] distinct exercises.
+QuestPlan padToFloor(
+  QuestPlan plan,
+  PlayerState p,
+  ExerciseLibrary lib, {
+  int min = minDayExercises,
+}) {
+  final have = {for (final s in plan.sets) exerciseKey(s.name ?? s.exerciseId)};
+  if (have.length >= min) return plan;
+  final sets = [...plan.sets];
+  for (final l in _padLadders) {
+    if (have.length >= min) break;
+    final b = _current(l, p, lib, atFloor: true);
+    if (!have.add(exerciseKey(b.exerciseId))) continue;
+    sets.add(b.make());
+  }
+  final draft = plan.copyWith(sets: sets);
+  return draft.copyWith(estimatedMinutes: estimateMinutes(draft));
+}
+
 QuestPlan _plan(QuestKind kind, Focus focus, List<ExerciseSet> sets) {
   final draft = QuestPlan(
     kind: kind,
@@ -233,10 +260,11 @@ QuestPlan buildQuest(
         : p.rank == Rank.s
         ? 'interval_walk_run'
         : 'run';
-    return _plan(kind, focus, [
+    final plan = _plan(kind, focus, [
       ExerciseSet(exerciseId: main, targetSeconds: 1680),
       const ExerciseSet(exerciseId: 'mobility_flow', targetSeconds: 300),
     ]);
+    return kind == QuestKind.returnOfHunter ? padToFloor(plan, p, lib) : plan;
   }
 
   final ladders = _composition[focus]!;
@@ -272,7 +300,7 @@ QuestPlan buildQuest(
     final blocks = [
       for (final l in ladders) _current(l, p, lib, atFloor: true),
     ];
-    return _plan(kind, focus, _flatten(blocks, focus));
+    return padToFloor(_plan(kind, focus, _flatten(blocks, focus)), p, lib);
   }
 
   // normal

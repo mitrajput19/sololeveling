@@ -236,6 +236,19 @@ void main() {
       expect(q.sets.first.amrap, isFalse);
     });
 
+    test('returnOfHunter has >= 3 distinct exercises at every rank/focus', () {
+      for (final r in Rank.values) {
+        for (final f in Focus.values) {
+          final q = buildQuest(QuestKind.returnOfHunter, at(r), f, lib);
+          expect(
+            q.sets.map((s) => s.exerciseId).toSet().length,
+            greaterThanOrEqualTo(3),
+            reason: '$r $f',
+          );
+        }
+      }
+    });
+
     Map<String, LadderPosition> maxedLadders() => {
       for (final l in lib.ladders)
         l.id: LadderPosition(
