@@ -81,8 +81,6 @@ Future<void> presentEvents(BuildContext context, WidgetRef ref) async {
           );
         case 'return':
           await showSystemDialog(context, SystemCopy.playerReturned);
-        case 'jobChange':
-          await showSystemDialog(context, SystemCopy.jobChange);
         case 'rankHeld':
           final last = ref
               .read(gameControllerProvider)
@@ -110,12 +108,6 @@ Future<void> presentEvents(BuildContext context, WidgetRef ref) async {
               SystemLine(SystemCopy.verdictTitle, v),
             );
           }
-        case 'rankTrialAvailable':
-          final rank = Rank.values.byName(parts[1]);
-          await showSystemDialog(
-            context,
-            SystemCopy.rankTrial(rankLabel(rank)),
-          );
       }
     }
     // Last: the level-up and rank moments come first.

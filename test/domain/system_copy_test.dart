@@ -13,11 +13,8 @@ void main() {
       SystemCopy.penalty,
       SystemCopy.playerReturned,
       SystemCopy.recovery,
-      SystemCopy.jobChange,
-      SystemCopy.monarchTrial,
       SystemCopy.questCleared,
       SystemCopy.levelUp(2, 3),
-      SystemCopy.rankTrial('D'),
       SystemCopy.titleAcquired('Iron Will'),
     ];
     for (final l in lines) {
@@ -32,7 +29,6 @@ void main() {
       SystemCopy.levelUpBody(5, 3),
       'You have reached Level 5. 3 stat points are available.',
     );
-    expect(SystemCopy.rankTrialBody('C'), contains('C'));
     expect(SystemCopy.titleAcquiredBody('Iron Will'), contains('Iron Will'));
   });
   test('auth error codes map to System copy', () {

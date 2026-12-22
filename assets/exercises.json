@@ -178,6 +178,19 @@
    "stat": "str"
   },
   {
+   "id": "goblet_squat_25lb",
+   "name": "Goblet Squat (25 lb)",
+   "cue": "Hold the dumbbell at your chest, sit between your heels, stay tall.",
+   "muscles": [
+    "quads",
+    "glutes",
+    "core"
+   ],
+   "equipment": "db11",
+   "measure": "reps",
+   "stat": "str"
+  },
+  {
    "id": "split_squat",
    "name": "Split Squat",
    "cue": "Long stance, drop the back knee straight down, front heel planted.",

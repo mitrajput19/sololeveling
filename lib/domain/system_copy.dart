@@ -47,14 +47,6 @@ class SystemCopy {
     '[RECOVERY PERIOD]',
     'Your body must adapt. Reduced load this week. Do not mistake rest for weakness.',
   );
-  static const jobChange = SystemLine(
-    '[JOB CHANGE QUEST]',
-    'Your path has been evaluated. Prove it is yours. The System is watching.',
-  );
-  static const monarchTrial = SystemLine(
-    '[MONARCH TRIAL]',
-    'The final threshold has opened. Few reach it. Fewer return unchanged.',
-  );
   static const questCleared = SystemLine(
     '[QUEST CLEARED]',
     'The task is complete. Rewards have been recorded.',
@@ -77,12 +69,6 @@ class SystemCopy {
   static SystemLine levelUp(int n, int p) =>
       SystemLine(levelUpTitle, levelUpBody(n, p));
 
-  static const rankTrialTitle = '[RANK TRIAL]';
-  static String rankTrialBody(String rank) =>
-      'A trial for Rank $rank is available. Failure carries no mercy.';
-  static SystemLine rankTrial(String rank) =>
-      SystemLine(rankTrialTitle, rankTrialBody(rank));
-
   static const titleAcquiredTitle = '[TITLE ACQUIRED]';
   static String titleAcquiredBody(String title) =>
       'You have earned the title: $title.';
@@ -102,7 +88,6 @@ class SystemCopy {
   static const continueQuest = 'Continue';
   static const fatigued = "I'm fatigued";
   static const emergencyButton = 'Emergency Quest';
-  static const startTrial = 'Accept';
   static const appealTitle = '[SPEAK TO THE SYSTEM]';
   static const appealButton = 'Speak to the System';
   static const appealPrompt =
@@ -134,9 +119,6 @@ class SystemCopy {
   static const restNotifyBody = 'Rest over. Next set.';
   static const waterNotifyTitle = '[SYSTEM]';
   static const waterNotifyBody = 'Hydration is behind schedule. Drink.';
-  static const walkRunTitle = '[DISTANCE]';
-  static const walkRunBody = 'Report the distance covered in the walk-run.';
-  static const walkRunField = 'Kilometres';
   static const submit = 'Submit';
   static const acknowledge = 'Acknowledge';
   static const cancel = 'Cancel';
@@ -298,8 +280,6 @@ class SystemCopy {
     if (e is StateError) return _errors[e.message] ?? '[SYSTEM] ${e.message}.';
     return actionFailed;
   }
-
-  static const rankTrialCard = 'Rank trial';
 
   /// Sign-in failure copy for a FirebaseAuth error code. Null means stay
   /// silent (the player cancelled Apple sign-in).

@@ -195,66 +195,14 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
     if (rest > 0) setState(() => _beginRest(rest, index + 1));
   }
 
-  Future<double?> _askKm() async {
-    final c = TextEditingController();
-    final km = await showDialog<double>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text(SystemCopy.walkRunTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(SystemCopy.walkRunBody),
-            const SizedBox(height: AriseSpace.md),
-            TextField(
-              controller: c,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(
-                labelText: SystemCopy.walkRunField,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(SystemCopy.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(
-              ctx,
-            ).pop(double.tryParse(c.text.replaceAll(',', '.')) ?? 0),
-            child: const Text(SystemCopy.submit),
-          ),
-        ],
-      ),
-    );
-    // Not disposed here: the dialog's exit animation still reads it. A bare
-    // controller holds no resources, so GC reclaims it.
-    return km;
-  }
-
   Future<void> _finish(QuestPlan quest) async {
     if (_busy) return;
-    final isMonarch =
-        quest.kind == QuestKind.rankTrial &&
-        quest.sets.any((s) => s.exerciseId == 'pistol_squat');
-    double? km;
-    if (isMonarch) {
-      km = await _askKm();
-      if (km == null) return; // cancelled: rest panel stays untouched
-      if (!mounted) return;
-    }
     setState(_clearRest);
     setState(() => _busy = true);
     final ctl = ref.read(gameControllerProvider.notifier);
     final before = (await ref.read(gameControllerProvider.future)).player;
     if (!mounted) return;
-    final ok = await runAction(context, () => ctl.finishQuest(walkRunKm: km));
+    final ok = await runAction(context, () => ctl.finishQuest());
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) return;
@@ -301,7 +249,7 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
     final n = quest.sets.length;
     final index = quest.sets.indexWhere((s) => !s.done);
     final anyDone = quest.sets.any((s) => s.done);
-    final canFinish = anyDone || quest.kind == QuestKind.rankTrial;
+    final canFinish = anyDone;
 
     final dots = Row(
       mainAxisAlignment: MainAxisAlignment.center,

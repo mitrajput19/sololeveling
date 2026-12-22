@@ -1,7 +1,5 @@
 import 'package:arise/domain/models.dart';
-import 'package:arise/domain/progression.dart';
 import 'package:arise/domain/system_copy.dart';
-import 'package:arise/domain/trials.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/ui/screens/appeal_card.dart';
@@ -236,57 +234,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
     );
 
-    if (cleared || mainActive) return cards;
-
-    void trialCard(
-      SystemLine line,
-      Future<void> Function() action, {
-      Color? accent,
-    }) {
-      cards.addAll([
-        gap,
-        SystemPanel(
-          title: line.title,
-          accent: accent,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(line.body, style: Theme.of(context).textTheme.bodyMedium),
-              const SizedBox(height: AriseSpace.lg),
-              OutlinedButton(
-                onPressed: inPenalty ? null : () => start(action),
-                child: const Text(SystemCopy.startTrial),
-              ),
-            ],
-          ),
-        ),
-      ]);
-    }
-
-    final retry = p.trialRetryAfter;
-    final retryOk = retry == null || today.date.compareTo(retry) >= 0;
-    final next = nextRankEligible(p);
-    if (next != null && retryOk) {
-      trialCard(
-        SystemCopy.rankTrial(rankLabel(next)),
-        () => ctl.startQuest(QuestKind.rankTrial),
-      );
-    }
-    if (jobChangeUnlocked(p)) {
-      trialCard(
-        SystemCopy.jobChange,
-        () => ctl.startQuest(QuestKind.jobChange),
-      );
-    }
-    if (monarchTrialUnlocked(p, today.date) &&
-        !p.titles.contains('Monarch') &&
-        retryOk) {
-      trialCard(
-        SystemCopy.monarchTrial,
-        ctl.startMonarchTrial,
-        accent: AriseColors.gold,
-      );
-    }
     return cards;
   }
 

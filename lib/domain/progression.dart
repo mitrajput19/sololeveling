@@ -4,16 +4,6 @@ import 'package:arise/domain/models.dart';
 const int maxLevel = 100;
 const int pointsPerLevel = 3;
 
-const Map<Rank, int> rankLevelGates = {
-  Rank.d: 10,
-  Rank.c: 21,
-  Rank.b: 35,
-  Rank.a: 47,
-  Rank.s: 60,
-  Rank.national: 78,
-  Rank.monarch: 92,
-};
-
 /// XP required to go from [level] to level + 1.
 int xpToNext(int level) => 200 + 2 * level;
 
@@ -43,17 +33,6 @@ int programWeek(PlayerState p, LocalDate today) {
 
 bool isRecoveryWeek(int week) => week % 6 == 0;
 
-/// The rank immediately after the current one, if its level gate is met.
-/// (A rank trial is still required to actually promote.)
-Rank? nextRankEligible(PlayerState p) {
-  final idx = p.rank.index + 1;
-  if (idx >= Rank.values.length) return null;
-  final next = Rank.values[idx];
-  final gate = rankLevelGates[next];
-  if (gate == null) return null;
-  return levelForXp(p.totalXp) >= gate ? next : null;
-}
-
 int rewardXp(QuestKind kind, {required int streak}) {
   final base = switch (kind) {
     QuestKind.normal => 100,
@@ -64,6 +43,7 @@ int rewardXp(QuestKind kind, {required int streak}) {
     QuestKind.rankTrial => 150,
     QuestKind.jobChange => 200,
     QuestKind.awakening => 10,
+    QuestKind.assessment => 100,
   };
   if (kind == QuestKind.penalty || kind == QuestKind.awakening) return base;
   final capped = streak < 10 ? streak : 10;
@@ -92,6 +72,7 @@ Stats statGainsFor(QuestKind kind, Focus focus) {
     case QuestKind.returnOfHunter:
     case QuestKind.rankTrial:
     case QuestKind.jobChange:
+    case QuestKind.assessment:
       return switch (focus) {
         Focus.push || Focus.pull => zero.add(StatType.str, 1),
         Focus.legs => zero.add(StatType.str, 1).add(StatType.agi, 1),

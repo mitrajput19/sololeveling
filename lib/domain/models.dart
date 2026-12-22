@@ -1,5 +1,6 @@
 import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/appeals.dart';
+import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/domain/wellness.dart';
@@ -17,9 +18,14 @@ enum QuestKind {
   emergency,
   penalty,
   returnOfHunter,
+
+  /// Legacy: only read from old stored days, never created.
   rankTrial,
+
+  /// Legacy: only read from old stored days, never created.
   jobChange,
   awakening,
+  assessment,
 }
 
 /// [excused]: the System ruled today a rest day. Not cleared, not missed:
@@ -660,13 +666,12 @@ class PlayerState {
     required this.titles,
     this.lastClosedDate,
     required this.todayStatus,
-    this.trialRetryAfter,
-    required this.jobChangeDone,
     required this.createdAt,
     this.memory = const SystemMemory(),
     this.records = const {},
     this.schemaVersion = 1,
     this.bodyChecks = const [],
+    this.assessments = const [],
   });
 
   factory PlayerState.initial(DateTime createdAt) => PlayerState(
@@ -681,8 +686,6 @@ class PlayerState {
     titles: const {},
     lastClosedDate: null,
     todayStatus: TodayStatus.normal,
-    trialRetryAfter: null,
-    jobChangeDone: false,
     createdAt: createdAt,
     schemaVersion: currentSchemaVersion,
   );
@@ -704,8 +707,6 @@ class PlayerState {
     titles: {for (final t in j['titles'] as List) t as String},
     lastClosedDate: _date(j['lastClosedDate']),
     todayStatus: _enum(TodayStatus.values, j['todayStatus']),
-    trialRetryAfter: _date(j['trialRetryAfter']),
-    jobChangeDone: j['jobChangeDone'] as bool,
     createdAt: DateTime.parse(j['createdAt'] as String),
     memory: j['memory'] is Map
         ? SystemMemory.fromJson(Map<String, dynamic>.from(j['memory'] as Map))
@@ -725,6 +726,12 @@ class PlayerState {
               BodyCheck.fromJson(Map<String, dynamic>.from(e as Map)),
           ]
         : const [],
+    assessments: j['assessments'] is List
+        ? [
+            for (final e in j['assessments'] as List)
+              AssessmentResult.fromJson(Map<String, dynamic>.from(e as Map)),
+          ]
+        : const [],
   );
 
   /// Version written by this build; older players are migrated on load.
@@ -741,8 +748,6 @@ class PlayerState {
   final Set<String> titles;
   final LocalDate? lastClosedDate;
   final TodayStatus todayStatus;
-  final LocalDate? trialRetryAfter;
-  final bool jobChangeDone;
   final DateTime createdAt;
 
   /// The AI System's rulebook and past rank verdicts.
@@ -754,6 +759,9 @@ class PlayerState {
 
   /// Weekly waist/weight checks, oldest first.
   final List<BodyCheck> bodyChecks;
+
+  /// Hunter Assessment results, oldest first.
+  final List<AssessmentResult> assessments;
 
   PlayerState copyWith({
     int? totalXp,
@@ -767,14 +775,14 @@ class PlayerState {
     Set<String>? titles,
     Object? lastClosedDate = _unset,
     TodayStatus? todayStatus,
-    Object? trialRetryAfter = _unset,
-    bool? jobChangeDone,
     DateTime? createdAt,
     SystemMemory? memory,
     Map<String, ExerciseRecord>? records,
     int? schemaVersion,
     List<BodyCheck>? bodyChecks,
+    List<AssessmentResult>? assessments,
   }) => PlayerState(
+    assessments: assessments ?? this.assessments,
     bodyChecks: bodyChecks ?? this.bodyChecks,
     memory: memory ?? this.memory,
     records: records ?? this.records,
@@ -792,10 +800,6 @@ class PlayerState {
         ? this.lastClosedDate
         : lastClosedDate as LocalDate?,
     todayStatus: todayStatus ?? this.todayStatus,
-    trialRetryAfter: identical(trialRetryAfter, _unset)
-        ? this.trialRetryAfter
-        : trialRetryAfter as LocalDate?,
-    jobChangeDone: jobChangeDone ?? this.jobChangeDone,
     createdAt: createdAt ?? this.createdAt,
   );
 
@@ -811,13 +815,12 @@ class PlayerState {
     'titles': titles.toList()..sort(),
     'lastClosedDate': lastClosedDate?.toKey(),
     'todayStatus': todayStatus.name,
-    'trialRetryAfter': trialRetryAfter?.toKey(),
-    'jobChangeDone': jobChangeDone,
     'createdAt': createdAt.toIso8601String(),
     'memory': memory.toJson(),
     'records': {for (final e in records.entries) e.key: e.value.toJson()},
     'schemaVersion': schemaVersion,
     'bodyChecks': [for (final b in bodyChecks) b.toJson()],
+    'assessments': [for (final a in assessments) a.toJson()],
   };
 
   @override
@@ -835,12 +838,11 @@ class PlayerState {
       other.titles.containsAll(titles) &&
       other.lastClosedDate == lastClosedDate &&
       other.todayStatus == todayStatus &&
-      other.trialRetryAfter == trialRetryAfter &&
-      other.jobChangeDone == jobChangeDone &&
       other.createdAt == createdAt &&
       other.memory == memory &&
       other.schemaVersion == schemaVersion &&
       _listEq(other.bodyChecks, bodyChecks) &&
+      _listEq(other.assessments, assessments) &&
       _mapEq(other.records, records);
 
   @override
@@ -858,12 +860,11 @@ class PlayerState {
     Object.hashAllUnordered(titles),
     lastClosedDate,
     todayStatus,
-    trialRetryAfter,
-    jobChangeDone,
     createdAt,
     memory,
     schemaVersion,
     Object.hashAll(bodyChecks),
+    Object.hashAll(assessments),
     Object.hashAllUnordered(
       records.entries.map((e) => Object.hash(e.key, e.value)),
     ),

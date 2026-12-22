@@ -678,65 +678,6 @@ void main() {
     },
   );
 
-  test('rank trial blocked before trialRetryAfter', () async {
-    final repo = MemoryRepository()
-      ..player = seeded(
-        xp: cumulativeXpForLevel(10),
-      ).copyWith(trialRetryAfter: LocalDate(2026, 11, 27));
-    final clock = FixedClock(day1);
-    final c = make(repo, clock);
-    await view(c);
-    await expectLater(ctl(c).startQuest(QuestKind.rankTrial), throwsStateError);
-    // On the retry date itself the trial opens.
-    final repo2 = MemoryRepository()
-      ..player = seeded(
-        xp: cumulativeXpForLevel(10),
-      ).copyWith(trialRetryAfter: LocalDate(2026, 11, 26));
-    final c2 = make(repo2, clock);
-    await view(c2);
-    await ctl(c2).startQuest(QuestKind.rankTrial);
-    expect((await view(c2)).activeQuest!.kind, QuestKind.rankTrial);
-  });
-
-  test('rank trial pass promotes and counts as a clear', () async {
-    final repo = MemoryRepository()
-      ..player = seeded(xp: cumulativeXpForLevel(10));
-    final c = make(repo, FixedClock(day1));
-    await view(c);
-    await ctl(c).startQuest(QuestKind.rankTrial);
-    final q = (await view(c)).activeQuest!;
-    for (var i = 0; i < q.sets.length; i++) {
-      final id = q.sets[i].exerciseId;
-      if (id == 'bodyweight_squat') {
-        await ctl(c).logSet(i, reps: 45);
-      } else if (id == 'plank') {
-        await ctl(c).logSet(i, seconds: 50);
-      } else {
-        await ctl(c).logSet(i, reps: 12);
-      }
-    }
-    await ctl(c).finishQuest();
-    final v = await view(c);
-    expect(v.player.rank, Rank.d);
-    expect(v.today.outcome, DayOutcome.cleared);
-    expect(v.player.totalClears, 1);
-    expect(v.player.rotationIndex, 0);
-  });
-
-  test('rank trial fail sets retry and still counts as a clear', () async {
-    final repo = MemoryRepository()
-      ..player = seeded(xp: cumulativeXpForLevel(10));
-    final c = make(repo, FixedClock(day1));
-    await view(c);
-    await ctl(c).startQuest(QuestKind.rankTrial);
-    await ctl(c).logSet(0, reps: 3);
-    await ctl(c).finishQuest();
-    final v = await view(c);
-    expect(v.player.rank, Rank.e);
-    expect(v.player.trialRetryAfter, LocalDate(2026, 11, 29));
-    expect(v.today.outcome, DayOutcome.cleared);
-  });
-
   test('awakening and rest check-in once per day', () async {
     final repo = MemoryRepository();
     final clock = FixedClock(day1);
@@ -786,7 +727,7 @@ void main() {
     expect((await view(c)).player.todayStatus, TodayStatus.normal);
   });
 
-  test('finishing with zero logged sets throws (trials allowed)', () async {
+  test('finishing with zero logged sets throws', () async {
     final repo = MemoryRepository()
       ..player = seeded(created: DateTime(2026, 11, 25, 9));
     final c = make(repo, FixedClock(day1));
@@ -800,14 +741,6 @@ void main() {
     await ctl(c2).startQuest(QuestKind.normal);
     await expectLater(ctl(c2).finishQuest(), throwsStateError);
     expect((await view(c2)).today.outcome, isNull);
-
-    final repo3 = MemoryRepository()
-      ..player = seeded(xp: cumulativeXpForLevel(10));
-    final c3 = make(repo3, FixedClock(day1));
-    await view(c3);
-    await ctl(c3).startQuest(QuestKind.rankTrial);
-    await ctl(c3).finishQuest();
-    expect((await view(c3)).player.trialRetryAfter, LocalDate(2026, 11, 29));
   });
 
   test('failed write leaves state unchanged and retry rewards once', () async {
@@ -828,29 +761,6 @@ void main() {
     expect(v.player.totalXp, rewardXp(QuestKind.normal, streak: 0));
     expect(v.player.totalClears, 1);
     expect(repo.player!.totalClears, 1);
-  });
-
-  test('rankTrialAvailable fires only on the transition', () async {
-    final repo = MemoryRepository()
-      ..player = seeded(xp: cumulativeXpForLevel(10));
-    final c = make(repo, FixedClock(day1));
-    await view(c);
-    await ctl(c).startQuest(QuestKind.normal);
-    await logAll(c);
-    await ctl(c).finishQuest();
-    expect(
-      (await view(c)).pendingEvents.where((e) => e.startsWith('rankTrial')),
-      isEmpty,
-    );
-
-    final repo2 = MemoryRepository()
-      ..player = seeded(xp: cumulativeXpForLevel(10) - 50);
-    final c2 = make(repo2, FixedClock(day1));
-    await view(c2);
-    await ctl(c2).startQuest(QuestKind.normal);
-    await logAll(c2);
-    await ctl(c2).finishQuest();
-    expect((await view(c2)).pendingEvents, contains('rankTrialAvailable:d'));
   });
 
   test('load does not rewrite an unchanged player', () async {

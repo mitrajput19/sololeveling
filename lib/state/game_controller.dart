@@ -14,7 +14,6 @@ import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/services/health_service.dart';
 import 'package:arise/services/system_brain.dart';
-import 'package:arise/domain/trials.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/state/settings.dart';
 import 'package:arise/state/providers.dart';
@@ -80,8 +79,7 @@ class GameView {
   final DayRecord today;
   final QuestPlan? activeQuest;
 
-  /// 'levelUp:12', 'rankUp:c', 'rankTrialAvailable:d', 'penalty', 'return',
-  /// 'jobChange', 'verdict'.
+  /// 'levelUp:12', 'rankUp:c', 'penalty', 'return', 'verdict'.
   final List<String> pendingEvents;
 
   /// Loaded day records (about the last 60 days), keyed by game day.
@@ -494,9 +492,9 @@ class GameController extends AsyncNotifier<GameView> {
     final focus = _focus(today);
     switch (kind) {
       case QuestKind.rankTrial:
-        return buildTrial(nextRankEligible(_player)!, lib);
       case QuestKind.jobChange:
-        return buildJobChange(_player, focus, lib);
+      case QuestKind.assessment:
+        throw StateError('$kind cannot be built here');
       default:
         return buildQuest(
           kind,
@@ -520,15 +518,6 @@ class GameController extends AsyncNotifier<GameView> {
     if (_inPenalty) return _today.penaltyQuest;
     if (_today.outcome != null) return null;
     return _today.quest;
-  }
-
-  static bool _isMonarch(QuestPlan q) =>
-      q.kind == QuestKind.rankTrial &&
-      q.sets.any((s) => s.exerciseId == 'pistol_squat');
-
-  bool _retryOk() {
-    final r = _player.trialRetryAfter;
-    return r == null || _today.date.compareTo(r) >= 0;
   }
 
   void _checkStartable() {
@@ -572,14 +561,9 @@ class GameController extends AsyncNotifier<GameView> {
           throw StateError('Emergency quest unlocks at 22:00');
         }
       case QuestKind.rankTrial:
-        if (nextRankEligible(_player) == null) {
-          throw StateError('No rank trial available');
-        }
-        if (!_retryOk()) throw StateError('Rank trial on cooldown');
       case QuestKind.jobChange:
-        if (!jobChangeUnlocked(_player)) {
-          throw StateError('Job change locked');
-        }
+      case QuestKind.assessment:
+        throw StateError('$kind cannot be started yet');
       case QuestKind.awakening:
         throw StateError('Use completeAwakening()');
     }
@@ -596,39 +580,10 @@ class GameController extends AsyncNotifier<GameView> {
       final reduced =
           _today.appeal?.outcome == AppealOutcome.reduced &&
           (kind == QuestKind.normal || kind == QuestKind.returnOfHunter);
-      final keep =
-          existing != null &&
-          !_isMonarch(existing) &&
-          (existing.kind == kind || reduced);
+      final keep = existing != null && (existing.kind == kind || reduced);
       if (!keep) rec = rec.copyWith(quest: _build(kind, lib, rec.date));
     }
     await _saveToday(rec);
-    _emit();
-  }
-
-  Future<void> startMonarchTrial() => _serial(() => _startMonarchTrial());
-
-  Future<void> _startMonarchTrial() async {
-    await _sync();
-    _checkStartable();
-    if (_inPenalty) {
-      throw StateError('Penalty Zone: clear the penalty quest first');
-    }
-    if (!monarchTrialUnlocked(_player, _today.date) ||
-        _player.titles.contains('Monarch')) {
-      throw StateError('Monarch trial locked');
-    }
-    if (!_retryOk()) throw StateError('Trial on cooldown');
-    final lib = await _lib();
-    final existing = _today.quest;
-    await _saveToday(
-      _today.copyWith(
-        startedAt: _today.startedAt ?? _now(),
-        quest: existing != null && _isMonarch(existing)
-            ? existing
-            : buildMonarchTrial(lib),
-      ),
-    );
     _emit();
   }
 
@@ -699,10 +654,9 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  Future<void> finishQuest({double? walkRunKm}) =>
-      _serial(() => _finishQuest(walkRunKm: walkRunKm));
+  Future<void> finishQuest() => _serial(_finishQuest);
 
-  Future<void> _finishQuest({double? walkRunKm}) async {
+  Future<void> _finishQuest() async {
     await future;
     final active = _active;
     if (active == null) {
@@ -711,7 +665,7 @@ class GameController extends AsyncNotifier<GameView> {
       throw StateError('No active quest');
     }
     final isPenalty = _inPenalty;
-    if (active.kind != QuestKind.rankTrial && !active.sets.any((s) => s.done)) {
+    if (!active.sets.any((s) => s.done)) {
       throw StateError('Log at least one set before finishing');
     }
     final now = _now();
@@ -772,52 +726,13 @@ class GameController extends AsyncNotifier<GameView> {
       return;
     }
     final quest = active;
-    final rankBefore = nextRankEligible(p);
-    final jobBefore = jobChangeUnlocked(p);
 
     final kind = quest.kind;
     final today = _today.date;
 
-    int best(Set<String> ids, {bool seconds = false}) {
-      var v = 0;
-      for (final s in quest.sets) {
-        if (!ids.contains(s.exerciseId)) continue;
-        final x = (seconds ? s.loggedSeconds : s.loggedReps) ?? 0;
-        if (x > v) v = x;
-      }
-      return v;
-    }
-
-    switch (kind) {
-      case QuestKind.rankTrial:
-        if (_isMonarch(quest)) {
-          final passed = monarchTrialPassed(
-            pushReps: best({'push_up'}),
-            archerPerSide: best({'archer_push_up'}) ~/ 2,
-            pistolPerLeg: best({'pistol_squat'}) ~/ 2,
-            walkRunKm: walkRunKm ?? 0,
-          );
-          p = applyMonarchTrialResult(p, passed, today);
-        } else {
-          final target = nextRankEligible(p);
-          if (target == null) throw StateError('No rank trial available');
-          final passed = trialPassed(
-            target,
-            pushReps: best({'knee_push_up', 'push_up'}),
-            squats: best({'bodyweight_squat'}),
-            plankSeconds: best({'plank'}, seconds: true),
-            archerPerSide: best({'archer_push_up'}) ~/ 2,
-            elevatedPikeReps: best({'elevated_pike_push_up'}),
-          );
-          p = applyTrialResult(p, target, passed, today);
-        }
-      case QuestKind.jobChange:
-        p = applyJobChangeClear(p);
-      default:
-        p = p.copyWith(
-          totalXp: p.totalXp + (quest.xp ?? rewardXp(kind, streak: p.streak)),
-        );
-    }
+    p = p.copyWith(
+      totalXp: p.totalXp + (quest.xp ?? rewardXp(kind, streak: p.streak)),
+    );
 
     final newRecords = applyQuest(p.records, quest, today, nameOf);
     p = p.copyWith(
@@ -842,7 +757,6 @@ class GameController extends AsyncNotifier<GameView> {
       QuestKind.emergency => DayOutcome.clearedEmergency,
       _ => DayOutcome.cleared,
     };
-    final next = nextRankEligible(p);
     final pending = _inPenalty;
     await _commit(
       before,
@@ -854,12 +768,7 @@ class GameController extends AsyncNotifier<GameView> {
         // Penalty still owed: free startedAt so the penalty can be started.
         startedAt: pending ? null : _today.startedAt,
       ),
-      extraEvents: [
-        ..._recordEventStrings(before.records, newRecords),
-        if (next != null && rankBefore == null)
-          'rankTrialAvailable:${next.name}',
-        if (jobChangeUnlocked(p) && !jobBefore) 'jobChange',
-      ],
+      extraEvents: [..._recordEventStrings(before.records, newRecords)],
     );
     await _reschedule();
     _emit();

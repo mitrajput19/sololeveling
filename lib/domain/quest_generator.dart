@@ -194,7 +194,9 @@ QuestPlan buildQuest(
       ]);
     case QuestKind.rankTrial:
     case QuestKind.jobChange:
-      throw UnimplementedError('$kind is built by the trial generator');
+      throw UnimplementedError('$kind is legacy and can no longer be built');
+    case QuestKind.assessment:
+      throw UnsupportedError('Use buildAssessment');
     case QuestKind.emergency:
       final push = _current('push', p, lib);
       final squat = _current('squat', p, lib);

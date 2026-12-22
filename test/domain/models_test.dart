@@ -19,8 +19,7 @@ void main() {
     expect(p.titles, isEmpty);
     expect(p.lastClosedDate, isNull);
     expect(p.todayStatus, TodayStatus.normal);
-    expect(p.trialRetryAfter, isNull);
-    expect(p.jobChangeDone, false);
+    expect(p.assessments, isEmpty);
   });
 
   test('PlayerState initial round-trips', () {
@@ -46,8 +45,6 @@ void main() {
       titles: {'b', 'a'},
       lastClosedDate: const LocalDate(2026, 11, 27),
       todayStatus: TodayStatus.penaltyZone,
-      trialRetryAfter: const LocalDate(2026, 12, 1),
-      jobChangeDone: true,
     );
     final json = jsonDecode(jsonEncode(p.toJson())) as Map<String, dynamic>;
     expect(json['titles'], ['a', 'b']);

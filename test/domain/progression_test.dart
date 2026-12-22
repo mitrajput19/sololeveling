@@ -38,23 +38,6 @@ void main() {
     expect(programWeek(p, const LocalDate(2026, 1, 7)), 1);
     expect(programWeek(p, const LocalDate(2026, 1, 8)), 2);
   });
-  test('nextRankEligible', () {
-    final p = PlayerState.initial(DateTime(2026, 1, 1));
-    expect(nextRankEligible(p), isNull);
-    final at10 = p.copyWith(totalXp: cumulativeXpForLevel(10));
-    expect(nextRankEligible(at10), Rank.d);
-    // no skipping
-    final high = p.copyWith(totalXp: cumulativeXpForLevel(70));
-    expect(nextRankEligible(high), Rank.d);
-    expect(nextRankEligible(high.copyWith(rank: Rank.a)), Rank.s);
-    expect(nextRankEligible(high.copyWith(rank: Rank.b)), Rank.a);
-  });
-  test('nextRankEligible monarch', () {
-    final p = PlayerState.initial(
-      DateTime(2026, 1, 1),
-    ).copyWith(rank: Rank.monarch, totalXp: cumulativeXpForLevel(100));
-    expect(nextRankEligible(p), isNull);
-  });
   test('reward with streak bonus caps at +20%', () {
     expect(rewardXp(QuestKind.normal, streak: 0), 100);
     expect(rewardXp(QuestKind.normal, streak: 30), 120);
