@@ -21,6 +21,10 @@ class FakeNotifier implements SystemNotifier {
   @override
   Future<void> requestPermission() async {}
   @override
+  Future<void> scheduleRestEnd(Duration inDuration) async {}
+  @override
+  Future<void> cancelRestEnd() async {}
+  @override
   Future<void> reschedule({
     required LocalDate today,
     required Set<LocalDate> clearedDates,

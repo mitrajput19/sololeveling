@@ -114,6 +114,12 @@ class SystemCopy {
   static const seconds = 'sec';
   static const startTimer = 'Start timer';
   static const stopTimer = 'Stop timer';
+  static const restTitle = 'REST';
+  static const restSkip = 'SKIP';
+  static const restAdd = '+15s';
+  static String restNext(String name) => 'NEXT  $name';
+  static const restNotifyTitle = '[SYSTEM]';
+  static const restNotifyBody = 'Rest over. Next set.';
   static const walkRunTitle = '[DISTANCE]';
   static const walkRunBody = 'Report the distance covered in the walk-run.';
   static const walkRunField = 'Kilometres';

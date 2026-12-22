@@ -89,6 +89,10 @@ class NotificationService implements SystemNotifier {
 
   static const horizonDays = 7;
 
+  /// Fixed id for the rest-end reminder; day-based ids are
+  /// `daysSinceEpoch * 10 + slot` (~2e5), so this never collides.
+  static const restEndId = 900001;
+
   Future<void> init() async {
     tzdata.initializeTimeZones();
     final info = await FlutterTimezone.getLocalTimezone();
@@ -112,6 +116,27 @@ class NotificationService implements SystemNotifier {
           IOSFlutterLocalNotificationsPlugin
         >();
     await ios?.requestPermissions(alert: true, badge: true, sound: true);
+  }
+
+  @override
+  Future<void> scheduleRestEnd(Duration inDuration) async {
+    if (!_ready) return;
+    await _plugin.zonedSchedule(
+      id: restEndId,
+      title: SystemCopy.restNotifyTitle,
+      body: SystemCopy.restNotifyBody,
+      scheduledDate: tz.TZDateTime.now(tz.local).add(inDuration),
+      notificationDetails: const NotificationDetails(
+        iOS: DarwinNotificationDetails(),
+      ),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    );
+  }
+
+  @override
+  Future<void> cancelRestEnd() async {
+    if (!_ready) return;
+    await _plugin.cancel(id: restEndId);
   }
 
   @override
@@ -148,7 +173,9 @@ class NotificationService implements SystemNotifier {
       id: 999999,
       title: 'ARISE test',
       body: 'Foreground notification check',
-      scheduledDate: tz.TZDateTime.now(tz.local).add(const Duration(minutes: 1)),
+      scheduledDate: tz.TZDateTime.now(
+        tz.local,
+      ).add(const Duration(minutes: 1)),
       notificationDetails: const NotificationDetails(
         iOS: DarwinNotificationDetails(),
       ),

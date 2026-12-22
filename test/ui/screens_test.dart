@@ -5,6 +5,7 @@ import 'package:arise/data/memory_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
+import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/services/auth_service.dart';
 import 'package:arise/state/game_controller.dart';
@@ -110,8 +111,81 @@ void main() {
     expect(find.text(SystemCopy.setOf(1, n)), findsOneWidget);
     expect(find.text(SystemCopy.setOf(2, n)), findsNothing);
     await tapText(tester, SystemCopy.setComplete);
+    await tapText(tester, SystemCopy.restSkip);
     expect(find.text(SystemCopy.setOf(1, n)), findsNothing);
     expect(find.text(SystemCopy.setOf(2, n)), findsOneWidget);
+  });
+
+  group('rest timer', () {
+    Future<(ProviderContainer, QuestPlan)> startRun(WidgetTester tester) async {
+      await pumpApp(tester, (p) => p);
+      await tapText(tester, SystemCopy.begin);
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(QuestRunnerScreen)),
+      );
+      final q = (await c.read(gameControllerProvider.future)).activeQuest!;
+      return (c, q);
+    }
+
+    String fmt(int s) =>
+        '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
+
+    testWidgets('shows rest panel after a set; +15s and SKIP work', (
+      tester,
+    ) async {
+      final (c, q) = await startRun(tester);
+      final rest = restAfter(q, 0);
+      expect(rest, greaterThan(0));
+      await tapText(tester, SystemCopy.setComplete);
+      expect(find.text(SystemCopy.restTitle), findsOneWidget);
+      expect(find.text(fmt(rest)), findsOneWidget);
+      expect(find.textContaining(SystemCopy.restNext('')), findsOneWidget);
+      expect(find.text(SystemCopy.restSkip), findsOneWidget);
+      expect(find.text(SystemCopy.restAdd), findsOneWidget);
+      expect(find.text(SystemCopy.setComplete), findsNothing);
+      expect(
+        c.read(gameControllerProvider).value!.activeQuest!.sets[1].startedAt,
+        isNull,
+      );
+
+      await tapText(tester, SystemCopy.restAdd);
+      expect(find.text(fmt(rest + 15)), findsOneWidget);
+
+      await tapText(tester, SystemCopy.restSkip);
+      expect(find.text(SystemCopy.restTitle), findsNothing);
+      expect(find.text(SystemCopy.setOf(2, q.sets.length)), findsOneWidget);
+      expect(
+        c.read(gameControllerProvider).value!.activeQuest!.sets[1].startedAt,
+        isNotNull,
+      );
+    });
+
+    testWidgets('no rest panel after the last set', (tester) async {
+      final (_, q) = await startRun(tester);
+      for (var i = 0; i < q.sets.length; i++) {
+        await tapText(tester, SystemCopy.setComplete);
+        if (i < q.sets.length - 1) await tapText(tester, SystemCopy.restSkip);
+      }
+      expect(find.text(SystemCopy.restTitle), findsNothing);
+      expect(find.text(SystemCopy.finishQuest), findsOneWidget);
+    });
+
+    testWidgets('countdown reaching zero starts the next set', (tester) async {
+      final (c, q) = await startRun(tester);
+      final rest = restAfter(q, 0);
+      await tapText(tester, SystemCopy.setComplete);
+      // the fixed test clock moves past the stored end time
+      (c.read(clockProvider) as FixedClock).time = now.add(
+        Duration(seconds: rest + 1),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text(SystemCopy.restTitle), findsNothing);
+      expect(
+        c.read(gameControllerProvider).value!.activeQuest!.sets[1].startedAt,
+        isNotNull,
+      );
+    });
   });
 
   testWidgets('double-tapping Begin pushes exactly one runner route', (

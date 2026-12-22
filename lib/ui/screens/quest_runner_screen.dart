@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
+import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/ui/form_video.dart';
+import 'package:arise/state/game_controller.dart' show SystemNotifier;
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/status_window.dart';
 import 'package:arise/ui/theme/tokens.dart';
@@ -23,17 +25,100 @@ class QuestRunnerScreen extends ConsumerStatefulWidget {
   ConsumerState<QuestRunnerScreen> createState() => _QuestRunnerScreenState();
 }
 
-class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
+class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
+    with WidgetsBindingObserver {
   int? _valueFor; // set index the stepper value belongs to
   int _value = 0;
   Timer? _timer;
   bool _busy = false;
   QuestPlan? _lastQuest;
 
+  // Rest between sets: driven by a stored end time, not tick counting, so the
+  // countdown stays right after backgrounding.
+  DateTime? _restEnd;
+  int _restTotal = 0;
+  int _restNext = 0;
+  int _startedFor = -1; // highest set index we called startSet for
+  Timer? _restTicker;
+  late final SystemNotifier _notifier;
+
+  DateTime _now() => ref.read(clockProvider).now();
+
+  @override
+  void initState() {
+    super.initState();
+    _notifier = ref.read(notificationServiceProvider);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _restTicker?.cancel();
+    if (_restEnd != null) _guard(_notifier.cancelRestEnd());
     super.dispose();
+  }
+
+  void _guard(Future<void> f) => f.catchError((Object _) {});
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final end = _restEnd;
+    if (end == null) return;
+    if (state == AppLifecycleState.paused) {
+      final left = end.difference(_now());
+      if (left > Duration.zero) _guard(_notifier.scheduleRestEnd(left));
+    } else if (state == AppLifecycleState.resumed) {
+      _guard(_notifier.cancelRestEnd());
+      _tick();
+    }
+  }
+
+  void _beginRest(int seconds, int next) {
+    _restTotal = seconds;
+    _restNext = next;
+    _restEnd = _now().add(Duration(seconds: seconds));
+    _restTicker?.cancel();
+    _restTicker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+  }
+
+  void _tick() {
+    final end = _restEnd;
+    if (!mounted || end == null) return;
+    if (!_now().isBefore(end)) {
+      _endRest();
+    } else {
+      setState(() {});
+    }
+  }
+
+  /// Rest over (or skipped): clear it and start the next set.
+  void _endRest() {
+    final next = _restNext;
+    _restTicker?.cancel();
+    _restTicker = null;
+    _guard(_notifier.cancelRestEnd());
+    setState(() => _restEnd = null);
+    _startSet(next);
+  }
+
+  void _addRest() {
+    final end = _restEnd;
+    if (end == null) return;
+    setState(() {
+      _restEnd = end.add(const Duration(seconds: 15));
+      _restTotal += 15;
+    });
+  }
+
+  void _startSet(int index) {
+    if (index <= _startedFor) return;
+    _startedFor = index;
+    ref
+        .read(gameControllerProvider.notifier)
+        .startSet(index)
+        .catchError((Object _) {});
   }
 
   void _syncValue(int index, ExerciseSet s) {
@@ -69,7 +154,7 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
     HapticFeedback.mediumImpact();
     final timed = s.targetReps == null && s.targetSeconds != null;
     ref.read(soundServiceProvider).play(Sfx.tick);
-    await runAction(
+    final ok = await runAction(
       context,
       () => ref
           .read(gameControllerProvider.notifier)
@@ -79,7 +164,13 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
             seconds: timed ? _value : null,
           ),
     );
-    if (mounted) setState(() => _busy = false);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) return;
+    final q = ref.read(gameControllerProvider).value?.activeQuest;
+    if (q == null) return;
+    final rest = restAfter(q, index);
+    if (rest > 0) setState(() => _beginRest(rest, index + 1));
   }
 
   Future<double?> _askKm() async {
@@ -226,6 +317,12 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
       );
     }
 
+    final resting = _restEnd != null && _restNext < n && _restNext == index;
+    if (resting) return _restBody(context, quest, lib, dots, index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _startSet(index);
+    });
+
     final s = quest.sets[index];
     _syncValue(index, s);
     final def = lib.describe(s);
@@ -312,6 +409,86 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen> {
           child: const Text(SystemCopy.setComplete),
         ),
         if (canFinish) ...[
+          const SizedBox(height: AriseSpace.sm),
+          TextButton(
+            onPressed: _busy ? null : () => _finish(quest),
+            child: const Text(SystemCopy.endEarly),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _restBody(
+    BuildContext context,
+    QuestPlan quest,
+    ExerciseLibrary lib,
+    Widget dots,
+    int next,
+  ) {
+    final t = Theme.of(context).textTheme;
+    final left = _restEnd!.difference(_now()).inSeconds.clamp(0, 1 << 30);
+    final clock =
+        '${(left ~/ 60).toString().padLeft(2, '0')}:${(left % 60).toString().padLeft(2, '0')}';
+    final name = lib.describe(quest.sets[next]).name;
+    return ListView(
+      padding: const EdgeInsets.all(AriseSpace.xl),
+      children: [
+        dots,
+        const SizedBox(height: AriseSpace.xl),
+        SystemPanel(
+          key: const ValueKey('rest'),
+          title: SystemCopy.restTitle,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                liveRegion: false,
+                label: clock,
+                excludeSemantics: true,
+                child: Text(
+                  clock,
+                  textAlign: TextAlign.center,
+                  style: t.headlineMedium?.copyWith(
+                    fontSize: 72,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(height: AriseSpace.md),
+              LinearProgressIndicator(
+                value: _restTotal == 0 ? 0 : 1 - left / _restTotal,
+                color: AriseColors.accent,
+                backgroundColor: AriseColors.panelFill,
+              ),
+              const SizedBox(height: AriseSpace.lg),
+              Text(
+                SystemCopy.restNext(name),
+                textAlign: TextAlign.center,
+                style: t.labelLarge,
+              ),
+              const SizedBox(height: AriseSpace.xl),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _addRest,
+                      child: const Text(SystemCopy.restAdd),
+                    ),
+                  ),
+                  const SizedBox(width: AriseSpace.md),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _endRest,
+                      child: const Text(SystemCopy.restSkip),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (quest.sets.any((s) => s.done)) ...[
           const SizedBox(height: AriseSpace.sm),
           TextButton(
             onPressed: _busy ? null : () => _finish(quest),

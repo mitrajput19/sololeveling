@@ -28,6 +28,10 @@ abstract class SystemNotifier {
     required Set<LocalDate> clearedDates,
     Map<String, String> todayWarnings = const {},
   });
+
+  /// One-shot reminder for when the rest between sets ends (app backgrounded).
+  Future<void> scheduleRestEnd(Duration inDuration);
+  Future<void> cancelRestEnd();
 }
 
 class NoopSystemNotifier implements SystemNotifier {
@@ -35,6 +39,12 @@ class NoopSystemNotifier implements SystemNotifier {
 
   @override
   Future<void> requestPermission() async {}
+
+  @override
+  Future<void> scheduleRestEnd(Duration inDuration) async {}
+
+  @override
+  Future<void> cancelRestEnd() async {}
 
   @override
   Future<void> reschedule({
