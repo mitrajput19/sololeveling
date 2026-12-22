@@ -13,6 +13,7 @@ import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/day_paths.dart';
+import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/services/health_service.dart';
 import 'package:arise/domain/wellness.dart';
@@ -31,6 +32,11 @@ abstract class SystemNotifier {
     required LocalDate today,
     required Set<LocalDate> clearedDates,
     Map<String, String> todayWarnings = const {},
+    LocalDate? heavyDay,
+    bool ordersReady = true,
+    bool walkInProgress = false,
+    Set<LocalDate> noWalkDates = const {},
+    String? leftToday,
   });
 
   /// One-shot reminder for when the rest between sets ends (app backgrounded).
@@ -62,6 +68,11 @@ class NoopSystemNotifier implements SystemNotifier {
     required LocalDate today,
     required Set<LocalDate> clearedDates,
     Map<String, String> todayWarnings = const {},
+    LocalDate? heavyDay,
+    bool ordersReady = true,
+    bool walkInProgress = false,
+    Set<LocalDate> noWalkDates = const {},
+    String? leftToday,
   }) async {}
 }
 
@@ -1499,11 +1510,47 @@ class GameController extends AsyncNotifier<GameView> {
                   d.date,
             },
             todayWarnings: _today.directive?.warnings ?? const {},
+            heavyDay: _player.heavyDayFor,
+            ordersReady: _today.quest != null,
+            walkInProgress:
+                _today.walk != null &&
+                !_today.walk!.done &&
+                _today.outcome == null,
+            noWalkDates: _noWalkDates(),
+            leftToday: _leftToday(),
           );
     } catch (e) {
       debugPrint('reschedule failed: $e');
     }
     await _rescheduleWater();
+  }
+
+  /// Dates (today and the planning horizon) with no 21:30 walk offer:
+  /// assessment days, and today when penalty or the reduced cap rules it out.
+  Set<LocalDate> _noWalkDates() {
+    final out = <LocalDate>{};
+    final due = _player.todayStatus == TodayStatus.returnOfHunter
+        ? null
+        : nextAssessmentDue(_player.assessments, _today.date);
+    for (var i = 0; i < 7; i++) {
+      final d = _today.date.addDays(i);
+      if (due != null && due.compareTo(d) <= 0) out.add(d);
+    }
+    if (_today.quest?.kind == QuestKind.assessment ||
+        _inPenalty ||
+        !reducedAvailable(_days, _today.date)) {
+      out.add(_today.date);
+    }
+    return out;
+  }
+
+  /// "What is left" for the evening reminder, or null when nothing started.
+  String? _leftToday() {
+    final q = _today.quest;
+    if (q == null || _today.outcome != null) return null;
+    final left = q.sets.where((s) => !s.done).length;
+    if (left == 0 || left == q.sets.length) return null;
+    return SystemCopy.eveningLeft(left, minutesLeft(q));
   }
 
   /// Best-effort: schedules today's behind-pace water reminders.

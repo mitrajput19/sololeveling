@@ -15,10 +15,24 @@ class SystemCopy {
     '[DAILY QUEST HAS ARRIVED]',
     'Quest: Preparation to Become Strong. Begin with a single set.',
   );
-  static const warning2h = SystemLine(
-    '[WARNING]',
-    'The Daily Quest remains incomplete. 2 hours remain.',
+  static const morningReminder = SystemLine(
+    '[MORNING BLOCK]',
+    'Your orders are ready. A short block now lightens tonight.',
   );
+  static const eveningReminder = SystemLine(
+    '[DAILY QUEST]',
+    'The Daily Quest remains incomplete. Begin with a single set.',
+  );
+  static const eveningHeavy = SystemLine(
+    '[DAILY QUEST]',
+    'A heavy day was declared. The quest is short. Finish it.',
+  );
+  static const walkOffer = SystemLine(
+    '[WARNING]',
+    'The Daily Quest remains incomplete. A walk will clear the day.',
+  );
+  static String eveningLeft(int sets, int minutes) =>
+      '$sets ${sets == 1 ? 'set remains' : 'sets remain'}. About $minutes min.';
   static const emergency = SystemLine(
     '[EMERGENCY QUEST]',
     'Your condition is critical. Complete this before the day ends.',

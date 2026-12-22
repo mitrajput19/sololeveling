@@ -33,14 +33,25 @@ class FakeNotifier implements SystemNotifier {
   Future<void> cancelRestEnd() async {}
   @override
   Future<void> scheduleWaterReminders(List<DateTime> at) async {}
+  LocalDate? lastHeavy;
+  bool lastWalkInProgress = false;
+  Set<LocalDate> lastNoWalk = const {};
   @override
   Future<void> reschedule({
     required LocalDate today,
     required Set<LocalDate> clearedDates,
     Map<String, String> todayWarnings = const {},
+    LocalDate? heavyDay,
+    bool ordersReady = true,
+    bool walkInProgress = false,
+    Set<LocalDate> noWalkDates = const {},
+    String? leftToday,
   }) async {
     calls.add(today);
     lastCleared = clearedDates;
+    lastHeavy = heavyDay;
+    lastWalkInProgress = walkInProgress;
+    lastNoWalk = noWalkDates;
   }
 }
 
@@ -2236,6 +2247,11 @@ class _WarningNotifier extends FakeNotifier {
     required LocalDate today,
     required Set<LocalDate> clearedDates,
     Map<String, String> todayWarnings = const {},
+    LocalDate? heavyDay,
+    bool ordersReady = true,
+    bool walkInProgress = false,
+    Set<LocalDate> noWalkDates = const {},
+    String? leftToday,
   }) async {
     lastWarnings = todayWarnings;
     await super.reschedule(today: today, clearedDates: clearedDates);

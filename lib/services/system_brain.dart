@@ -163,9 +163,8 @@ Read the Player record (JSON) and issue today's orders.
   and weakestLink the test furthest from it.
   Bias the next quests toward weakestLink without dropping other patterns.
 - warnings: replacement texts for today's reminders, escalating
-  (questArrived 19:50, warning2h 21:30, emergency 22:00, warningPenalty
-  22:30, finalWarning 23:30). questArrived should name today's main
-  exercises.
+  (morningBlock 07:00, evening 19:30, walkOffer 21:30, warningPenalty
+  22:30, finalWarning 23:30). evening should name today's main exercises.
 ''';
 
 const _verdictTask = '''

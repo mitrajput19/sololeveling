@@ -26,6 +26,11 @@ class ThrowingNotifier implements SystemNotifier {
     required LocalDate today,
     required Set<LocalDate> clearedDates,
     Map<String, String> todayWarnings = const {},
+    LocalDate? heavyDay,
+    bool ordersReady = true,
+    bool walkInProgress = false,
+    Set<LocalDate> noWalkDates = const {},
+    String? leftToday,
   }) async => throw Exception('schedule');
 }
 

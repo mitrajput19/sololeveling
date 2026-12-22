@@ -42,7 +42,7 @@ void main() {
     test('long text truncated, unknown warning keys dropped', () {
       final d = SystemDirective.fromJson({
         'brief': 'x' * 1000,
-        'warnings': {'finalWarning': 'Run.', 'hack': 'nope', 'warning2h': ''},
+        'warnings': {'finalWarning': 'Run.', 'hack': 'nope', 'walkOffer': ''},
       });
       expect(d.brief!.length, maxSystemTextLength);
       expect(d.warnings, {'finalWarning': 'Run.'});
@@ -54,7 +54,7 @@ void main() {
         'repScale': 1.1,
         'extraFinisherRounds': 1,
         'penaltyRounds': 5,
-        'warnings': {'emergency': 'Now.'},
+        'warnings': {'evening': 'Now.'},
         'verdict': 'Adequate.',
       });
       expect(SystemDirective.fromJson(d.toJson()), d);

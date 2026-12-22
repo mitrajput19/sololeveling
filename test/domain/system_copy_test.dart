@@ -5,7 +5,10 @@ void main() {
   test('all lines non-empty and bracketed', () {
     final lines = [
       SystemCopy.questArrived,
-      SystemCopy.warning2h,
+      SystemCopy.morningReminder,
+      SystemCopy.eveningReminder,
+      SystemCopy.eveningHeavy,
+      SystemCopy.walkOffer,
       SystemCopy.emergency,
       SystemCopy.warningPenalty,
       SystemCopy.finalWarning,

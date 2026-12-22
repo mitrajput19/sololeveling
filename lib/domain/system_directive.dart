@@ -9,9 +9,9 @@ import 'package:arise/domain/wellness.dart';
 
 /// Notification slots the System may rewrite for today.
 const directiveWarningKeys = [
-  'questArrived',
-  'warning2h',
-  'emergency',
+  'morningBlock',
+  'evening',
+  'walkOffer',
   'warningPenalty',
   'finalWarning',
 ];
