@@ -18,6 +18,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class RecNotifier extends NoopSystemNotifier {
+  RecNotifier();
+  final log = <String>[];
+  @override
+  Future<void> scheduleRestEnd(Duration inDuration) async =>
+      log.add('schedule');
+  @override
+  Future<void> cancelRestEnd() async => log.add('cancel');
+}
+
 class FakeAuth implements AuthService {
   @override
   Stream<String?> uidChanges() => Stream.value('u1');
@@ -45,8 +55,9 @@ void main() {
 
   Future<MemoryRepository> pumpApp(
     WidgetTester tester,
-    PlayerState Function(PlayerState) edit,
-  ) async {
+    PlayerState Function(PlayerState) edit, {
+    SystemNotifier notifier = const NoopSystemNotifier(),
+  }) async {
     tester.view.physicalSize = const Size(900, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -57,9 +68,7 @@ void main() {
           clockProvider.overrideWithValue(FixedClock(now)),
           repositoryProvider.overrideWithValue(repo),
           libraryProvider.overrideWith((ref) async => lib),
-          notificationServiceProvider.overrideWithValue(
-            const NoopSystemNotifier(),
-          ),
+          notificationServiceProvider.overrideWithValue(notifier),
           authServiceProvider.overrideWithValue(FakeAuth()),
         ],
         child: MaterialApp(
@@ -158,6 +167,36 @@ void main() {
         c.read(gameControllerProvider).value!.activeQuest!.sets[1].startedAt,
         isNotNull,
       );
+    });
+
+    testWidgets('lifecycle schedules/cancels; End during rest clears it', (
+      tester,
+    ) async {
+      final rec = RecNotifier();
+      await pumpApp(tester, (p) => p, notifier: rec);
+      await tapText(tester, SystemCopy.begin);
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(QuestRunnerScreen)),
+      );
+      await tapText(tester, SystemCopy.setComplete);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(rec.log, ['schedule']);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(rec.log, ['schedule', 'cancel']);
+
+      await tapText(tester, SystemCopy.endEarly);
+      expect(rec.log.last, 'cancel');
+      expect(rec.log.length, greaterThan(2));
+      await tester.pumpAndSettle();
+      final q = c.read(gameControllerProvider).value?.activeQuest;
+      expect(q?.sets.length ?? 2, greaterThan(1));
+      if (q != null) expect(q.sets[1].startedAt, isNull);
     });
 
     testWidgets('no rest panel after the last set', (tester) async {

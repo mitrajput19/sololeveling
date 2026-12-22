@@ -38,7 +38,9 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
   DateTime? _restEnd;
   int _restTotal = 0;
   int _restNext = 0;
-  int _startedFor = -1; // highest set index we called startSet for
+  int _startedFor = -1; // highest set index startSet succeeded for
+  int _starting = -1; // startSet in flight
+  bool _paused = false;
   Timer? _restTicker;
   late final SystemNotifier _notifier;
 
@@ -65,6 +67,12 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final end = _restEnd;
+    if (state == AppLifecycleState.resumed) {
+      _paused = false;
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _paused = true;
+    }
     if (end == null) return;
     if (state == AppLifecycleState.paused) {
       final left = end.difference(_now());
@@ -85,7 +93,7 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
 
   void _tick() {
     final end = _restEnd;
-    if (!mounted || end == null) return;
+    if (!mounted || end == null || _paused) return;
     if (!_now().isBefore(end)) {
       _endRest();
     } else {
@@ -112,13 +120,27 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
     });
   }
 
+  void _clearRest() {
+    _restTicker?.cancel();
+    _restTicker = null;
+    if (_restEnd != null) _guard(_notifier.cancelRestEnd());
+    _restEnd = null;
+  }
+
   void _startSet(int index) {
-    if (index <= _startedFor) return;
-    _startedFor = index;
+    if (index <= _startedFor || index == _starting) return;
+    if (ref.read(gameControllerProvider).value?.activeQuest == null) return;
+    _starting = index;
     ref
         .read(gameControllerProvider.notifier)
         .startSet(index)
-        .catchError((Object _) {});
+        .then((_) {
+          if (index > _startedFor) _startedFor = index;
+        })
+        .catchError((Object _) {})
+        .whenComplete(() {
+          if (_starting == index) _starting = -1;
+        });
   }
 
   void _syncValue(int index, ExerciseSet s) {
@@ -217,6 +239,7 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
 
   Future<void> _finish(QuestPlan quest) async {
     if (_busy) return;
+    _clearRest();
     final isMonarch =
         quest.kind == QuestKind.rankTrial &&
         quest.sets.any((s) => s.exerciseId == 'pistol_squat');

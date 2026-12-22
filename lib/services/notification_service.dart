@@ -173,9 +173,7 @@ class NotificationService implements SystemNotifier {
       id: 999999,
       title: 'ARISE test',
       body: 'Foreground notification check',
-      scheduledDate: tz.TZDateTime.now(
-        tz.local,
-      ).add(const Duration(minutes: 1)),
+      scheduledDate: tz.TZDateTime.now(tz.local).add(const Duration(minutes: 1)),
       notificationDetails: const NotificationDetails(
         iOS: DarwinNotificationDetails(),
       ),
