@@ -59,6 +59,8 @@ void main() {
       {
         'sets': [
           {'name': 'Push-Up', 'reps': 10, 'amrap': true},
+          {'name': 'Squat', 'reps': 10},
+          {'name': 'Lunge', 'reps': 10},
         ],
         'minutes': 30,
         'xp': 40,
@@ -70,9 +72,68 @@ void main() {
     expect(q.kind, QuestKind.returnOfHunter);
     expect(q.focus, Focus.legs);
     expect(q.estimatedMinutes, 30);
-    expect(q.sets.single.exerciseId, 'ai:push_up');
-    expect(q.sets.single.amrap, isTrue);
+    expect(q.sets.first.exerciseId, 'ai:push_up');
+    expect(q.sets.first.amrap, isTrue);
     expect(q.stats, const Stats(str: 3, agi: 0, vit: 0, sen: 0));
+  });
+
+  Map<String, dynamic> quest(
+    int exercises,
+    int sets, {
+    Object? stats,
+    Object? xp,
+  }) => {
+    'sets': [
+      for (var i = 0; i < sets; i++)
+        {'name': 'Move ${i % exercises}', 'reps': 10},
+    ],
+    'stats': ?stats,
+    'xp': ?xp,
+  };
+
+  test('parseAiQuest enforces minimums per kind and focus', () {
+    QuestPlan? n(
+      Object? r, {
+      Focus f = Focus.push,
+      QuestKind k = QuestKind.normal,
+    }) => parseAiQuest(r, kind: k, focus: f);
+    expect(n(quest(1, 1)), isNull);
+    expect(n(quest(4, 10)), isNotNull);
+    expect(n(quest(3, 9)), isNull);
+    expect(n(quest(4, 9)), isNull);
+    expect(n(quest(3, 10)), isNull);
+    expect(n(quest(3, 6), f: Focus.recovery), isNotNull);
+    expect(n(quest(2, 6), f: Focus.recovery), isNull);
+    expect(n(quest(3, 3), k: QuestKind.awakening), isNotNull);
+    expect(n(quest(2, 3), k: QuestKind.awakening), isNull);
+    expect(n(quest(3, 3), k: QuestKind.penalty), isNotNull);
+    expect(n(quest(2, 8), k: QuestKind.penalty), isNull);
+  });
+
+  test('parseAiQuest minExercises/minSets override the defaults', () {
+    QuestPlan? p(Object? r) => parseAiQuest(
+      r,
+      kind: QuestKind.normal,
+      focus: Focus.push,
+      minExercises: 2,
+      minSets: 4,
+    );
+    expect(p(quest(2, 4)), isNotNull);
+    expect(p(quest(1, 4)), isNull);
+    expect(p(quest(2, 3)), isNull);
+  });
+
+  test('parseAiQuest clamps stats to 0..5 and xp around baseXp', () {
+    QuestPlan q(Object? r, {int? base}) => parseAiQuest(
+      r,
+      kind: QuestKind.normal,
+      focus: Focus.push,
+      baseXp: base,
+    )!;
+    expect(q(quest(4, 10, stats: {'vit': 1000})).stats?.vit, 5);
+    expect(q(quest(4, 10, xp: 99999), base: 100).xp, 200);
+    expect(q(quest(4, 10, xp: 1), base: 100).xp, 50);
+    expect(q(quest(4, 10, xp: 120), base: 100).xp, 120);
   });
 
   test('cutoff is 20:30 until 01:00', () {

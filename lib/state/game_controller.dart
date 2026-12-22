@@ -269,6 +269,7 @@ class GameController extends AsyncNotifier<GameView> {
           orders.quest,
           kind: base.kind,
           focus: base.focus,
+          baseXp: rewardXp(base.kind, streak: _player.streak),
         );
         if (q != null) rec = rec.copyWith(quest: q);
       }
@@ -278,6 +279,7 @@ class GameController extends AsyncNotifier<GameView> {
           orders.penalty,
           kind: QuestKind.penalty,
           focus: pen.focus,
+          baseXp: rewardXp(QuestKind.penalty, streak: _player.streak),
         );
         if (q != null) rec = rec.copyWith(penaltyQuest: q);
       }

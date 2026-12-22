@@ -139,6 +139,9 @@ void main() {
         {'name': 'Push-Up', 'cue': 'Tight body.', 'reps': 15},
         {'name': 'Crunch', 'reps': 30}, // core: must be dropped
         {'name': 'Goblet Squat (25 lb)', 'reps': 12},
+        for (var i = 0; i < 4; i++) {'name': 'Lunge', 'reps': 10},
+        for (var i = 0; i < 2; i++) {'name': 'Row', 'reps': 10},
+        for (var i = 0; i < 2; i++) {'name': 'Dip', 'reps': 10},
       ],
       'minutes': 20,
       'xp': 77,
@@ -163,10 +166,10 @@ void main() {
       final v = await view(c);
       expect(v.awaitingSystem, isFalse);
       expect(v.today.directive!.brief, 'Your streak is noted.');
-      expect(v.today.quest!.sets.map((s) => s.name), [
-        'Push-Up',
-        'Goblet Squat (25 lb)',
-      ]);
+      final names = v.today.quest!.sets.map((s) => s.name).toList();
+      expect(names.length, 10);
+      expect(names.take(2), ['Push-Up', 'Goblet Squat (25 lb)']);
+      expect(names, isNot(contains('Crunch')));
       expect(v.today.quest!.xp, 77);
       expect(n.lastWarnings, {'finalWarning': 'Last chance.'});
       final saved = (await repo.loadDays(from: v.today.date))[v.today.date]!;

@@ -1,6 +1,7 @@
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/quest_generator.dart';
+import 'package:arise/domain/records.dart' show exerciseKey;
 import 'package:arise/domain/system_directive.dart';
 
 // The only two limits the AI System cannot break.
@@ -65,11 +66,18 @@ String? _text(Object? v, [int max = maxSystemTextLength]) {
 int? _int(Object? v) => v is num && v.isFinite ? v.round() : null;
 
 /// Turns an untrusted AI quest into a [QuestPlan], or null if unusable.
-/// Core sets are dropped; a quest over [maxAiQuestMinutes] is refused.
+/// Core sets are dropped; a quest over [maxAiQuestMinutes] is refused, and so
+/// is one thinner than the minimum for its kind/focus (normal 4 exercises /
+/// 10 sets, recovery 3 / 6, any other kind 3 exercises). [minExercises] and
+/// [minSets] override those defaults. Stats clamp to 0..5; with [baseXp], xp
+/// clamps to `[baseXp ~/ 2, baseXp * 2]`.
 QuestPlan? parseAiQuest(
   Object? raw, {
   required QuestKind kind,
   required Focus focus,
+  int? baseXp,
+  int? minExercises,
+  int? minSets,
 }) {
   if (raw is! Map) return null;
   final rawSets = raw['sets'];
@@ -97,14 +105,25 @@ QuestPlan? parseAiQuest(
   }
   if (sets.isEmpty) return null;
 
+  final (defExercises, defSets) = kind == QuestKind.normal
+      ? (focus == Focus.recovery ? (3, 6) : (4, 10))
+      : (3, 0);
+  final distinct = {
+    for (final x in sets) exerciseKey(x.name ?? x.exerciseId),
+  }.length;
+  if (distinct < (minExercises ?? defExercises)) return null;
+  if (sets.length < (minSets ?? defSets)) return null;
+
   final s = raw['stats'];
-  int stat(String k) => s is Map ? (_int(s[k]) ?? 0).clamp(0, 1 << 20) : 0;
+  int stat(String k) => s is Map ? (_int(s[k]) ?? 0).clamp(0, 5) : 0;
   final draft = QuestPlan(
     kind: kind,
     focus: focus,
     sets: sets,
     estimatedMinutes: 0,
-    xp: (_int(raw['xp']) ?? 0).clamp(0, 1 << 30),
+    xp: baseXp == null
+        ? (_int(raw['xp']) ?? 0).clamp(0, 1 << 30)
+        : (_int(raw['xp']) ?? baseXp).clamp(baseXp ~/ 2, baseXp * 2),
     stats: Stats(
       str: stat('str'),
       agi: stat('agi'),
