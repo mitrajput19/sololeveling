@@ -157,7 +157,9 @@ class GameController extends AsyncNotifier<GameView> {
             e.key: DayRecord(
               date: e.key,
               timeZone: e.value.timeZone,
-              quest: e.value.outcome != null ? e.value.quest : null,
+              quest: _clearedOutcomes.contains(e.value.outcome)
+                  ? e.value.quest
+                  : null,
               penaltyQuest: e.value.penaltyCleared
                   ? e.value.penaltyQuest
                   : null,

@@ -753,6 +753,11 @@ void main() {
         final v = await view(c);
         expect(v.player.records, isNotEmpty);
         expect(v.player.memory.rulebook, isNull);
+        expect(v.player.memory.lastReview, LocalDate(2026, 11, 20));
+        expect(v.player.memory.verdicts, hasLength(1));
+        expect(v.player.memory.verdicts.single.date, LocalDate(2026, 11, 20));
+        expect(v.player.memory.verdicts.single.rank, Rank.e);
+        expect(v.player.memory.verdicts.single.reason, 'ok');
         expect(v.player.schemaVersion, PlayerState.currentSchemaVersion);
         expect(repo.player!.schemaVersion, PlayerState.currentSchemaVersion);
 
@@ -798,6 +803,23 @@ void main() {
       final v = await view(c);
       expect(v.player.schemaVersion, PlayerState.currentSchemaVersion);
       expect(v.player.records.keys, ['retired-move']);
+    });
+
+    test('migration ignores a missed day with logged sets', () async {
+      final repo = MemoryRepository()
+        ..player = seeded(
+          created: DateTime(2026, 11, 20, 9),
+        ).copyWith(schemaVersion: 1);
+      repo.days[LocalDate(2026, 11, 22)] = DayRecord(
+        date: LocalDate(2026, 11, 22),
+        outcome: DayOutcome.missed,
+        quest: pushQuest(),
+        timeZone: 'UTC',
+      );
+      final c = make(repo, FixedClock(day1));
+      final v = await view(c);
+      expect(v.player.schemaVersion, PlayerState.currentSchemaVersion);
+      expect(v.player.records, isEmpty);
     });
 
     test('failed backfill leaves v1 and still loads', () async {
