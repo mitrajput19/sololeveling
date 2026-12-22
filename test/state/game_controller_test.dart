@@ -1806,6 +1806,104 @@ void main() {
       },
     );
 
+    test('reduced appeal after Tired is denied; logged sets stay', () async {
+      final repo = assessedRepo();
+      final probe = make(repo, FixedClock(evening));
+      final q0 = (await view(probe)).today.quest!;
+      probe.dispose();
+      // A day with a logged set but not started (e.g. restored state).
+      final logged = q0.copyWith(
+        sets: [q0.sets.first.copyWith(loggedReps: 9), ...q0.sets.skip(1)],
+      );
+      await repo.saveDay(
+        (await repo.loadDays(
+          from: today,
+        )).values.single.copyWith(quest: logged),
+      );
+      final brain = FakeBrain(
+        null,
+        appealReply: const AppealReply(
+          outcome: AppealOutcome.reduced,
+          reply: 'Ruled.',
+        ),
+      );
+      final c = make(repo, FixedClock(evening), null, brain);
+      await view(c);
+      await ctl(c).useTired();
+      final tiredSets = (await view(c)).today.quest!.sets;
+      final a = await ctl(c).appeal('Tired.');
+      expect(a!.outcome, AppealOutcome.denied);
+      final v = await view(c);
+      expect(v.today.path, DayPath.tired);
+      expect(v.today.quest!.sets, tiredSets);
+      expect(v.today.quest!.sets.first.loggedReps, 9);
+    });
+
+    test('reduced appeal that applies keeps already logged sets', () async {
+      final repo = assessedRepo();
+      final probe = make(repo, FixedClock(evening));
+      final q0 = (await view(probe)).today.quest!;
+      probe.dispose();
+      await repo.saveDay(
+        (await repo.loadDays(from: today)).values.single.copyWith(
+          quest: q0.copyWith(
+            sets: [q0.sets.first.copyWith(loggedReps: 9), ...q0.sets.skip(1)],
+          ),
+        ),
+      );
+      final brain = FakeBrain(
+        null,
+        appealReply: const AppealReply(
+          outcome: AppealOutcome.reduced,
+          reply: 'Ruled.',
+        ),
+      );
+      final c = make(repo, FixedClock(evening), null, brain);
+      await view(c);
+      await ctl(c).appeal('Tired.');
+      final v = await view(c);
+      expect(v.today.path, DayPath.reduced);
+      expect(v.today.quest!.sets.first.loggedReps, 9);
+    });
+
+    test('tired is refused on a penalty day even before entering it', () async {
+      final repo = MemoryRepository()
+        ..player = seeded().copyWith(todayStatus: TodayStatus.penaltyZone);
+      final c = make(repo, FixedClock(evening));
+      await view(c);
+      await expectLater(ctl(c).useTired(), throwsStateError);
+      expect((await view(c)).today.path, isNull);
+    });
+
+    test('fallback set logged at 05:30 survives the 06:05 consult', () async {
+      final brain = FakeBrain(
+        DailyOrders(
+          directive: const SystemDirective(brief: 'Morning.'),
+          quest: {
+            'sets': [
+              for (final n in ['A', 'B', 'C', 'D'])
+                for (var i = 0; i < 3; i++) {'name': n, 'reps': 10},
+            ],
+            'minutes': 20,
+            'xp': 50,
+          },
+        ),
+      );
+      final clock = FixedClock(DateTime(2026, 11, 26, 5, 30));
+      final c = make(assessedRepo(), clock, null, brain);
+      await view(c);
+      await ctl(c).startQuest(QuestKind.normal);
+      await ctl(c).logSet(0, reps: 6);
+      final before = (await view(c)).today.quest;
+      clock.time = DateTime(2026, 11, 26, 6, 5);
+      await ctl(c).retrySystem();
+      final v = await view(c);
+      expect(brain.orderCalls, 1);
+      expect(v.today.directive?.brief, 'Morning.');
+      expect(v.today.quest, before);
+      expect(v.today.quest!.sets.first.loggedReps, 6);
+    });
+
     test('orders consult runs at 06:05 and not at 05:55', () async {
       final brain = FakeBrain(
         DailyOrders(directive: const SystemDirective(brief: 'Morning.')),

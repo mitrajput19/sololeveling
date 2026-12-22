@@ -906,7 +906,11 @@ class GameController extends AsyncNotifier<GameView> {
       // carries over to the next day that is not excused.
       // Reduced shares one cap with tired and walk: past it, the quest stands.
       var outcome = enforceExcuseLimit(reply.outcome, _days, date);
-      if (outcome == AppealOutcome.reduced && !reducedAvailable(_days, date)) {
+      // A day already on a reduced path (tired, walk, reduced) cannot be
+      // reduced a second time either.
+      if (outcome == AppealOutcome.reduced &&
+          (!reducedAvailable(_days, date) ||
+              (_today.path != null && _today.path != DayPath.full))) {
         outcome = AppealOutcome.denied;
       }
       final now = _now();
@@ -915,7 +919,7 @@ class GameController extends AsyncNotifier<GameView> {
         rec = rec.copyWith(outcome: DayOutcome.excused, finishedAt: now);
       } else if (outcome == AppealOutcome.reduced) {
         rec = rec.copyWith(
-          quest: await _reducedQuest(reply.quest, rec),
+          quest: _keepDone(rec.quest, await _reducedQuest(reply.quest, rec)),
           path: DayPath.reduced,
         );
       }
@@ -1020,23 +1024,22 @@ class GameController extends AsyncNotifier<GameView> {
     if (_today.outcome != null || _today.date != rec.date) {
       throw StateError('Today is already cleared');
     }
-    final plan = QuestPlan(
-      kind: QuestKind.fatigued,
-      focus: quest.focus,
-      sets: [...kept, ...reduced.sets],
-      estimatedMinutes: estimateMinutes(
-        QuestPlan(
-          kind: QuestKind.fatigued,
-          focus: quest.focus,
-          sets: [...kept, ...reduced.sets],
-          estimatedMinutes: 0,
-        ),
-      ),
-      xp: reduced.xp,
-    );
+    final plan = _keepDone(quest, reduced);
     await _saveToday(_today.copyWith(quest: plan, path: DayPath.tired));
     await _reschedule();
     _emit();
+  }
+
+  /// [reduced] with the sets already logged in [old] kept in front, so a
+  /// reduced path never loses work.
+  QuestPlan _keepDone(QuestPlan? old, QuestPlan reduced) {
+    final kept = [
+      for (final s in old?.sets ?? const <ExerciseSet>[])
+        if (s.done) s,
+    ];
+    if (kept.isEmpty) return reduced;
+    final draft = reduced.copyWith(sets: [...kept, ...reduced.sets]);
+    return draft.copyWith(estimatedMinutes: estimateMinutes(draft));
   }
 
   /// Minutes for a reduced quest.

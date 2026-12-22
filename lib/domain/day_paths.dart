@@ -19,8 +19,8 @@ bool _isReduced(DayRecord d) =>
     d.appeal?.outcome == AppealOutcome.reduced;
 
 /// Reduced days (tired, walk, appeal reduced) in the 6 days before [today];
-/// with today itself that is a rolling 7. The single source for the shared
-/// cap.
+/// with today itself that is a rolling 7. Excludes today: callers check
+/// today's own `path` separately. The single source for the shared cap.
 int reducedPathsInLast7(Map<LocalDate, DayRecord> days, LocalDate today) {
   var n = 0;
   for (var i = 1; i <= 6; i++) {
