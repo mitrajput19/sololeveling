@@ -46,6 +46,10 @@ abstract class HealthSource {
 
   /// Summary for [d], or null without access.
   Future<HealthDay?> day(LocalDate d);
+
+  /// Total steps from [from] to [to] (merged across sources), or null
+  /// without access or on a failed or slow read.
+  Future<int?> stepsBetween(DateTime from, DateTime to);
 }
 
 /// Android, tests and everyone who has not connected.
@@ -55,6 +59,8 @@ class NoHealthSource implements HealthSource {
   Future<bool> requestAccess() async => false;
   @override
   Future<HealthDay?> day(LocalDate d) async => null;
+  @override
+  Future<int?> stepsBetween(DateTime from, DateTime to) async => null;
 }
 
 const healthAccessPrefKey = 'healthAccess';
@@ -115,6 +121,32 @@ class AppleHealthSource implements HealthSource {
       return await _read(d).timeout(healthReadTimeout, onTimeout: () => null);
     } catch (e) {
       debugPrint('Health read failed: $e');
+      return null;
+    }
+  }
+
+  @override
+  Future<int?> stepsBetween(DateTime from, DateTime to) async {
+    if (!Platform.isIOS) return null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(healthAccessPrefKey) != true) return null;
+      return await _steps(
+        from,
+        to,
+      ).timeout(healthReadTimeout, onTimeout: () => null);
+    } catch (e) {
+      debugPrint('Health steps failed: $e');
+      return null;
+    }
+  }
+
+  Future<int?> _steps(DateTime from, DateTime to) async {
+    try {
+      await _configure();
+      return await _health.getTotalStepsInInterval(from, to);
+    } catch (e) {
+      debugPrint('Health steps failed: $e');
       return null;
     }
   }

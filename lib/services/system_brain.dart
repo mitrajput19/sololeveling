@@ -108,6 +108,13 @@ Movement? _movement(Object? raw) {
   return null;
 }
 
+/// The AI's late-walk target; anything out of range is dropped.
+int? _walkSteps(Object? raw) {
+  if (raw is! num || !raw.isFinite) return null;
+  final n = raw.round();
+  return n >= 2000 && n <= 8000 ? n : null;
+}
+
 const _ordersTask = '''
 Read the Player record (JSON) and issue today's orders.
 - quest: today's Daily Quest. Choose any real, well-known exercises by their
@@ -134,6 +141,12 @@ Read the Player record (JSON) and issue today's orders.
   health.last7 (the Player's recent average steps) and raise it about +500
   a week toward 8,000-10,000. Never below 3,000 or above 12,000. Omit it if
   health is missing. It is optional, never a condition of the Daily Quest.
+- heavyDay: when true the Player said today is heavy (long hours, little
+  time). Make the quest short: about 15 minutes of morning=true sets plus
+  about 15 minutes for the evening, or a single 20-minute session. Never
+  more than that.
+- walkSteps: steps (2000 to 8000) for the Player's late "finish with a walk"
+  option, scaled from health.last7 and recent consistency. Omit if unknown.
 - brief: one or two sentences for today's quest card, referencing the
   record concretely.
 - history result "excused" is a rest day the System approved: not a miss and
@@ -223,6 +236,7 @@ final _ordersSchema = {
         'label': {'type': 'STRING'},
       },
     },
+    'walkSteps': {'type': 'INTEGER'},
     'brief': {'type': 'STRING'},
     'warnings': {
       'type': 'OBJECT',
@@ -393,6 +407,7 @@ class GeminiSystemBrain implements SystemBrain {
         quest: j['quest'],
         penalty: j['penalty'],
         movement: _movement(j['movement']),
+        walkSteps: _walkSteps(j['walkSteps']),
       );
     } catch (e) {
       debugPrint('System brain (orders) failed: $e');

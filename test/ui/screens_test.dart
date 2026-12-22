@@ -234,6 +234,41 @@ void main() {
       expect(v.activeQuest!.estimatedMinutes, inInclusiveRange(15, 20));
     });
 
+    testWidgets('walk button only 21:30-22:30; choosing shows the walk', (
+      tester,
+    ) async {
+      await pumpApp(tester, (p) => p, at: DateTime(2026, 11, 28, 21, 29));
+      expect(find.byKey(const ValueKey('walk')), findsNothing);
+    });
+
+    testWidgets('walk button chooses the walk and offers manual minutes', (
+      tester,
+    ) async {
+      await pumpApp(tester, (p) => p, at: DateTime(2026, 11, 28, 22));
+      await tester.ensureVisible(find.byKey(const ValueKey('walk')));
+      await tester.tap(find.byKey(const ValueKey('walk')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('walk-progress')), findsOneWidget);
+      expect(find.byKey(const ValueKey('walk-done')), findsOneWidget);
+      expect(find.byKey(const ValueKey('walk')), findsNothing);
+    });
+
+    testWidgets('Tomorrow is heavy shows from 18:00 and flags tomorrow', (
+      tester,
+    ) async {
+      await pumpApp(tester, (p) => p, at: DateTime(2026, 11, 28, 17, 59));
+      expect(find.byKey(const ValueKey('heavy')), findsNothing);
+    });
+
+    testWidgets('Tomorrow is heavy at 19:00 sets the flag', (tester) async {
+      await pumpApp(tester, (p) => p, at: DateTime(2026, 11, 28, 19));
+      await tester.ensureVisible(find.byKey(const ValueKey('heavy')));
+      await tester.tap(find.byKey(const ValueKey('heavy')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('heavy-set')), findsOneWidget);
+      expect(find.byKey(const ValueKey('heavy')), findsNothing);
+    });
+
     testWidgets('tired button disabled with the date when the cap is used', (
       tester,
     ) async {

@@ -144,6 +144,7 @@ class DailyOrders {
     this.quest,
     this.penalty,
     this.movement,
+    this.walkSteps,
   });
 
   /// Messages (brief, warnings) and legacy tuning knobs.
@@ -155,6 +156,9 @@ class DailyOrders {
 
   /// Daily movement side quest (steps or minutes), if the System set one.
   final Movement? movement;
+
+  /// Steps for the late "finish with a walk" (2,000-8,000), if set.
+  final int? walkSteps;
 }
 
 class RankVerdict {

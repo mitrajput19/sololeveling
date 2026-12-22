@@ -27,6 +27,10 @@ void main() {
     const s = NoHealthSource();
     expect(await s.requestAccess(), isFalse);
     expect(await s.day(const LocalDate(2026, 12, 22)), isNull);
+    expect(
+      await s.stepsBetween(DateTime(2026, 12, 22, 22), DateTime(2026, 12, 23)),
+      isNull,
+    );
   });
 
   test('summarise folds samples into daily numbers', () {

@@ -397,6 +397,54 @@ class Movement {
   int get hashCode => Object.hash(steps, minutes, label);
 }
 
+/// A late "finish with a walk" (chosen 21:30-22:30). Steps count from
+/// [chosenAt]; either target ends it.
+class WalkState {
+  const WalkState({
+    required this.chosenAt,
+    this.targetSteps,
+    this.targetMinutes,
+    this.done = false,
+  });
+
+  factory WalkState.fromJson(Map<String, dynamic> j) => WalkState(
+    chosenAt: DateTime.parse(j['chosenAt'] as String),
+    targetSteps: (j['targetSteps'] as num?)?.toInt(),
+    targetMinutes: (j['targetMinutes'] as num?)?.toInt(),
+    done: (j['done'] as bool?) ?? false,
+  );
+
+  final DateTime chosenAt;
+  final int? targetSteps;
+  final int? targetMinutes;
+  final bool done;
+
+  WalkState copyWith({bool? done}) => WalkState(
+    chosenAt: chosenAt,
+    targetSteps: targetSteps,
+    targetMinutes: targetMinutes,
+    done: done ?? this.done,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'chosenAt': chosenAt.toIso8601String(),
+    if (targetSteps != null) 'targetSteps': targetSteps,
+    if (targetMinutes != null) 'targetMinutes': targetMinutes,
+    'done': done,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is WalkState &&
+      other.chosenAt == chosenAt &&
+      other.targetSteps == targetSteps &&
+      other.targetMinutes == targetMinutes &&
+      other.done == done;
+
+  @override
+  int get hashCode => Object.hash(chosenAt, targetSteps, targetMinutes, done);
+}
+
 class DayRecord {
   const DayRecord({
     required this.date,
@@ -419,6 +467,7 @@ class DayRecord {
     this.movement,
     this.movementDone = false,
     this.path,
+    this.walk,
   });
 
   factory DayRecord.fromJson(Map<String, dynamic> j) => DayRecord(
@@ -469,6 +518,9 @@ class DayRecord {
         : null,
     movementDone: (j['movementDone'] as bool?) ?? false,
     path: DayPath.values.where((x) => x.name == j['path']).firstOrNull,
+    walk: j['walk'] is Map
+        ? WalkState.fromJson(Map<String, dynamic>.from(j['walk'] as Map))
+        : null,
   );
 
   final LocalDate date;
@@ -508,6 +560,9 @@ class DayRecord {
   /// How the day was (or is being) cleared; null on old records.
   final DayPath? path;
 
+  /// The late walk, if chosen today.
+  final WalkState? walk;
+
   DayRecord copyWith({
     LocalDate? date,
     Object? outcome = _unset,
@@ -529,7 +584,9 @@ class DayRecord {
     Object? movement = _unset,
     bool? movementDone,
     Object? path = _unset,
+    Object? walk = _unset,
   }) => DayRecord(
+    walk: identical(walk, _unset) ? this.walk : walk as WalkState?,
     path: identical(path, _unset) ? this.path : path as DayPath?,
     movement: identical(movement, _unset)
         ? this.movement
@@ -585,6 +642,7 @@ class DayRecord {
     if (movement != null) 'movement': movement!.toJson(),
     if (movementDone) 'movementDone': true,
     if (path != null) 'path': path!.name,
+    if (walk != null) 'walk': walk!.toJson(),
   };
 
   @override
@@ -609,10 +667,11 @@ class DayRecord {
       other.movement == movement &&
       other.movementDone == movementDone &&
       other.path == path &&
+      other.walk == walk &&
       _listEq(other.water, water);
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     diet,
     Object.hashAll(water),
     dietRewarded,
@@ -621,6 +680,7 @@ class DayRecord {
     movement,
     movementDone,
     path,
+    walk,
     directive,
     awakeningQuest,
     date,
@@ -633,7 +693,7 @@ class DayRecord {
     timeZone,
     awakeningDone,
     restCheckIn,
-  );
+  ]);
 }
 
 class LadderPosition {
@@ -696,6 +756,8 @@ class PlayerState {
     this.schemaVersion = 1,
     this.bodyChecks = const [],
     this.assessments = const [],
+    this.heavyDayFor,
+    this.heavyPlans = const [],
   });
 
   factory PlayerState.initial(DateTime createdAt) => PlayerState(
@@ -756,6 +818,13 @@ class PlayerState {
               AssessmentResult.fromJson(Map<String, dynamic>.from(e as Map)),
           ]
         : const [],
+    heavyDayFor: _date(j['heavyDayFor']),
+    heavyPlans: j['heavyPlans'] is List
+        ? [
+            for (final e in j['heavyPlans'] as List)
+              if (_date(e) case final d?) d,
+          ]
+        : const [],
   );
 
   /// Version written by this build; older players are migrated on load.
@@ -787,6 +856,12 @@ class PlayerState {
   /// Hunter Assessment results, oldest first.
   final List<AssessmentResult> assessments;
 
+  /// The day the Player flagged as heavy ("Tomorrow is heavy").
+  final LocalDate? heavyDayFor;
+
+  /// Dates flagged heavy, newest last; feeds the 2-per-7-days cap.
+  final List<LocalDate> heavyPlans;
+
   PlayerState copyWith({
     int? totalXp,
     Stats? stats,
@@ -805,7 +880,13 @@ class PlayerState {
     int? schemaVersion,
     List<BodyCheck>? bodyChecks,
     List<AssessmentResult>? assessments,
+    Object? heavyDayFor = _unset,
+    List<LocalDate>? heavyPlans,
   }) => PlayerState(
+    heavyDayFor: identical(heavyDayFor, _unset)
+        ? this.heavyDayFor
+        : heavyDayFor as LocalDate?,
+    heavyPlans: heavyPlans ?? this.heavyPlans,
     assessments: assessments ?? this.assessments,
     bodyChecks: bodyChecks ?? this.bodyChecks,
     memory: memory ?? this.memory,
@@ -845,6 +926,9 @@ class PlayerState {
     'schemaVersion': schemaVersion,
     'bodyChecks': [for (final b in bodyChecks) b.toJson()],
     'assessments': [for (final a in assessments) a.toJson()],
+    if (heavyDayFor != null) 'heavyDayFor': heavyDayFor!.toKey(),
+    if (heavyPlans.isNotEmpty)
+      'heavyPlans': [for (final d in heavyPlans) d.toKey()],
   };
 
   @override
@@ -867,6 +951,8 @@ class PlayerState {
       other.schemaVersion == schemaVersion &&
       _listEq(other.bodyChecks, bodyChecks) &&
       _listEq(other.assessments, assessments) &&
+      other.heavyDayFor == heavyDayFor &&
+      _listEq(other.heavyPlans, heavyPlans) &&
       _mapEq(other.records, records);
 
   @override
@@ -889,6 +975,8 @@ class PlayerState {
     schemaVersion,
     Object.hashAll(bodyChecks),
     Object.hashAll(assessments),
+    heavyDayFor,
+    Object.hashAll(heavyPlans),
     Object.hashAllUnordered(
       records.entries.map((e) => Object.hash(e.key, e.value)),
     ),

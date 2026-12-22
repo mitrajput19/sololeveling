@@ -165,16 +165,48 @@ class GameController extends AsyncNotifier<GameView> {
     await future;
     // The read can be slow: do it outside the action queue.
     final date = _today.date;
-    final h = await ref.read(healthSourceProvider).day(date);
-    await _serial(() => _applyHealth(date, h));
+    final source = ref.read(healthSourceProvider);
+    final h = await source.day(date);
+    // A pending walk counts steps since it was chosen (only while its day
+    // is still open: after 01:00 the day is missed).
+    final walk = _today.walk;
+    int? walkSteps;
+    if (walk != null && !walk.done && gameDay(_now()) == date) {
+      try {
+        walkSteps = await source
+            .stepsBetween(walk.chosenAt, _now())
+            .timeout(healthReadTimeout, onTimeout: () => null);
+      } catch (e) {
+        debugPrint('Walk steps failed: $e');
+      }
+    }
+    await _serial(() => _applyHealth(date, h, walkSteps, walk?.chosenAt));
   }
 
-  Future<void> _applyHealth(LocalDate date, HealthDay? h) async {
+  Future<void> _applyHealth(
+    LocalDate date,
+    HealthDay? h, [
+    int? walkSteps,
+    DateTime? walkChosenAt,
+  ]) async {
     await _sync();
-    if (_today.date != date) return;
+    if (_today.date != date) {
+      // The game day moved on while reading: show the new day.
+      _emit();
+      return;
+    }
     _health = h;
     _healthDate = date;
     await _payMovement();
+    final walk = _today.walk;
+    if (walkSteps != null &&
+        walk != null &&
+        !walk.done &&
+        walk.chosenAt == walkChosenAt &&
+        walk.targetSteps != null &&
+        walkSteps >= walk.targetSteps!) {
+      await _completeWalk();
+    }
     _emit();
   }
 
@@ -364,6 +396,8 @@ class GameController extends AsyncNotifier<GameView> {
       _emit();
       return;
     }
+    _walkDate = date;
+    _walkTarget = orders.walkSteps;
     var rec = _today.copyWith(directive: orders.directive);
     // The side quest needs Health data to track it; without it, none.
     if (ctx.containsKey('health') && orders.movement != null) {
@@ -404,6 +438,11 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
+  /// The System's late-walk target for [_walkDate] (not persisted: a restart
+  /// falls back to the default).
+  LocalDate? _walkDate;
+  int? _walkTarget;
+
   Future<Map<String, dynamic>> _context(QuestPlan? quest) async => {
     ...brainContext(
       player: _player,
@@ -415,6 +454,7 @@ class GameController extends AsyncNotifier<GameView> {
     ),
     'stats': _player.stats.toJson(),
     'titles': _player.titles.toList(),
+    if (_player.heavyDayFor == _today.date) 'heavyDay': true,
     ...await _healthContext(),
   };
 
@@ -981,6 +1021,131 @@ class GameController extends AsyncNotifier<GameView> {
       _emit();
       return next;
     });
+  }
+
+  // ------------------------------------------------------- walk, plan ahead
+
+  /// "Finish with a walk", 21:30-22:30: the day is cleared by walking
+  /// (System steps, else 4,000 steps / 40 min) at half XP. Steps count from
+  /// now. Shares the reduced cap; never on assessment days or in penalty.
+  Future<void> chooseWalk() => _serial(_chooseWalk);
+
+  Future<void> _chooseWalk() async {
+    await _sync();
+    final now = _now();
+    final rec = _today;
+    if (rec.outcome != null) throw StateError('Today is already cleared');
+    if (rec.quest?.kind == QuestKind.assessment) {
+      throw StateError('The Hunter Assessment cannot be replaced');
+    }
+    if (_inPenalty) throw StateError('Penalty Zone: clear the penalty first');
+    if (!walkWindowOpen(now)) {
+      throw StateError('The walk opens at 21:30 and closes at 22:30');
+    }
+    if (rec.path != null && rec.path != DayPath.full) {
+      throw StateError('Today already uses a reduced path');
+    }
+    if (!reducedAvailable(_days, rec.date)) {
+      throw StateError('Reduced days used up: 2 per 7 days');
+    }
+    final target = _walkDate == rec.date ? _walkTarget : null;
+    await _saveToday(
+      rec.copyWith(
+        path: DayPath.walk,
+        walk: WalkState(
+          chosenAt: now,
+          targetSteps: target ?? defaultWalkSteps,
+          targetMinutes: defaultWalkMinutes,
+        ),
+      ),
+    );
+    await _reschedule();
+    _emit();
+  }
+
+  /// Manual "Walk done" for a Player without Health: at least 30 minutes
+  /// (or the target when it is shorter).
+  Future<void> logWalkMinutes(int minutes) =>
+      _serial(() => _logWalkMinutes(minutes));
+
+  Future<void> _logWalkMinutes(int minutes) async {
+    await _sync();
+    final walk = _today.walk;
+    if (walk == null) throw StateError('No walk chosen today');
+    if (walk.done || _today.outcome != null) {
+      throw StateError('Today is already cleared');
+    }
+    final need =
+        walk.targetMinutes == null || walk.targetMinutes! > minWalkMinutes
+        ? minWalkMinutes
+        : walk.targetMinutes!;
+    if (minutes < need) throw StateError('Walk at least $need minutes');
+    await _completeWalk();
+    _emit();
+  }
+
+  /// Clears today by the walk: streak +1, half XP. Caller holds `_serial`.
+  Future<void> _completeWalk() async {
+    final walk = _today.walk;
+    if (walk == null || walk.done || _today.outcome != null) return;
+    if (_inPenalty) return;
+    final before = _player;
+    final p = before.copyWith(
+      totalXp:
+          before.totalXp +
+          rewardXp(QuestKind.normal, streak: before.streak) ~/ 2,
+      streak: before.streak + 1,
+      totalClears: before.totalClears + 1,
+    );
+    await _commit(
+      before,
+      p,
+      _today.copyWith(
+        walk: walk.copyWith(done: true),
+        outcome: DayOutcome.clearedFatigued,
+        finishedAt: _now(),
+        path: DayPath.walk,
+      ),
+      extraEvents: const ['walk'],
+    );
+    await _reschedule();
+  }
+
+  /// "Tomorrow is heavy", 18:00-01:00, at most 2 per rolling 7 days: the
+  /// next day's orders are built short (morning block + evening block).
+  Future<void> planHeavyDay() => _serial(_planHeavyDay);
+
+  Future<void> _planHeavyDay() async {
+    await _sync();
+    if (!planAheadWindowOpen(_now())) {
+      throw StateError('Planning ahead opens at 18:00');
+    }
+    final tomorrow = _today.date.addDays(1);
+    if (_player.heavyDayFor == tomorrow) {
+      throw StateError('Tomorrow is already planned');
+    }
+    if (heavyPlansInLast7(_player.heavyPlans, tomorrow) >= maxHeavyPerWeek) {
+      throw StateError('Plan-ahead used up: 2 per 7 days');
+    }
+    final plans = [
+      for (final d in _player.heavyPlans)
+        if (d.compareTo(tomorrow.addDays(-6)) >= 0) d,
+      tomorrow,
+    ];
+    await _repo.savePlayer(
+      _player.copyWith(heavyDayFor: tomorrow, heavyPlans: plans),
+    );
+    _player = _player.copyWith(heavyDayFor: tomorrow, heavyPlans: plans);
+    // Orders that already exist for tomorrow and are untouched are rebuilt.
+    final next = _days[tomorrow];
+    if (next != null &&
+        next.startedAt == null &&
+        next.outcome == null &&
+        next.directive != null) {
+      await _repo.saveDay(next.copyWith(directive: null));
+      _days[tomorrow] = next.copyWith(directive: null);
+    }
+    _emit();
   }
 
   // ---------------------------------------------------------------- tired

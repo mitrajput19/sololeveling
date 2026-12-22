@@ -72,9 +72,15 @@ class FakeBrain implements SystemBrain {
 }
 
 class FakeHealth implements HealthSource {
-  FakeHealth(this.days);
+  FakeHealth(this.days, {this.stepsSince});
   final Map<LocalDate, HealthDay> days;
+
+  /// Steps counted from any start up to now; read when asked.
+  int Function(DateTime from, DateTime to)? stepsSince;
   int requests = 0;
+  @override
+  Future<int?> stepsBetween(DateTime from, DateTime to) async =>
+      stepsSince?.call(from, to);
   @override
   Future<bool> requestAccess() async {
     requests++;
@@ -86,6 +92,9 @@ class FakeHealth implements HealthSource {
 }
 
 class HungHealth implements HealthSource {
+  @override
+  Future<int?> stepsBetween(DateTime from, DateTime to) =>
+      Completer<int?>().future;
   @override
   Future<bool> requestAccess() async => true;
   @override
@@ -1917,6 +1926,225 @@ void main() {
       await ctl(c).retrySystem();
       expect(brain.orderCalls, 1);
       expect((await view(c)).today.directive?.brief, 'Morning.');
+    });
+  });
+
+  group('late walk and plan ahead', () {
+    final today = LocalDate(2026, 11, 26);
+    DateTime at(int day, int h, [int m = 0]) => DateTime(2026, 11, day, h, m);
+
+    Future<DayRecord?> storedDay(MemoryRepository repo, LocalDate d) async =>
+        (await repo.loadDays(from: d))[d];
+
+    test('walk chosen 22:25 clears when steps reach target at 00:40', () async {
+      final clock = FixedClock(at(26, 22, 25));
+      final health = FakeHealth({}, stepsSince: (_, _) => 4000);
+      final repo = assessedRepo();
+      await repo.savePlayer(seeded().copyWith(streak: 2));
+      final c = make(repo, clock, null, null, health);
+      await view(c);
+      await ctl(c).chooseWalk();
+      var v = await view(c);
+      expect(v.today.path, DayPath.walk);
+      expect(v.today.walk!.targetSteps, 4000);
+      expect(v.today.outcome, isNull);
+      clock.time = at(27, 0, 40);
+      await ctl(c).refreshHealth();
+      v = await view(c);
+      expect(v.today.date, today);
+      expect(v.today.outcome, DayOutcome.clearedFatigued);
+      expect(v.today.path, DayPath.walk);
+      expect(v.today.walk!.done, isTrue);
+      expect(v.player.streak, 3);
+      expect(v.player.totalXp, rewardXp(QuestKind.normal, streak: 2) ~/ 2);
+    });
+
+    test('steps short of target do not clear', () async {
+      final clock = FixedClock(at(26, 22));
+      final health = FakeHealth({}, stepsSince: (_, _) => 3999);
+      final c = make(assessedRepo(), clock, null, null, health);
+      await view(c);
+      await ctl(c).chooseWalk();
+      await ctl(c).refreshHealth();
+      expect((await view(c)).today.outcome, isNull);
+    });
+
+    test('steps counted from the choice time', () async {
+      final clock = FixedClock(at(26, 22));
+      DateTime? from;
+      final health = FakeHealth(
+        {},
+        stepsSince: (f, _) {
+          from = f;
+          return 0;
+        },
+      );
+      final c = make(assessedRepo(), clock, null, null, health);
+      await view(c);
+      await ctl(c).chooseWalk();
+      clock.time = at(26, 22, 20);
+      await ctl(c).refreshHealth();
+      expect(from, at(26, 22));
+    });
+
+    test('target reached at 01:05 is too late: the day is missed', () async {
+      final clock = FixedClock(at(26, 22, 25));
+      final health = FakeHealth({}, stepsSince: (_, _) => 4000);
+      final repo = assessedRepo();
+      final c = make(repo, clock, null, null, health);
+      await view(c);
+      await ctl(c).chooseWalk();
+      clock.time = at(27, 1, 5);
+      await ctl(c).refreshHealth();
+      final v = await view(c);
+      expect(v.today.date, today.addDays(1));
+      expect((await storedDay(repo, today))!.outcome, DayOutcome.missed);
+    });
+
+    test('the System sets the walk target', () async {
+      final brain = FakeBrain(
+        DailyOrders(
+          directive: const SystemDirective(brief: 'b'),
+          walkSteps: 5500,
+        ),
+      );
+      final clock = FixedClock(at(26, 10));
+      final c = make(assessedRepo(), clock, null, brain);
+      await view(c);
+      await ctl(c).retrySystem();
+      clock.time = at(26, 21, 30);
+      await ctl(c).chooseWalk();
+      expect((await view(c)).today.walk!.targetSteps, 5500);
+    });
+
+    test('chooseWalk window is 21:30 to 22:30', () async {
+      final clock = FixedClock(at(26, 21, 29));
+      final c = make(assessedRepo(), clock);
+      await view(c);
+      await expectLater(ctl(c).chooseWalk(), throwsStateError);
+      clock.time = at(26, 22, 30);
+      await expectLater(ctl(c).chooseWalk(), throwsStateError);
+      clock.time = at(26, 21, 30);
+      await ctl(c).chooseWalk();
+      expect((await view(c)).today.path, DayPath.walk);
+    });
+
+    test('chooseWalk refused: cleared, assessment, cap, second walk', () async {
+      // Assessment day.
+      final repo = MemoryRepository()..player = seeded(assessed: false);
+      final c = make(repo, FixedClock(at(26, 22)));
+      await view(c);
+      await expectLater(ctl(c).chooseWalk(), throwsStateError);
+      // Cap shared with tired / walk days.
+      final repo2 = assessedRepo();
+      for (final back in [1, 3]) {
+        await repo2.saveDay(
+          DayRecord(
+            date: today.addDays(-back),
+            timeZone: 'UTC',
+            outcome: DayOutcome.clearedFatigued,
+            path: back == 1 ? DayPath.tired : DayPath.walk,
+          ),
+        );
+      }
+      final c2 = make(repo2, FixedClock(at(26, 22)));
+      await view(c2);
+      await expectLater(ctl(c2).chooseWalk(), throwsStateError);
+      // Already on a reduced path today.
+      final repo3 = assessedRepo();
+      final c3 = make(repo3, FixedClock(at(26, 22)));
+      await view(c3);
+      await ctl(c3).chooseWalk();
+      await expectLater(ctl(c3).chooseWalk(), throwsStateError);
+    });
+
+    test('manual walk: 29 minutes rejected, 30 clears', () async {
+      final c = make(assessedRepo(), FixedClock(at(26, 22)));
+      await view(c);
+      await expectLater(ctl(c).logWalkMinutes(30), throwsStateError);
+      await ctl(c).chooseWalk();
+      await expectLater(ctl(c).logWalkMinutes(29), throwsStateError);
+      expect((await view(c)).today.outcome, isNull);
+      await ctl(c).logWalkMinutes(30);
+      final v = await view(c);
+      expect(v.today.outcome, DayOutcome.clearedFatigued);
+      expect(v.today.walk!.done, isTrue);
+      expect(v.player.streak, 1);
+    });
+
+    test('walk choice and state survive a reload', () async {
+      final repo = assessedRepo();
+      final c = make(repo, FixedClock(at(26, 22)));
+      await view(c);
+      await ctl(c).chooseWalk();
+      final stored = await storedDay(repo, today);
+      expect(DayRecord.fromJson(stored!.toJson()).walk, stored.walk);
+    });
+
+    test('a heavy day sets the flag and reaches tomorrow\'s orders', () async {
+      final brain = FakeBrain(
+        DailyOrders(directive: const SystemDirective(brief: 'b')),
+      );
+      final clock = FixedClock(at(26, 19));
+      final repo = assessedRepo();
+      final c = make(repo, clock, null, brain);
+      await view(c);
+      await ctl(c).planHeavyDay();
+      expect((await view(c)).player.heavyDayFor, today.addDays(1));
+      expect((await repo.loadPlayer())!.heavyDayFor, today.addDays(1));
+      // Today's own context is not heavy.
+      await ctl(c).retrySystem();
+      expect(brain.orderContexts.last.containsKey('heavyDay'), isFalse);
+      clock.time = at(27, 10);
+      await ctl(c).refresh();
+      await ctl(c).retrySystem();
+      expect(brain.orderContexts.last['heavyDay'], isTrue);
+    });
+
+    test('plan-ahead needs 18:00 and refuses a third in 7 days', () async {
+      final clock = FixedClock(at(26, 17, 59));
+      final c = make(assessedRepo(), clock);
+      await view(c);
+      await expectLater(ctl(c).planHeavyDay(), throwsStateError);
+      clock.time = at(26, 18);
+      await ctl(c).planHeavyDay();
+      await expectLater(ctl(c).planHeavyDay(), throwsStateError); // same day
+      clock.time = at(27, 19);
+      await ctl(c).refresh();
+      await ctl(c).planHeavyDay();
+      clock.time = at(28, 19);
+      await ctl(c).refresh();
+      await expectLater(ctl(c).planHeavyDay(), throwsStateError);
+      // A week later the earlier plans no longer count.
+      clock.time = DateTime(2026, 12, 4, 19);
+      await ctl(c).refresh();
+      await ctl(c).planHeavyDay();
+    });
+
+    test('untouched orders for tomorrow are rebuilt', () async {
+      final repo = assessedRepo();
+      await repo.saveDay(
+        DayRecord(
+          date: today.addDays(1),
+          timeZone: 'UTC',
+          directive: const SystemDirective(brief: 'old'),
+        ),
+      );
+      final c = make(repo, FixedClock(at(26, 19)));
+      await view(c);
+      await ctl(c).planHeavyDay();
+      expect((await storedDay(repo, today.addDays(1)))!.directive, isNull);
+    });
+
+    test('old records and players read without the new fields', () {
+      final d = DayRecord(date: today, timeZone: 'UTC').toJson();
+      expect(DayRecord.fromJson(d).walk, isNull);
+      final p = seeded().toJson()
+        ..remove('heavyDayFor')
+        ..remove('heavyPlans');
+      final back = PlayerState.fromJson(p);
+      expect(back.heavyDayFor, isNull);
+      expect(back.heavyPlans, isEmpty);
     });
   });
 }

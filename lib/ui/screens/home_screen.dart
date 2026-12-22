@@ -176,6 +176,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         quest.kind != QuestKind.fatigued;
     final tiredLeft = reducedAvailable(v.days, today.date);
     final tiredAgain = reducedAvailableAgain(v.days, today.date);
+    final walk = today.walk;
+    final walkPending = walk != null && !walk.done && !cleared;
+    final walkOpen =
+        quest != null &&
+        !cleared &&
+        !isAssessment &&
+        !inPenalty &&
+        walkWindowOpen(now) &&
+        (today.path == null || today.path == DayPath.full);
+    final tomorrow = today.date.addDays(1);
+    final heavySet = p.heavyDayFor == tomorrow;
+    final heavyOpen =
+        planAheadWindowOpen(now) &&
+        !heavySet &&
+        heavyPlansInLast7(p.heavyPlans, tomorrow) < maxHeavyPerWeek;
     cards.add(
       SystemPanel(
         title: excused
@@ -241,7 +256,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
-            if (!cleared) ...[
+            if (walkPending) ...[
+              const SizedBox(height: AriseSpace.lg),
+              Text(
+                SystemCopy.walkInProgress(
+                  walk.targetSteps ?? defaultWalkSteps,
+                  walk.targetMinutes ?? defaultWalkMinutes,
+                ),
+                key: const ValueKey('walk-progress'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AriseSpace.sm),
+              OutlinedButton(
+                key: const ValueKey('walk-done'),
+                onPressed: () => _askWalkMinutes(context, ctl),
+                child: const Text(SystemCopy.walkDoneButton),
+              ),
+            ] else if (!cleared) ...[
               const SizedBox(height: AriseSpace.lg),
               if (mainActive)
                 FilledButton(
@@ -299,6 +330,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ],
               ],
               if (tiredOpen) ..._tiredButton(ctl, tiredLeft, tiredAgain, start),
+              if (walkOpen) ...[
+                const SizedBox(height: AriseSpace.sm),
+                OutlinedButton(
+                  key: const ValueKey('walk'),
+                  onPressed: tiredLeft
+                      ? () => runAction(context, ctl.chooseWalk)
+                      : null,
+                  child: Text(
+                    tiredLeft || tiredAgain == null
+                        ? SystemCopy.walkButton
+                        : SystemCopy.walkAgain(tiredAgain.toKey()),
+                  ),
+                ),
+              ],
+            ],
+            if (heavySet) ...[
+              const SizedBox(height: AriseSpace.sm),
+              Text(
+                SystemCopy.heavySet,
+                key: const ValueKey('heavy-set'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ] else if (heavyOpen) ...[
+              const SizedBox(height: AriseSpace.sm),
+              TextButton(
+                key: const ValueKey('heavy'),
+                onPressed: () => runAction(context, ctl.planHeavyDay),
+                child: const Text(SystemCopy.heavyButton),
+              ),
             ],
           ],
         ),
@@ -330,6 +390,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
     ),
   ];
+
+  Future<void> _askWalkMinutes(BuildContext context, GameController ctl) async {
+    final field = TextEditingController();
+    final minutes = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: TextField(
+          key: const ValueKey('walk-minutes'),
+          controller: field,
+          keyboardType: TextInputType.number,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: SystemCopy.walkMinutesLabel,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, int.tryParse(field.text)),
+            child: const Text(SystemCopy.walkConfirm),
+          ),
+        ],
+      ),
+    );
+    field.dispose();
+    if (minutes == null || !context.mounted) return;
+    await runAction(context, () => ctl.logWalkMinutes(minutes));
+  }
 
   /// True while a quest start or runner route is in progress (double-tap guard).
   bool _inFlight = false;

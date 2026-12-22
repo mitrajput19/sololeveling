@@ -92,6 +92,17 @@ class SystemCopy {
   static const resumeQuest = 'Resume';
   static const pauseForLater = 'Pause for later';
   static const tiredButton = "I'm tired: short version";
+  static const walkButton = 'Finish with a walk';
+  static String walkAgain(String date) => 'Walk is available again $date';
+  static String walkInProgress(int steps, int minutes) =>
+      'Walking: $steps steps after this point, or $minutes minutes. '
+      'Finish before the day ends.';
+  static const walkDoneButton = 'Walk done (minutes)';
+  static const walkMinutesLabel = 'Minutes walked';
+  static const walkConfirm = 'Record';
+  static const heavyButton = 'Tomorrow is heavy';
+  static const heavySet =
+      'Tomorrow is flagged heavy. The System will keep it short.';
   static String tiredAgain(String date) => 'Tired is available again $date';
   static String morningBlock(int minutes) => 'Morning block · ~$minutes min';
   static const morningBlockHint =

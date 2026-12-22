@@ -53,6 +53,29 @@ LocalDate? reducedAvailableAgain(
 /// True from 17:00 until the day closes at 01:00.
 bool tiredWindowOpen(DateTime now) => now.hour >= tiredFromHour || now.hour < 1;
 
+/// The late walk can be chosen from 21:30 until 22:30.
+bool walkWindowOpen(DateTime now) =>
+    (now.hour == 21 && now.minute >= 30) || (now.hour == 22 && now.minute < 30);
+
+/// Plan-ahead ("Tomorrow is heavy") opens at 18:00 and closes with the day.
+bool planAheadWindowOpen(DateTime now) => now.hour >= 18 || now.hour < 1;
+
+/// Plan-aheads allowed per rolling 7 days.
+const int maxHeavyPerWeek = 2;
+
+/// Default late-walk target when the System sets none.
+const int defaultWalkSteps = 4000;
+const int defaultWalkMinutes = 40;
+
+/// Least minutes a manual walk log may claim.
+const int minWalkMinutes = 30;
+
+/// Plans already made for the 6 days before [target] (a rolling 7 with it).
+int heavyPlansInLast7(List<LocalDate> plans, LocalDate target) => plans
+    .where((d) => d.compareTo(target.addDays(-6)) >= 0 && d != target)
+    .where((d) => d.compareTo(target) < 0)
+    .length;
+
 /// Indexes of the suggested morning block: sets marked `morning`, or else
 /// the first sets up to [morningBlockMinutes] estimated minutes.
 List<int> morningBlockIndexes(QuestPlan q) {
