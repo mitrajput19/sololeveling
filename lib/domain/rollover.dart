@@ -51,6 +51,12 @@ RolloverResult rollover({
     d = d.addDays(1)
   ) {
     final rec = days[d];
+    if (rec != null && rec.outcome == DayOutcome.excused) {
+      // A rest day ruled by the System: no penalty, streak held, and the
+      // status carries over unchanged.
+      closed.add(rec);
+      continue;
+    }
     final cleared =
         rec != null &&
         _clearedOutcomes.contains(rec.outcome) &&

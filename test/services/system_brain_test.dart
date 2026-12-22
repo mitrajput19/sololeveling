@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,32 @@ String _reply(String text) => jsonEncode({
 });
 
 void main() {
+  test('appeal: prompt forbids training through pain; reply parses', () async {
+    late http.Request sent;
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [],
+      client: MockClient((req) async {
+        sent = req;
+        return http.Response(
+          _reply(jsonEncode({'outcome': 'excused', 'reply': 'Rest.'})),
+          200,
+        );
+      }),
+    );
+    final r = await brain.appeal({
+      'appeal': {'text': 'Fever.'},
+    });
+    expect(r!.outcome, AppealOutcome.excused);
+    expect(r.reply, 'Rest.');
+    expect(sent.body, contains('never order training through pain'));
+    expect(sent.body, contains('seeing a doctor'));
+  });
+
+  test('Noop brain: appeal is null', () async {
+    expect(await const NoopSystemBrain().appeal({}), isNull);
+  });
+
   test('no key: no network, null result', () async {
     var calls = 0;
     final brain = GeminiSystemBrain(

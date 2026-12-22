@@ -4,6 +4,7 @@ import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/trials.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
+import 'package:arise/ui/screens/appeal_card.dart';
 import 'package:arise/ui/screens/awakening_screen.dart';
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/quest_runner_screen.dart';
@@ -66,6 +67,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 _Chips(view: v),
                 const SizedBox(height: AriseSpace.lg),
                 ..._questCards(context, ref, v),
+                if ((v.today.startedAt == null && v.today.outcome == null) ||
+                    v.today.outcome == DayOutcome.excused) ...[
+                  const SizedBox(height: AriseSpace.lg),
+                  AppealCard(view: v),
+                ],
                 ...wellnessCards(context, ref, v),
               ],
             ),
@@ -83,6 +89,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final inPenalty =
         p.todayStatus == TodayStatus.penaltyZone && !today.penaltyCleared;
     final cleared = today.outcome != null;
+    final excused = today.outcome == DayOutcome.excused;
     final active = v.activeQuest;
     final blocked = inPenalty || cleared;
 
@@ -140,7 +147,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final mainActive = active != null && active.kind != QuestKind.penalty;
     cards.add(
       SystemPanel(
-        title: cleared
+        title: excused
+            ? SystemCopy.restDayTitle
+            : cleared
             ? SystemCopy.questCleared.title
             : isReturn
             ? SystemCopy.returnLabel
@@ -149,7 +158,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              cleared
+              excused
+                  ? SystemCopy.restDayBody
+                  : cleared
                   ? today.directive?.verdict ?? SystemCopy.questCleared.body
                   : today.directive?.brief ??
                         (isReturn

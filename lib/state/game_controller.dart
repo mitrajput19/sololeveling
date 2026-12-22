@@ -10,6 +10,7 @@ import 'package:arise/domain/records.dart';
 import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/rollover.dart';
 import 'package:arise/domain/ai_system.dart';
+import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/domain/trials.dart';
@@ -256,6 +257,7 @@ class GameController extends AsyncNotifier<GameView> {
       _today.directive == null &&
       _today.startedAt == null &&
       _today.outcome == null &&
+      _today.appeal?.outcome != AppealOutcome.reduced &&
       !pastAiCutoff(_now());
 
   /// Asks the AI System for today's orders (and the weekly rank review).
@@ -286,7 +288,10 @@ class GameController extends AsyncNotifier<GameView> {
     // cutoff (the fallback may already be in the Player's hands).
     if (rec.startedAt == null && !pastAiCutoff(_now())) {
       final base = rec.quest;
-      if (base != null && rec.outcome == null) {
+      // A quest the System reduced after an appeal is never replaced.
+      if (base != null &&
+          rec.outcome == null &&
+          rec.appeal?.outcome != AppealOutcome.reduced) {
         final q = parseAiQuest(
           orders.quest,
           kind: base.kind,
@@ -491,8 +496,13 @@ class GameController extends AsyncNotifier<GameView> {
       );
     } else {
       final existing = rec.quest;
+      final reduced =
+          _today.appeal?.outcome == AppealOutcome.reduced &&
+          (kind == QuestKind.normal || kind == QuestKind.returnOfHunter);
       final keep =
-          existing != null && existing.kind == kind && !_isMonarch(existing);
+          existing != null &&
+          !_isMonarch(existing) &&
+          (existing.kind == kind || reduced);
       if (!keep) rec = rec.copyWith(quest: _build(kind, lib, rec.date));
     }
     await _saveToday(rec);
@@ -764,6 +774,149 @@ class GameController extends AsyncNotifier<GameView> {
     );
   }
 
+  // --------------------------------------------------------------- appeals
+
+  /// Speak to the System. Only before today's quest is started or closed,
+  /// once per day. Returns the stored appeal, or null when the System is
+  /// silent (nothing is stored then).
+  Future<Appeal?> appeal(String text) => _serial(() => _appeal(text));
+
+  Future<Appeal?> _appeal(String text) async {
+    await _sync();
+    final t = text.trim();
+    if (t.isEmpty) throw StateError('Say what is happening');
+    if (t.length > maxAppealLength) throw StateError('Appeal too long');
+    if (_today.appeal != null) throw StateError('Already spoke today');
+    if (_today.startedAt != null || _today.outcome != null) {
+      throw StateError('Too late to appeal');
+    }
+    final date = _today.date;
+    final reply = await ref.read(systemBrainProvider).appeal({
+      ...await _context(_today.quest),
+      'appeal': {'text': t},
+      'excusedLast7Days': excusedInLast7(_days, date),
+    });
+    if (reply == null) return null;
+    if (_today.date != date ||
+        _today.appeal != null ||
+        _today.startedAt != null ||
+        _today.outcome != null) {
+      return null;
+    }
+    var outcome = enforceExcuseLimit(reply.outcome, _days, date);
+    // The penalty is owed whatever happens: no rest day while it stands.
+    if (outcome == AppealOutcome.excused && _inPenalty) {
+      outcome = AppealOutcome.reduced;
+    }
+    final now = _now();
+    var rec = _today;
+    if (outcome == AppealOutcome.excused) {
+      rec = rec.copyWith(outcome: DayOutcome.excused, finishedAt: now);
+    } else if (outcome == AppealOutcome.reduced) {
+      rec = rec.copyWith(quest: await _reducedQuest(reply.quest, rec));
+    }
+    final appeal = Appeal(
+      text: t,
+      reply: reply.reply,
+      outcome: outcome,
+      at: now,
+    );
+    await _saveToday(rec.copyWith(appeal: appeal));
+    await _reschedule();
+    _emit();
+    return appeal;
+  }
+
+  /// One follow-up to today's appeal. The ruling stands; the System answers.
+  Future<Appeal?> appealFollowUp(String text) =>
+      _serial(() => _appealFollowUp(text));
+
+  Future<Appeal?> _appealFollowUp(String text) async {
+    await _sync();
+    final t = text.trim();
+    if (t.isEmpty) throw StateError('Say what is happening');
+    if (t.length > maxAppealLength) throw StateError('Appeal too long');
+    final a = _today.appeal;
+    if (a == null) throw StateError('No appeal to follow up');
+    if (a.followUp != null) throw StateError('Already followed up');
+    final date = _today.date;
+    final reply = await ref.read(systemBrainProvider).appeal({
+      ...await _context(_today.quest),
+      'appeal': {
+        'text': a.text,
+        'outcome': a.outcome.name,
+        'reply': a.reply,
+        'followUp': t,
+      },
+      'excusedLast7Days': excusedInLast7(_days, date),
+    });
+    if (reply == null) return null;
+    if (_today.date != date || _today.appeal != a) return null;
+    final next = a.withFollowUp(t, reply.reply);
+    await _saveToday(_today.copyWith(appeal: next));
+    _emit();
+    return next;
+  }
+
+  /// Minutes for a reduced quest.
+  static const reducedMinutes = (10, 20);
+
+  /// The AI's shorter quest when it parses (10-20 min, 2+ exercises, 4+
+  /// sets), else the built-in emergency circuit. Counts as a full clear.
+  Future<QuestPlan> _reducedQuest(Object? raw, DayRecord rec) async {
+    final base = rec.quest;
+    final focus = base?.focus ?? _focus(rec.date);
+    final xp = rewardXp(QuestKind.normal, streak: _player.streak) ~/ 2;
+    final ai = parseAiQuest(
+      raw,
+      kind: QuestKind.fatigued,
+      focus: focus,
+      baseXp: xp,
+      minExercises: 2,
+      minSets: 4,
+    );
+    final lib = await _lib();
+    if (ai != null &&
+        ai.estimatedMinutes >= reducedMinutes.$1 &&
+        ai.estimatedMinutes <= reducedMinutes.$2) {
+      return QuestPlan(
+        kind: ai.kind,
+        focus: ai.focus,
+        sets: ai.sets,
+        estimatedMinutes: ai.estimatedMinutes,
+        xp: xp,
+        stats: ai.stats,
+      );
+    }
+    // Built-in: the emergency circuit, repeated until it lasts 10+ minutes.
+    final short = _build(QuestKind.emergency, lib, rec.date);
+    final round = short.sets.take(3).toList();
+    var plan = QuestPlan(
+      kind: QuestKind.fatigued,
+      focus: short.focus,
+      sets: round,
+      estimatedMinutes: 0,
+      xp: xp,
+    );
+    for (var r = 1; r < 8; r++) {
+      plan = QuestPlan(
+        kind: plan.kind,
+        focus: plan.focus,
+        sets: [for (var i = 0; i < r; i++) ...round],
+        estimatedMinutes: 0,
+        xp: xp,
+      );
+      if (estimateMinutes(plan) >= reducedMinutes.$1) break;
+    }
+    return QuestPlan(
+      kind: plan.kind,
+      focus: plan.focus,
+      sets: plan.sets,
+      estimatedMinutes: estimateMinutes(plan),
+      xp: xp,
+    );
+  }
+
   /// [done] is the awakening with its sets logged; they feed the records.
   Future<void> completeAwakening({QuestPlan? done}) =>
       _serial(() => _completeAwakening(done));
@@ -1028,7 +1181,8 @@ class GameController extends AsyncNotifier<GameView> {
             today: _today.date,
             clearedDates: {
               for (final d in _days.values)
-                if (_clearedOutcomes.contains(d.outcome) &&
+                if ((_clearedOutcomes.contains(d.outcome) ||
+                        d.outcome == DayOutcome.excused) &&
                     // An owed penalty keeps today's warnings armed.
                     !(d.date == _today.date && _inPenalty))
                   d.date,

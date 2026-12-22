@@ -6,6 +6,7 @@ import 'package:arise/data/memory_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/ai_system.dart';
+import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/progression.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
@@ -39,8 +40,10 @@ class FakeNotifier implements SystemNotifier {
 }
 
 class FakeBrain implements SystemBrain {
-  FakeBrain(this.orders, {this.verdictText, this.review});
+  FakeBrain(this.orders, {this.verdictText, this.review, this.appealReply});
   final DailyOrders? orders;
+  final AppealReply? appealReply;
+  final appealContexts = <Map<String, dynamic>>[];
   final String? verdictText;
   final RankReview? review;
   int orderCalls = 0;
@@ -61,6 +64,12 @@ class FakeBrain implements SystemBrain {
 
   @override
   Future<String?> verdict(Map<String, dynamic> c) async => verdictText;
+
+  @override
+  Future<AppealReply?> appeal(Map<String, dynamic> c) async {
+    appealContexts.add(c);
+    return appealReply;
+  }
 }
 
 class CountingRepository extends MemoryRepository {
@@ -1150,6 +1159,203 @@ void main() {
       final h = (ctx['history'] as List).last as Map;
       expect(h['waterMl'], 900);
       expect((h['diet'] as Map)['protein'], isTrue);
+    });
+  });
+
+  group('appeals', () {
+    FakeBrain brainFor(AppealOutcome o, {Object? quest}) => FakeBrain(
+      null,
+      appealReply: AppealReply(outcome: o, reply: 'Ruled.', quest: quest),
+    );
+
+    test('excused: rest day, no penalty, streak held', () async {
+      final repo = MemoryRepository();
+      await repo.savePlayer(seeded().copyWith(streak: 5));
+      final clock = FixedClock(day1);
+      final c = make(repo, clock, null, brainFor(AppealOutcome.excused));
+      await view(c);
+      final a = await ctl(c).appeal('I have a fever.');
+      expect(a!.outcome, AppealOutcome.excused);
+      var v = await view(c);
+      expect(v.today.outcome, DayOutcome.excused);
+      expect(isClearedOutcome(v.today.outcome), isFalse);
+      expect(v.today.appeal!.text, 'I have a fever.');
+      await expectLater(ctl(c).startQuest(QuestKind.normal), throwsStateError);
+
+      clock.time = DateTime(2026, 11, 27, 10);
+      await ctl(c).refresh();
+      v = await view(c);
+      expect(v.player.streak, 5);
+      expect(v.player.todayStatus, TodayStatus.normal);
+      expect(v.player.totalXp, 0);
+    });
+
+    test('reduced: quest replaced, clear counts, XP halved', () async {
+      final repo = MemoryRepository();
+      await repo.savePlayer(seeded().copyWith(streak: 3));
+      final reduced = {
+        'sets': [
+          for (var i = 0; i < 3; i++) {'name': 'Push-Up', 'reps': 12},
+          for (var i = 0; i < 3; i++) {'name': 'Squat', 'reps': 15},
+        ],
+        'minutes': 15,
+        'xp': 999,
+      };
+      final c = make(
+        repo,
+        FixedClock(day1),
+        null,
+        brainFor(AppealOutcome.reduced, quest: reduced),
+      );
+      await view(c);
+      await ctl(c).appeal('Very tired and busy.');
+      var v = await view(c);
+      expect(v.today.outcome, isNull);
+      final q = v.today.quest!;
+      expect(q.sets.length, 6);
+      expect(q.estimatedMinutes, inInclusiveRange(10, 20));
+      final half = rewardXp(QuestKind.normal, streak: 3) ~/ 2;
+      expect(q.xp, half);
+
+      await ctl(c).startQuest(QuestKind.normal); // keeps the reduced quest
+      expect((await view(c)).activeQuest!.sets.length, 6);
+      await logAll(c);
+      await ctl(c).finishQuest();
+      v = await view(c);
+      expect(isClearedOutcome(v.today.outcome), isTrue);
+      expect(v.player.streak, 4);
+      expect(v.player.totalXp, half);
+    });
+
+    test(
+      'reduced with an unusable quest falls back to a short quest',
+      () async {
+        final c = make(
+          MemoryRepository(),
+          FixedClock(day1),
+          null,
+          brainFor(AppealOutcome.reduced, quest: {'sets': []}),
+        );
+        await view(c);
+        await ctl(c).appeal('Sore.');
+        final q = (await view(c)).today.quest!;
+        expect(q.estimatedMinutes, inInclusiveRange(10, 20));
+        expect(q.sets.length, greaterThanOrEqualTo(4));
+      },
+    );
+
+    test('denied changes nothing', () async {
+      final c = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        null,
+        brainFor(AppealOutcome.denied),
+      );
+      final before = (await view(c)).today.quest;
+      await ctl(c).appeal('I do not feel like it.');
+      final v = await view(c);
+      expect(v.today.quest, before);
+      expect(v.today.outcome, isNull);
+      expect(v.today.appeal!.outcome, AppealOutcome.denied);
+    });
+
+    test('third excuse in 7 days becomes reduced', () async {
+      final repo = MemoryRepository();
+      for (final back in [2, 4]) {
+        final d = day1.subtract(Duration(days: back));
+        await repo.saveDay(
+          DayRecord(
+            date: LocalDate.fromDateTime(d),
+            timeZone: 'UTC',
+            outcome: DayOutcome.excused,
+            appeal: Appeal(
+              text: 'x',
+              reply: 'y',
+              outcome: AppealOutcome.excused,
+              at: d,
+            ),
+          ),
+        );
+      }
+      await repo.savePlayer(
+        seeded(
+          created: day1.subtract(const Duration(days: 10)),
+        ).copyWith(lastClosedDate: LocalDate.fromDateTime(day1).addDays(-1)),
+      );
+      final c = make(
+        repo,
+        FixedClock(day1),
+        null,
+        brainFor(AppealOutcome.excused),
+      );
+      await view(c);
+      final a = await ctl(c).appeal('Again.');
+      expect(a!.outcome, AppealOutcome.reduced);
+      expect((await view(c)).today.outcome, isNull);
+    });
+
+    test('only once per day, before the quest starts, max 500 chars', () async {
+      final c = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        null,
+        brainFor(AppealOutcome.denied),
+      );
+      await view(c);
+      await expectLater(ctl(c).appeal('a' * 501), throwsStateError);
+      await ctl(c).appeal('a' * 500);
+      await expectLater(ctl(c).appeal('again'), throwsStateError);
+
+      final c2 = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        null,
+        brainFor(AppealOutcome.denied),
+      );
+      await view(c2);
+      await ctl(c2).startQuest(QuestKind.fatigued);
+      await expectLater(ctl(c2).appeal('late'), throwsStateError);
+    });
+
+    test('one follow-up, ruling unchanged', () async {
+      final c = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        null,
+        brainFor(AppealOutcome.denied),
+      );
+      await view(c);
+      await expectLater(ctl(c).appealFollowUp('hi'), throwsStateError);
+      await ctl(c).appeal('No.');
+      final a = await ctl(c).appealFollowUp('But my knee hurts.');
+      expect(a!.followUp, 'But my knee hurts.');
+      expect(a.followUpReply, 'Ruled.');
+      expect(a.outcome, AppealOutcome.denied);
+      await expectLater(ctl(c).appealFollowUp('more'), throwsStateError);
+    });
+
+    test('silent System stores nothing', () async {
+      final c = make(
+        MemoryRepository(),
+        FixedClock(day1),
+        null,
+        FakeBrain(null),
+      );
+      await view(c);
+      expect(await ctl(c).appeal('Sick.'), isNull);
+      expect((await view(c)).today.appeal, isNull);
+      expect((await view(c)).today.outcome, isNull);
+    });
+
+    test('appeals reach the AI context', () async {
+      final brain = brainFor(AppealOutcome.denied);
+      final c = make(MemoryRepository(), FixedClock(day1), null, brain);
+      await view(c);
+      await ctl(c).appeal('Sick.');
+      await ctl(c).appealFollowUp('Still sick.');
+      expect(brain.appealContexts.first['appeal'], {'text': 'Sick.'});
+      expect(brain.appealContexts.last['appeal']['followUp'], 'Still sick.');
+      expect(brain.appealContexts.last['appeals'], isA<List>());
     });
   });
 }

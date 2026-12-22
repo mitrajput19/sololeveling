@@ -1,4 +1,5 @@
 import 'package:arise/domain/ai_system.dart';
+import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/domain/wellness.dart';
@@ -21,7 +22,9 @@ enum QuestKind {
   awakening,
 }
 
-enum DayOutcome { cleared, clearedFatigued, clearedEmergency, missed }
+/// [excused]: the System ruled today a rest day. Not cleared, not missed:
+/// no penalty, and the streak neither grows nor breaks.
+enum DayOutcome { cleared, clearedFatigued, clearedEmergency, missed, excused }
 
 /// True when [o] counts as a cleared Daily Quest.
 bool isClearedOutcome(DayOutcome? o) =>
@@ -361,6 +364,7 @@ class DayRecord {
     this.water = const [],
     this.dietRewarded = false,
     this.waterRewarded = false,
+    this.appeal,
   });
 
   factory DayRecord.fromJson(Map<String, dynamic> j) => DayRecord(
@@ -403,6 +407,9 @@ class DayRecord {
         : const [],
     dietRewarded: (j['dietRewarded'] as bool?) ?? false,
     waterRewarded: (j['waterRewarded'] as bool?) ?? false,
+    appeal: j['appeal'] is Map
+        ? Appeal.fromJson(Map<String, dynamic>.from(j['appeal'] as Map))
+        : null,
   );
 
   final LocalDate date;
@@ -430,6 +437,9 @@ class DayRecord {
   final bool dietRewarded;
   final bool waterRewarded;
 
+  /// What the Player told the System today, and its ruling.
+  final Appeal? appeal;
+
   DayRecord copyWith({
     LocalDate? date,
     Object? outcome = _unset,
@@ -447,7 +457,9 @@ class DayRecord {
     List<WaterEntry>? water,
     bool? dietRewarded,
     bool? waterRewarded,
+    Object? appeal = _unset,
   }) => DayRecord(
+    appeal: identical(appeal, _unset) ? this.appeal : appeal as Appeal?,
     diet: identical(diet, _unset) ? this.diet : diet as DietCheck?,
     water: water ?? this.water,
     dietRewarded: dietRewarded ?? this.dietRewarded,
@@ -493,6 +505,7 @@ class DayRecord {
     'water': [for (final w in water) w.toJson()],
     'dietRewarded': dietRewarded,
     'waterRewarded': waterRewarded,
+    if (appeal != null) 'appeal': appeal!.toJson(),
   };
 
   @override
@@ -513,6 +526,7 @@ class DayRecord {
       other.diet == diet &&
       other.dietRewarded == dietRewarded &&
       other.waterRewarded == waterRewarded &&
+      other.appeal == appeal &&
       _listEq(other.water, water);
 
   @override
@@ -521,6 +535,7 @@ class DayRecord {
     Object.hashAll(water),
     dietRewarded,
     waterRewarded,
+    appeal,
     directive,
     awakeningQuest,
     date,

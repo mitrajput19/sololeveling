@@ -103,6 +103,18 @@ class SystemCopy {
   static const fatigued = "I'm fatigued";
   static const emergencyButton = 'Emergency Quest';
   static const startTrial = 'Accept';
+  static const appealTitle = '[SPEAK TO THE SYSTEM]';
+  static const appealButton = 'Speak to the System';
+  static const appealPrompt =
+      'State what is happening and why you cannot train today.';
+  static const appealHint = 'What is happening?';
+  static const appealSend = 'Report';
+  static const appealFollowUpPrompt = 'One more word is permitted.';
+  static const appealFollowUpButton = 'Add a word';
+  static const appealSilent = 'The System is silent. The quest stands.';
+  static const restDayTitle = '[REST DAY]';
+  static const restDayBody =
+      'The day is excused. No penalty. The streak is held.';
   static const awakeningChip = 'Awakening ritual';
   static const restChip = 'Rest check-in';
   static const setComplete = 'Set complete';
@@ -146,6 +158,7 @@ class SystemCopy {
   static const legendFatigued = 'Fatigued';
   static const legendEmergency = 'Emergency';
   static const legendMissed = 'Missed';
+  static const legendExcused = 'Excused';
   static const legendNone = 'No record';
   static const settingsTitle = '[SETTINGS]';
   static const awakeningToggle = 'Awakening reminder';
@@ -199,6 +212,12 @@ class SystemCopy {
         '[SYSTEM] The Emergency Quest opens at 22:00.',
     'Rest check-in opens at 23:30': '[SYSTEM] Rest check-in opens at 23:30.',
     'No unspent points': '[SYSTEM] No stat points remain.',
+    'Say what is happening': '[SYSTEM] Say what is happening.',
+    'Appeal too long': '[SYSTEM] Too many words. 500 at most.',
+    'Already spoke today': '[SYSTEM] You have spoken today. The ruling stands.',
+    'Too late to appeal': '[SYSTEM] The quest is underway. It is too late.',
+    'No appeal to follow up': '[SYSTEM] There is nothing to add to.',
+    'Already followed up': '[SYSTEM] You have had your word.',
     'The System is preparing the quest':
         '[SYSTEM] The quest is not yet issued. Wait.',
   };

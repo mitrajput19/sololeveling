@@ -282,5 +282,14 @@ Map<String, dynamic> brainContext({
         },
     ],
     'history': history,
+    'appeals': [
+      for (var i = 30; i >= 0; i--)
+        if (days[today.addDays(-i)]?.appeal case final a?)
+          {
+            'date': today.addDays(-i).toKey(),
+            'text': a.text,
+            'outcome': a.outcome.name,
+          },
+    ],
   };
 }

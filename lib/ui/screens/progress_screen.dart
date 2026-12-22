@@ -39,6 +39,12 @@ const _cells = {
     AriseColors.gold,
     AriseColors.background,
   ),
+  DayOutcome.excused: _Cell(
+    SystemCopy.legendExcused,
+    'R',
+    AriseColors.panelFill,
+    AriseColors.accent,
+  ),
   DayOutcome.missed: _Cell(
     SystemCopy.legendMissed,
     'X',
