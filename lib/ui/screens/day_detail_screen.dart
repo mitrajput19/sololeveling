@@ -1,4 +1,5 @@
 import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/records.dart';
@@ -110,6 +111,22 @@ class DayDetailScreen extends ConsumerWidget {
             ),
         ]),
       );
+      if (rec.meals.isNotEmpty) {
+        children.add(
+          section(SystemCopy.fuelTitle, [
+            Text(
+              SystemCopy.fuelTotal(eatenKcal(rec.meals), null),
+              style: t.titleMedium,
+            ),
+            for (final m in rec.meals)
+              Text(
+                '${_hm(m.at)} · ${m.text} · '
+                '${m.counted ? '${m.estimate!.kcal} kcal' : 'not counted'}',
+                style: muted,
+              ),
+          ]),
+        );
+      }
       final d = rec.diet;
       String yn(bool b) => b ? SystemCopy.dayAnswerYes : SystemCopy.dayAnswerNo;
       children.add(

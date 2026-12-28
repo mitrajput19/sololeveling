@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/services/auth_service.dart';
@@ -7,6 +8,7 @@ import 'package:arise/state/appearance.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/state/settings.dart';
 import 'package:arise/ui/screens/events.dart';
+import 'package:arise/ui/screens/fuel_card.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
 import 'package:flutter/material.dart';
@@ -44,6 +46,8 @@ class SettingsScreen extends ConsumerWidget {
                     value: look.value?.sound ?? true,
                     onChanged: look.hasValue ? lookNotifier.setSound : null,
                   ),
+                  const Divider(height: AriseSpace.xl),
+                  const _ProfileSettings(),
                   const Divider(height: AriseSpace.xl),
                   const _WellnessSettings(),
                   const Divider(height: AriseSpace.xl),
@@ -233,6 +237,39 @@ class _HealthSettings extends ConsumerWidget {
           child: OutlinedButton(
             onPressed: connect,
             child: const Text(SystemCopy.healthConnect),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Height, age and sex for the calorie target.
+class _ProfileSettings extends ConsumerWidget {
+  const _ProfileSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    final p = ref.watch(gameControllerProvider).value?.player.profile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(SystemCopy.profileTitle, style: t.labelLarge),
+        const SizedBox(height: AriseSpace.xs),
+        Text(
+          p == null
+              ? SystemCopy.profileBody
+              : '${p.heightCm.round()} cm, ${p.age}, '
+                    '${p.sex == Sex.male ? SystemCopy.sexMale : SystemCopy.sexFemale}',
+          style: t.bodyMedium?.copyWith(color: AriseColors.textSecondary),
+        ),
+        const SizedBox(height: AriseSpace.md),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            onPressed: () => editProfile(context, ref),
+            child: const Text(SystemCopy.profileButton),
           ),
         ),
       ],

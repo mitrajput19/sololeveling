@@ -3,6 +3,8 @@ import 'dart:async' show unawaited;
 import 'package:arise/core/local_date.dart';
 import 'package:arise/data/game_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
+import 'package:arise/domain/fuel.dart';
+import 'package:arise/domain/fuel_context.dart';
 import 'package:arise/domain/ladder.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
@@ -85,6 +87,7 @@ class GameView {
     this.days = const {},
     this.awaitingSystem = false,
     this.todayHealth,
+    this.estimatingMeals = const {},
   });
 
   final PlayerState player;
@@ -102,6 +105,9 @@ class GameView {
 
   /// Today's Apple Health summary (null: not connected or no data).
   final HealthDay? todayHealth;
+
+  /// Ids of meals the AI is estimating right now.
+  final Set<String> estimatingMeals;
 }
 
 /// Fixed reward for the movement side quest (plus AGI 1).
@@ -137,6 +143,7 @@ class GameController extends AsyncNotifier<GameView> {
     _health = null;
     await _load();
     _consultLater();
+    unawaited(retryMeals());
     unawaited(
       refreshHealth().catchError((Object e) {
         debugPrint('Health refresh failed: $e');
@@ -165,6 +172,7 @@ class GameController extends AsyncNotifier<GameView> {
         debugPrint('Health refresh failed: $e');
       }
       _consultLater();
+      unawaited(retryMeals());
     } finally {
       _refreshing = false;
     }
@@ -1512,6 +1520,182 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
+  // ---------------------------------------------------------------- fuel
+
+  /// How many past days keep retrying meals that are not counted yet.
+  static const _mealRetryDays = 7;
+
+  final Set<String> _estimating = {};
+  int _mealSeq = 0;
+
+  String _newMealId() => '${_now().microsecondsSinceEpoch}-${_mealSeq++}';
+
+  /// Height, age and sex for the calorie target.
+  Future<void> setProfile(BodyProfile profile) => _serial(() async {
+    if (!profile.valid) throw ArgumentError.value(profile, 'profile');
+    await _sync();
+    final p = _player.copyWith(profile: profile);
+    await _repo.savePlayer(p);
+    _player = p;
+    _emit();
+  });
+
+  static String _mealText(String raw) {
+    final t = raw.trim();
+    if (t.isEmpty || t.length > maxMealTextLength) {
+      throw ArgumentError.value(raw, 'text', 'must be 1-$maxMealTextLength');
+    }
+    return t;
+  }
+
+  /// Saves the meal at once; the AI's estimate follows in the background.
+  Future<void> addMeal(String text) async {
+    final t = _mealText(text);
+    final (date, id) = await _serial(() async {
+      await _sync();
+      final meal = Meal(id: _newMealId(), text: t, at: _now());
+      await _saveMeals([..._today.meals, meal]);
+      return (_today.date, meal.id);
+    });
+    unawaited(_estimateMeal(date, id));
+  }
+
+  /// Rewords one of today's meals. It gets a new id, so an estimate still in
+  /// flight for the old words is dropped.
+  Future<void> editMeal(String id, String text) async {
+    final t = _mealText(text);
+    final edited = await _serial(() async {
+      await _sync();
+      final old = _today.meals.where((m) => m.id == id).firstOrNull;
+      if (old == null || old.text == t) return null;
+      final meal = Meal(id: _newMealId(), text: t, at: old.at);
+      await _saveMeals([for (final m in _today.meals) m.id == id ? meal : m]);
+      return (_today.date, meal.id);
+    });
+    if (edited != null) unawaited(_estimateMeal(edited.$1, edited.$2));
+  }
+
+  Future<void> deleteMeal(String id) => _serial(() async {
+    await _sync();
+    await _saveMeals([
+      for (final m in _today.meals)
+        if (m.id != id) m,
+    ]);
+  });
+
+  /// Stores today's meals. Advice given for the old list no longer holds.
+  Future<void> _saveMeals(List<Meal> meals) async {
+    await _saveToday(
+      _today.copyWith(meals: meals, fuelAdvice: null, fuelSwaps: const []),
+    );
+    _emit();
+  }
+
+  /// Asks what to eat next, without logging anything. False: no answer.
+  Future<bool> suggestFood() async {
+    final (date, before, ctx) = await _serial(() async {
+      await _sync();
+      return (_today.date, _today.meals, _fuelContext(_today));
+    });
+    final r = await ref.read(systemBrainProvider).fuel(ctx);
+    if (r == null || (r.advice == null && r.swaps.isEmpty)) return false;
+    return _serial(() async {
+      // The meals changed while asking: this advice is out of date.
+      if (_today.date != date || !identical(_today.meals, before)) return false;
+      await _saveToday(
+        _today.copyWith(fuelAdvice: r.advice, fuelSwaps: r.swaps),
+      );
+      _emit();
+      return true;
+    });
+  }
+
+  /// Estimates meals still not counted, oldest first, one at a time. Stops at
+  /// the first failure: the next app open tries again. Never throws.
+  Future<void> retryMeals() async {
+    try {
+      await future;
+      final pending = [
+        for (var i = _mealRetryDays; i >= 0; i--)
+          for (final m
+              in _record(_today.date.addDays(-i))?.meals ?? const <Meal>[])
+            if (!m.counted) (_today.date.addDays(-i), m.id),
+      ];
+      for (final (date, id) in pending) {
+        if (!await _estimateMeal(date, id)) return;
+      }
+    } catch (e) {
+      debugPrint('Meal retry failed: $e');
+    }
+  }
+
+  DayRecord? _record(LocalDate d) => d == _today.date ? _today : _days[d];
+
+  Map<String, dynamic> _fuelContext(DayRecord day, [Meal? meal]) => {
+    ...fuelContext(
+      player: _player,
+      days: _days,
+      day: day,
+      now: meal?.at ?? _now(),
+      meal: meal,
+    ),
+    if (_health != null && _healthDate == day.date)
+      'activityToday': _health!.toJson(),
+  };
+
+  /// Estimates one stored meal. False when the AI gave no answer. Never
+  /// throws: the meal simply stays "not counted yet".
+  Future<bool> _estimateMeal(LocalDate date, String id) async {
+    final brain = ref.read(systemBrainProvider);
+    if (!brain.enabled) return false;
+    if (!_estimating.add(id)) return true; // already being asked
+    try {
+      _emit();
+      final sent = await _serial(() async {
+        final day = _record(date);
+        final meal = day?.meals.where((m) => m.id == id).firstOrNull;
+        if (day == null || meal == null || meal.counted) return null;
+        return (day.meals, _fuelContext(day, meal));
+      });
+      if (sent == null) return true;
+      final r = await brain.fuel(sent.$2);
+      if (r == null) return false;
+      final estimate = r.estimate;
+      if (estimate == null) return true; // not food, as far as it can tell
+      if (!ref.mounted) return false;
+      await _serial(() async {
+        final day = _record(date);
+        // Deleted or reworded meanwhile: drop the late answer.
+        if (day == null || !day.meals.any((m) => m.id == id)) return;
+        // Advice only holds if no other meal changed while asking.
+        final fresh = identical(day.meals, sent.$1);
+        final next = day.copyWith(
+          meals: [
+            for (final m in day.meals)
+              m.id == id
+                  ? Meal(id: m.id, text: m.text, at: m.at, estimate: estimate)
+                  : m,
+          ],
+          fuelAdvice: fresh ? r.advice : null,
+          fuelSwaps: fresh ? r.swaps : const [],
+        );
+        if (date == _today.date) {
+          await _saveToday(next);
+        } else {
+          await _repo.saveDay(next);
+          _days[date] = next;
+        }
+      });
+      return true;
+    } catch (e) {
+      debugPrint('Meal estimate failed: $e');
+      return false;
+    } finally {
+      _estimating.remove(id);
+      if (ref.mounted) _emit();
+    }
+  }
+
   int _waterTarget(DayRecord rec) => waterTargetMl(
     weightKg: latestWeightKg(_player.bodyChecks),
     questCleared: isClearedOutcome(rec.outcome),
@@ -1707,6 +1891,7 @@ class GameController extends AsyncNotifier<GameView> {
     days: Map.unmodifiable(_days),
     awaitingSystem: _awaitingSystem,
     todayHealth: _healthDate == _today.date ? _health : null,
+    estimatingMeals: Set.unmodifiable(_estimating),
   );
 
   void _emit() => state = AsyncData(_view());

@@ -242,6 +242,45 @@ class SystemCopy {
   static const settingsTitle = '[SETTINGS]';
   static const waterTitle = '[HYDRATION]';
   static const undo = 'Undo';
+  static const fuelTitle = '[FUEL]';
+  static const fuelLog = 'Log a meal';
+  static const fuelEdit = 'Edit meal';
+  static const fuelDelete = 'Delete meal';
+  static const fuelField = 'What did you eat?';
+  static const fuelHint = '3 rotis, bhindi bhaji, 1 katori dal';
+  static const fuelFieldError = 'Write what you ate, up to 500 characters.';
+  static const fuelEmpty = 'Nothing logged today.';
+  static const fuelEstimating = 'Estimating...';
+  static const fuelUncounted =
+      'Not counted yet. Retried when the app opens, or reword it.';
+  static const fuelSuggest = 'What should I eat?';
+  static const fuelNoAnswer = '[SYSTEM] No answer. Try again later.';
+  static const fuelSwapsLabel = 'Lighter or higher-protein options';
+  static const fuelNeedsProfile =
+      'Set height, age and sex to receive a daily target.';
+  static const fuelNeedsWeight =
+      'Record a body check to receive a daily target.';
+  static const profileTitle = 'Body profile';
+  static const profileButton = 'Set body profile';
+  static const profileBody =
+      'Height, age and sex set your daily calorie target. Weight comes from '
+      'the weekly body check.';
+  static const heightField = 'Height (cm)';
+  static const heightError = 'Enter 120-220 cm.';
+  static const ageField = 'Age';
+  static const ageError = 'Enter 18-100.';
+  static const sexMale = 'Male';
+  static const sexFemale = 'Female';
+  static String fuelTotal(int eaten, int? target) => target == null
+      ? '${_n(eaten)} kcal'
+      : '${_n(eaten)} / ${_n(target)} kcal';
+  static String fuelLeft(int eaten, int target) => eaten <= target
+      ? '${_n(target - eaten)} kcal left today'
+      : 'Over by ${_n(eaten - target)} kcal. Eat normally tomorrow.';
+  static String fuelProtein(int g, int? target) =>
+      target == null ? 'Protein: $g g' : 'Protein: $g / $target g';
+  static String fuelMeal(int low, int high, int proteinG) =>
+      '${_n(low)}-${_n(high)} kcal, $proteinG g protein';
   static const dietTitle = '[DIET]';
   static const dietProtein = 'Protein target hit';
   static const dietNoSugar = 'No sugary drinks';

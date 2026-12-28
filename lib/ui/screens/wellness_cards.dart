@@ -6,6 +6,7 @@ import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/state/settings.dart';
 import 'package:arise/ui/screens/events.dart';
+import 'package:arise/ui/screens/fuel_card.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
 import 'package:flutter/material.dart';
@@ -26,6 +27,8 @@ List<Widget> wellnessCards(BuildContext context, WidgetRef ref, GameView v) {
       gap,
       MovementCard(view: v),
     ],
+    gap,
+    FuelCard(view: v),
     gap,
     WaterCard(view: v),
     gap,

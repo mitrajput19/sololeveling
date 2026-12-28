@@ -5,6 +5,7 @@ import 'package:arise/core/clock.dart';
 import 'package:arise/core/local_date.dart';
 import 'package:arise/data/memory_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
+import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/appeals.dart';
@@ -84,6 +85,9 @@ class FakeBrain implements SystemBrain {
     await appealGate?.future;
     return appealReply;
   }
+
+  @override
+  Future<FuelReply?> fuel(Map<String, dynamic> c) async => null;
 }
 
 class FakeHealth implements HealthSource {

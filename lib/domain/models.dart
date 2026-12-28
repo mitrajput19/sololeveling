@@ -1,6 +1,7 @@
 import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/assessment.dart';
+import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/domain/wellness.dart';
@@ -469,6 +470,9 @@ class DayRecord {
     this.path,
     this.walk,
     this.rerolls = 0,
+    this.meals = const [],
+    this.fuelAdvice,
+    this.fuelSwaps = const [],
   });
 
   factory DayRecord.fromJson(Map<String, dynamic> j) => DayRecord(
@@ -523,6 +527,17 @@ class DayRecord {
         ? WalkState.fromJson(Map<String, dynamic>.from(j['walk'] as Map))
         : null,
     rerolls: (j['rerolls'] as num?)?.toInt() ?? 0,
+    meals: [
+      if (j['meals'] case final List list)
+        for (final e in list)
+          Meal.fromJson(Map<String, dynamic>.from(e as Map)),
+    ],
+    fuelAdvice: j['fuelAdvice'] as String?,
+    fuelSwaps: [
+      if (j['fuelSwaps'] case final List list)
+        for (final e in list)
+          FoodSwap.fromJson(Map<String, dynamic>.from(e as Map)),
+    ],
   );
 
   final LocalDate date;
@@ -568,6 +583,13 @@ class DayRecord {
   /// Times the Player asked the System for fresh orders today.
   final int rerolls;
 
+  /// What the Player ate, oldest first.
+  final List<Meal> meals;
+
+  /// The System's latest advice for the next meal, and lighter products.
+  final String? fuelAdvice;
+  final List<FoodSwap> fuelSwaps;
+
   DayRecord copyWith({
     LocalDate? date,
     Object? outcome = _unset,
@@ -591,7 +613,15 @@ class DayRecord {
     Object? path = _unset,
     Object? walk = _unset,
     int? rerolls,
+    List<Meal>? meals,
+    Object? fuelAdvice = _unset,
+    List<FoodSwap>? fuelSwaps,
   }) => DayRecord(
+    meals: meals ?? this.meals,
+    fuelAdvice: identical(fuelAdvice, _unset)
+        ? this.fuelAdvice
+        : fuelAdvice as String?,
+    fuelSwaps: fuelSwaps ?? this.fuelSwaps,
     rerolls: rerolls ?? this.rerolls,
     walk: identical(walk, _unset) ? this.walk : walk as WalkState?,
     path: identical(path, _unset) ? this.path : path as DayPath?,
@@ -651,12 +681,19 @@ class DayRecord {
     if (path != null) 'path': path!.name,
     if (walk != null) 'walk': walk!.toJson(),
     if (rerolls > 0) 'rerolls': rerolls,
+    if (meals.isNotEmpty) 'meals': [for (final m in meals) m.toJson()],
+    if (fuelAdvice != null) 'fuelAdvice': fuelAdvice,
+    if (fuelSwaps.isNotEmpty)
+      'fuelSwaps': [for (final x in fuelSwaps) x.toJson()],
   };
 
   @override
   bool operator ==(Object other) =>
       other is DayRecord &&
       other.rerolls == rerolls &&
+      _listEq(other.meals, meals) &&
+      other.fuelAdvice == fuelAdvice &&
+      _listEq(other.fuelSwaps, fuelSwaps) &&
       other.date == date &&
       other.outcome == outcome &&
       other.quest == quest &&
@@ -682,6 +719,9 @@ class DayRecord {
   @override
   int get hashCode => Object.hashAll([
     rerolls,
+    Object.hashAll(meals),
+    fuelAdvice,
+    Object.hashAll(fuelSwaps),
     diet,
     Object.hashAll(water),
     dietRewarded,
@@ -768,6 +808,7 @@ class PlayerState {
     this.assessments = const [],
     this.heavyDayFor,
     this.heavyPlans = const [],
+    this.profile,
   });
 
   factory PlayerState.initial(DateTime createdAt) => PlayerState(
@@ -835,6 +876,9 @@ class PlayerState {
               if (_date(e) case final d?) d,
           ]
         : const [],
+    profile: j['profile'] is Map
+        ? BodyProfile.fromJson(Map<String, dynamic>.from(j['profile'] as Map))
+        : null,
   );
 
   /// Version written by this build; older players are migrated on load.
@@ -872,6 +916,9 @@ class PlayerState {
   /// Dates flagged heavy, newest last; feeds the 2-per-7-days cap.
   final List<LocalDate> heavyPlans;
 
+  /// Height, age and sex for the calorie target (null: not set).
+  final BodyProfile? profile;
+
   PlayerState copyWith({
     int? totalXp,
     Stats? stats,
@@ -892,7 +939,9 @@ class PlayerState {
     List<AssessmentResult>? assessments,
     Object? heavyDayFor = _unset,
     List<LocalDate>? heavyPlans,
+    BodyProfile? profile,
   }) => PlayerState(
+    profile: profile ?? this.profile,
     heavyDayFor: identical(heavyDayFor, _unset)
         ? this.heavyDayFor
         : heavyDayFor as LocalDate?,
@@ -939,6 +988,7 @@ class PlayerState {
     if (heavyDayFor != null) 'heavyDayFor': heavyDayFor!.toKey(),
     if (heavyPlans.isNotEmpty)
       'heavyPlans': [for (final d in heavyPlans) d.toKey()],
+    if (profile != null) 'profile': profile!.toJson(),
   };
 
   @override
@@ -963,10 +1013,11 @@ class PlayerState {
       _listEq(other.assessments, assessments) &&
       other.heavyDayFor == heavyDayFor &&
       _listEq(other.heavyPlans, heavyPlans) &&
+      other.profile == profile &&
       _mapEq(other.records, records);
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     totalXp,
     stats,
     unspentPoints,
@@ -987,8 +1038,9 @@ class PlayerState {
     Object.hashAll(assessments),
     heavyDayFor,
     Object.hashAll(heavyPlans),
+    profile,
     Object.hashAllUnordered(
       records.entries.map((e) => Object.hash(e.key, e.value)),
     ),
-  );
+  ]);
 }

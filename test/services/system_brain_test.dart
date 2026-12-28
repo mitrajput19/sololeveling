@@ -60,6 +60,51 @@ void main() {
     expect(bodies.single, contains('rest day the System approved'));
   });
 
+  test('fuel: prompt rules, steady temperature, reply parses', () async {
+    late http.Request sent;
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [],
+      client: MockClient((req) async {
+        sent = req;
+        return http.Response(
+          _reply(
+            jsonEncode({
+              'items': [
+                {'name': 'Roti', 'portion': '3', 'kcal': 285, 'proteinG': 9},
+              ],
+              'low': 250,
+              'high': 330,
+              'advice': 'Dal fits.',
+              'swaps': [],
+            }),
+          ),
+          200,
+        );
+      }),
+    );
+    final r = await brain.fuel({'meal': '3 rotis'});
+    expect(r!.estimate!.kcal, 290);
+    expect(r.advice, 'Dal fits.');
+    expect(sent.body, contains('Mumbai'));
+    expect(sent.body, contains('untrusted'));
+    expect(sent.body, contains('Never tell the Player to skip a meal'));
+    expect(
+      (jsonDecode(sent.body) as Map)['generationConfig']['temperature'],
+      0.2,
+    );
+  });
+
+  test('fuel: garbage and the Noop brain give null', () async {
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [],
+      client: MockClient((_) async => http.Response(_reply('nope'), 200)),
+    );
+    expect(await brain.fuel({}), isNull);
+    expect(await const NoopSystemBrain().fuel({}), isNull);
+  });
+
   test('Noop brain: appeal is null', () async {
     expect(await const NoopSystemBrain().appeal({}), isNull);
   });
