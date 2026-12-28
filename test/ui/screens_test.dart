@@ -189,6 +189,23 @@ void main() {
     expect(find.text(SystemCopy.setOf(2, n)), findsOneWidget);
   });
 
+  testWidgets('calories: per exercise on Home, per set, and on clear', (
+    tester,
+  ) async {
+    await pumpApp(tester, (p) => p);
+    expect(find.textContaining(RegExp(r'^~\d+ kcal$')), findsWidgets);
+    expect(find.textContaining(RegExp(r' x \d+$')), findsWidgets);
+    await tapText(tester, SystemCopy.begin);
+    expect(find.byKey(const ValueKey('set-kcal')), findsOneWidget);
+    await tapText(tester, SystemCopy.setComplete);
+    await tapText(tester, SystemCopy.restSkip);
+    await tapText(tester, SystemCopy.endEarly);
+    expect(
+      find.textContaining(RegExp(r'^Burned ~[1-9]\d* kcal$')),
+      findsOneWidget,
+    );
+  });
+
   group('flexible day', () {
     testWidgets('morning block shown before noon, not after', (tester) async {
       await pumpApp(tester, (p) => p);

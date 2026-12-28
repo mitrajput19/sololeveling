@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:arise/domain/wellness.dart';
+import 'package:arise/domain/burn.dart';
 import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
@@ -231,6 +233,10 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
     if (rest > 0) setState(() => _beginRest(rest, index + 1));
   }
 
+  double? get _weightKg => latestWeightKg(
+    ref.read(gameControllerProvider).value?.player.bodyChecks ?? const [],
+  );
+
   /// Saves and leaves; the quest stays open on Home to resume later.
   Future<void> _pauseForLater() async {
     if (_busy) return;
@@ -268,9 +274,18 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
       context,
       SystemCopy.questCleared,
       sound: false,
-      extra: Text(
-        SystemCopy.xpGained(xp),
-        style: Theme.of(context).textTheme.labelLarge,
+      extra: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            SystemCopy.xpGained(xp),
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          Text(
+            SystemCopy.burned(loggedKcal(quest, weightKg: _weightKg)),
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+        ],
       ),
     );
     if (mounted) Navigator.of(context).pop();
@@ -382,6 +397,11 @@ class _QuestRunnerScreenState extends ConsumerState<QuestRunnerScreen>
               ),
               const SizedBox(height: AriseSpace.sm),
               Text('${SystemCopy.target}  $targetText', style: t.labelLarge),
+              Text(
+                SystemCopy.kcal(setKcal(s, weightKg: _weightKg).round()),
+                key: const ValueKey('set-kcal'),
+                style: t.bodyMedium?.copyWith(color: AriseColors.textSecondary),
+              ),
               const SizedBox(height: AriseSpace.xl),
               if (timedCount && _countEnd == null)
                 FilledButton.icon(

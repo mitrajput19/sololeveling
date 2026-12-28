@@ -1,3 +1,5 @@
+import 'package:arise/domain/wellness.dart';
+import 'package:arise/domain/burn.dart';
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/day_paths.dart';
@@ -242,6 +244,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                 style: Theme.of(context).textTheme.labelLarge,
               ),
+              if (!v.awaitingSystem)
+                _ExerciseList(
+                  quest: today.quest!,
+                  weightKg: latestWeightKg(p.bodyChecks),
+                ),
             ],
             if (showMorning) ...[
               const SizedBox(height: AriseSpace.sm),
@@ -506,6 +513,50 @@ class _Chips extends ConsumerWidget {
       spacing: AriseSpace.sm,
       runSpacing: AriseSpace.sm,
       children: chips,
+    );
+  }
+}
+
+/// Today's exercises with the calories each one burns.
+class _ExerciseList extends ConsumerWidget {
+  const _ExerciseList({required this.quest, required this.weightKg});
+  final QuestPlan quest;
+  final double? weightKg;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lib = ref.watch(libraryProvider).value;
+    if (lib == null) return const SizedBox.shrink();
+    final t = Theme.of(context).textTheme;
+    final burns = exerciseBurns(
+      quest,
+      (s) => lib.describe(s).name,
+      weightKg: weightKg,
+    );
+    return Column(
+      children: [
+        for (final b in burns)
+          Padding(
+            padding: const EdgeInsets.only(top: AriseSpace.xs),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    SystemCopy.exerciseSets(b.name, b.sets),
+                    style: t.bodyMedium,
+                  ),
+                ),
+                const SizedBox(width: AriseSpace.sm),
+                Text(
+                  SystemCopy.kcal(b.kcal),
+                  style: t.bodyMedium?.copyWith(
+                    color: AriseColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

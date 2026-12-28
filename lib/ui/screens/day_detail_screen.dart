@@ -1,3 +1,4 @@
+import 'package:arise/domain/burn.dart';
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/exercise_library.dart';
@@ -100,7 +101,21 @@ class DayDetailScreen extends ConsumerWidget {
       ];
       children.add(
         section(SystemCopy.daySets, [
-          if (sets.isEmpty) Text(SystemCopy.dayNoSets, style: muted),
+          if (sets.isEmpty)
+            Text(SystemCopy.dayNoSets, style: muted)
+          else
+            Text(
+              SystemCopy.burned(
+                [
+                  for (final (_, q) in quests)
+                    loggedKcal(
+                      q,
+                      weightKg: latestWeightKg(v!.player.bodyChecks),
+                    ),
+                ].fold(0, (a, b) => a + b),
+              ),
+              style: t.titleMedium,
+            ),
           for (final (label, s) in sets)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AriseSpace.xs),

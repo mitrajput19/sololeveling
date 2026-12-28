@@ -93,6 +93,7 @@ QuestPlan? parseAiQuest(
     final validReps = reps != null && reps >= 1 && reps <= 500;
     final validSecs = seconds != null && seconds >= 5 && seconds <= 3600;
     if (!validReps && !validSecs) continue;
+    final kcal = _int(r['kcal']);
     sets.add(
       ExerciseSet(
         exerciseId: 'ai:${_slug(name)}',
@@ -103,6 +104,7 @@ QuestPlan? parseAiQuest(
         amrap: r['amrap'] == true && validReps,
         morning: r['morning'] == true,
         restSeconds: _int(r['restSeconds'])?.clamp(10, 300),
+        kcal: kcal != null && kcal > 0 ? kcal.clamp(1, 1500) : null,
       ),
     );
   }

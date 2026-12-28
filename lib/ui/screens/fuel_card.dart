@@ -1,3 +1,4 @@
+import 'package:arise/domain/burn.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
@@ -61,6 +62,12 @@ class _FuelCardState extends ConsumerState<FuelCard> {
       today: day.date,
     );
     final eaten = eatenKcal(day.meals);
+    final burn = dayBurn(
+      day,
+      profile: v.player.profile,
+      weightKg: weight,
+      health: v.todayHealth,
+    );
     return SystemPanel(
       title: SystemCopy.fuelTitle,
       child: Column(
@@ -92,6 +99,11 @@ class _FuelCardState extends ConsumerState<FuelCard> {
             ),
             style: muted,
           ),
+          if (burn != null)
+            Text(
+              SystemCopy.dayBurn(burn.total, burn.workout, burn.steps),
+              style: muted,
+            ),
           const SizedBox(height: AriseSpace.md),
           if (day.meals.isEmpty) Text(SystemCopy.fuelEmpty, style: muted),
           for (final m in day.meals)

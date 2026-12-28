@@ -138,6 +138,7 @@ void main() {
     await log(tester, '3 rotis and paneer');
     expect(find.text('1,000 / 1,750 kcal'), findsOneWidget);
     expect(find.text('750 kcal left today'), findsOneWidget);
+    expect(find.textContaining('Full-day burn ~1,99'), findsOneWidget);
     expect(find.text('900-1,100 kcal, 40 g protein'), findsOneWidget);
     expect(find.text('Protein: 40 / 113 g'), findsOneWidget);
     expect(find.text('3 rotis, bhaji and dal fit.'), findsOneWidget);

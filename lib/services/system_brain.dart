@@ -128,7 +128,9 @@ Read the Player record (JSON) and issue today's orders.
   common English name. Give each set its own entry (3 sets of push-ups = 3
   entries). Each entry: name, cue (one-sentence form tip), and either reps or
   seconds. Set amrap=true on the last set of a strength exercise when you
-  want max effort. Set minutes (total, incl. warm-up and rest; max 90),
+  want max effort. Set kcal per set: the calories it burns above resting
+  for the Player's latest weight in bodyChecks, rest after it included. Be
+  honest: a normal strength set is roughly 5 to 10. Set minutes (total, incl. warm-up and rest; max 90),
   xp (reward for clearing).
   Base volume on the record: history, todaysQuest (the stored fallback plan,
   for reference), and logged numbers. If status is returnOfHunter, go gentle.
@@ -277,6 +279,7 @@ final _setSchema = {
     'amrap': {'type': 'BOOLEAN'},
     'restSeconds': {'type': 'INTEGER'},
     'morning': {'type': 'BOOLEAN'},
+    'kcal': {'type': 'INTEGER'},
   },
   'required': ['name'],
 };

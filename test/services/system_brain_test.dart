@@ -58,6 +58,7 @@ void main() {
     await brain.dailyOrders({});
     expect(bodies, hasLength(1));
     expect(bodies.single, contains('rest day the System approved'));
+    expect(bodies.single, contains('Set kcal per set'));
   });
 
   test('fuel: prompt rules, steady temperature, reply parses', () async {

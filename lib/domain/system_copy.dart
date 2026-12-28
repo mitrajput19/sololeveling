@@ -281,6 +281,14 @@ class SystemCopy {
       target == null ? 'Protein: $g g' : 'Protein: $g / $target g';
   static String fuelMeal(int low, int high, int proteinG) =>
       '${_n(low)}-${_n(high)} kcal, $proteinG g protein';
+  static String kcal(int v) => '~${_n(v)} kcal';
+  static String exerciseSets(String name, int sets) => '$name x $sets';
+  static String burned(int v) => 'Burned ~${_n(v)} kcal';
+  static String dayBurn(int total, int workout, int steps) => [
+    'Full-day burn ~${_n(total)} kcal',
+    if (workout > 0) 'workout $workout',
+    if (steps > 0) 'steps $steps',
+  ].join(', ');
   static const dietTitle = '[DIET]';
   static const dietProtein = 'Protein target hit';
   static const dietNoSugar = 'No sugary drinks';

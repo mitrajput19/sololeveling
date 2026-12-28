@@ -144,6 +144,7 @@ class ExerciseSet {
     this.restSeconds,
     this.restTakenSeconds,
     this.morning = false,
+    this.kcal,
   });
 
   factory ExerciseSet.fromJson(Map<String, dynamic> j) => ExerciseSet(
@@ -160,6 +161,7 @@ class ExerciseSet {
     restSeconds: j['restSeconds'] as int?,
     restTakenSeconds: j['restTakenSeconds'] as int?,
     morning: (j['morning'] as bool?) ?? false,
+    kcal: (j['kcal'] as num?)?.toInt(),
   );
 
   static DateTime? _dt(Object? v) => v is String ? DateTime.tryParse(v) : null;
@@ -182,6 +184,9 @@ class ExerciseSet {
 
   /// Part of the suggested morning block (AI orders mark these).
   final bool morning;
+
+  /// The AI's calories for this set at its target (null: we estimate).
+  final int? kcal;
 
   /// Seconds between start and finish, when both were recorded.
   int? get durationSeconds => startedAt == null || finishedAt == null
@@ -207,6 +212,13 @@ class ExerciseSet {
     bool? morning,
   }) => ExerciseSet(
     morning: morning ?? this.morning,
+    // The number belongs to the old target.
+    kcal:
+        (identical(targetReps, _unset) || targetReps == this.targetReps) &&
+            (identical(targetSeconds, _unset) ||
+                targetSeconds == this.targetSeconds)
+        ? kcal
+        : null,
     name: name,
     cue: cue,
     exerciseId: exerciseId ?? this.exerciseId,
@@ -251,6 +263,7 @@ class ExerciseSet {
     if (restSeconds != null) 'restSeconds': restSeconds,
     if (restTakenSeconds != null) 'restTakenSeconds': restTakenSeconds,
     if (morning) 'morning': true,
+    if (kcal != null) 'kcal': kcal,
   };
 
   @override
@@ -268,11 +281,13 @@ class ExerciseSet {
       other.finishedAt == finishedAt &&
       other.restSeconds == restSeconds &&
       other.restTakenSeconds == restTakenSeconds &&
-      other.morning == morning;
+      other.morning == morning &&
+      other.kcal == kcal;
 
   @override
   int get hashCode => Object.hash(
     morning,
+    kcal,
     exerciseId,
     targetReps,
     targetSeconds,
