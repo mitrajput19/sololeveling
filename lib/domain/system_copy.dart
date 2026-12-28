@@ -260,6 +260,12 @@ class SystemCopy {
       'Set height, age and sex to receive a daily target.';
   static const fuelNeedsWeight =
       'Record a body check to receive a daily target.';
+  static const extraTitle = '[EXTRA QUEST]';
+  static const extraBody =
+      'Optional. This covers part of today\'s excess; the rest evens out over '
+      'the week. Skipping it costs nothing.';
+  static const extraSkip = 'Not today';
+  static const extraDone = 'Extra quest cleared. +20 XP.';
   static const profileTitle = 'Body profile';
   static const profileButton = 'Set body profile';
   static const profileBody =

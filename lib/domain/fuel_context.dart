@@ -14,6 +14,7 @@ Map<String, dynamic> fuelContext({
   required DayRecord day,
   required DateTime now,
   Meal? meal,
+  bool extraAllowed = false,
 }) {
   final weight = latestWeightKg(player.bodyChecks);
   final target = kcalTarget(
@@ -31,6 +32,9 @@ Map<String, dynamic> fuelContext({
     if (target != null) 'targetKcal': target,
     if (target != null) 'remainingKcal': target - eaten,
     if (weight != null) 'proteinTargetG': proteinTargetG(weight),
+    if (weight != null) 'weightKg': weight,
+    'extraAllowed': extraAllowed,
+    if (day.quest != null) 'todaysFocus': day.quest!.focus.name,
     'todaysMeals': [
       for (final m in day.meals)
         if (m.counted) {'text': m.text, 'kcal': m.estimate!.kcal},

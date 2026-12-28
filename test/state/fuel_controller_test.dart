@@ -5,8 +5,10 @@ import 'package:arise/core/clock.dart';
 import 'package:arise/core/local_date.dart';
 import 'package:arise/data/memory_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
+import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
+import 'package:arise/domain/wellness.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
@@ -27,15 +29,17 @@ class _FuelBrain extends NoopSystemBrain {
   }
 }
 
-FuelReply reply(int kcal, {String advice = 'Dal fits.'}) => FuelReply(
-  estimate: MealEstimate(
-    low: kcal - 100,
-    high: kcal + 100,
-    items: [MealItem(name: 'Food', portion: '1', kcal: kcal, proteinG: 10)],
-  ),
-  advice: advice,
-  swaps: const [FoodSwap(product: 'Skyr', why: 'Protein.')],
-);
+FuelReply reply(int kcal, {String advice = 'Dal fits.', Object? extra}) =>
+    FuelReply(
+      extra: extra,
+      estimate: MealEstimate(
+        low: kcal - 100,
+        high: kcal + 100,
+        items: [MealItem(name: 'Food', portion: '1', kcal: kcal, proteinG: 10)],
+      ),
+      advice: advice,
+      swaps: const [FoodSwap(product: 'Skyr', why: 'Protein.')],
+    );
 
 void main() {
   late ExerciseLibrary lib;
@@ -232,6 +236,123 @@ void main() {
     const p = BodyProfile(heightCm: 172.7, age: 25, sex: Sex.male);
     await ctl(c).setProfile(p);
     expect(repo.player!.profile, p);
+  });
+
+  group('extra quest (target 1750)', () {
+    const extra = {
+      'sets': [
+        {'name': 'Jumping Jacks', 'seconds': 40, 'kcal': 6},
+        {'name': 'Jumping Jacks', 'seconds': 40, 'kcal': 6},
+        {'name': 'Lunge', 'reps': 12, 'kcal': 7},
+      ],
+      'minutes': 12,
+      'xp': 999,
+    };
+
+    Future<ProviderContainer> eat(int kcal, {Object? extraJson = extra}) async {
+      repo.player ??= PlayerState.initial(clock.time);
+      repo.player = repo.player!.copyWith(
+        profile: const BodyProfile(heightCm: 172.7, age: 25, sex: Sex.male),
+        bodyChecks: const [BodyCheck(date: today, waistCm: 94, weightKg: 70.5)],
+      );
+      final c = make();
+      await view(c);
+      await ctl(c).addMeal('thali');
+      await settle();
+      brain.answers.last.complete(reply(kcal, extra: extraJson));
+      await settle();
+      return c;
+    }
+
+    test('offered from 100 over, not at 99, whatever the AI sends', () async {
+      final c = await eat(1849);
+      expect((await view(c)).today.extraQuest, isNull);
+      await ctl(c).addMeal('1 biscuit');
+      await settle();
+      brain.answers.last.complete(reply(101, extra: extra));
+      await settle();
+      final q = (await view(c)).today.extraQuest!;
+      expect(q.sets, hasLength(3));
+      expect(brain.contexts.first['extraAllowed'], isTrue);
+    });
+
+    test('AI sent none or a bad one: a 20 minute walk', () async {
+      final c = await eat(2100, extraJson: {'sets': 'junk'});
+      final q = (await view(c)).today.extraQuest!;
+      expect(q.sets.single.exerciseId, 'brisk_walk');
+      expect(q.estimatedMinutes, 20);
+    });
+
+    test('ticking all pays 20 XP once, then locks', () async {
+      final c = await eat(2100);
+      final xp = (await view(c)).player.totalXp;
+      await ctl(c).setExtraDone('ai:jumping_jacks', true);
+      expect((await view(c)).player.totalXp, xp);
+      await ctl(c).setExtraDone('ai:jumping_jacks', false);
+      await ctl(c).setExtraDone('ai:lunge', true);
+      expect((await view(c)).today.extraRewarded, isFalse);
+      await ctl(c).setExtraDone('ai:jumping_jacks', true);
+      await ctl(c).setExtraDone('ai:jumping_jacks', false);
+      final v = await view(c);
+      expect(v.player.totalXp, xp + movementXp);
+      expect(v.today.extraQuest!.sets.every((s) => s.done), isTrue);
+      expect((await stored(today)).extraRewarded, isTrue);
+    });
+
+    test('declining costs nothing and is not asked again', () async {
+      final c = await eat(2100);
+      final before = (await view(c)).player;
+      await ctl(c).declineExtra();
+      await ctl(c).addMeal('kulfi');
+      await settle();
+      expect(brain.contexts.last['extraAllowed'], isFalse);
+      brain.answers.last.complete(reply(300, extra: extra));
+      await settle();
+      final v = await view(c);
+      expect(v.player, before);
+      expect(v.today.extraDeclined, isTrue);
+      expect(v.today.outcome, isNull);
+    });
+
+    test('back under the target: an untouched offer goes, a started '
+        'one stays', () async {
+      final c = await eat(2100);
+      await ctl(c).deleteMeal((await view(c)).today.meals.single.id);
+      expect((await view(c)).today.extraQuest, isNull);
+
+      await ctl(c).addMeal('thali again');
+      await settle();
+      brain.answers.last.complete(reply(2100, extra: extra));
+      await settle();
+      await ctl(c).setExtraDone('ai:lunge', true);
+      await ctl(c).deleteMeal((await view(c)).today.meals.single.id);
+      expect((await view(c)).today.extraQuest, isNotNull);
+    });
+
+    test('not after 22:00', () async {
+      clock.time = DateTime(2026, 12, 28, 22, 5);
+      final c = await eat(2500);
+      expect((await view(c)).today.extraQuest, isNull);
+    });
+
+    test('after an appeal today: only a walk', () async {
+      repo.player = PlayerState.initial(clock.time);
+      repo.days[today] = DayRecord(
+        date: today,
+        timeZone: 'IST',
+        appeal: Appeal(
+          text: 'Sore.',
+          reply: 'Reduced.',
+          outcome: AppealOutcome.reduced,
+          at: clock.time,
+        ),
+      );
+      final c = await eat(2100);
+      expect(
+        (await view(c)).today.extraQuest!.sets.single.exerciseId,
+        'brisk_walk',
+      );
+    });
   });
 
   test('AI off: the meal is kept, not counted', () async {

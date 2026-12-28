@@ -3,6 +3,7 @@ import 'dart:async' show unawaited;
 import 'package:arise/core/local_date.dart';
 import 'package:arise/data/game_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
+import 'package:arise/domain/extra_quest.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/fuel_context.dart';
 import 'package:arise/domain/ladder.dart';
@@ -1586,10 +1587,82 @@ class GameController extends AsyncNotifier<GameView> {
   /// Stores today's meals. Advice given for the old list no longer holds.
   Future<void> _saveMeals(List<Meal> meals) async {
     await _saveToday(
-      _today.copyWith(meals: meals, fuelAdvice: null, fuelSwaps: const []),
+      _withdrawExtra(
+        _today.copyWith(meals: meals, fuelAdvice: null, fuelSwaps: const []),
+      ),
     );
     _emit();
   }
+
+  int _overTarget(DayRecord day) => kcalOver(
+    day.meals,
+    kcalTarget(
+      profile: _player.profile,
+      weightKg: latestWeightKg(_player.bodyChecks),
+      today: day.date,
+    ),
+  );
+
+  /// Takes back an offer nobody touched once the day is no longer over.
+  DayRecord _withdrawExtra(DayRecord day) =>
+      day.extraQuest != null &&
+          !day.extraDeclined &&
+          !day.extraQuest!.sets.any((s) => s.done) &&
+          _overTarget(day) < extraFromKcal
+      ? day.copyWith(extraQuest: null)
+      : day;
+
+  bool _extraAllowed(DayRecord day) =>
+      day.date == _today.date &&
+      extraOfferable(day, now: _now(), inPenalty: _inPenalty);
+
+  /// Offers extra work when the counted meals are far enough over.
+  DayRecord _offerExtra(DayRecord day, Object? raw) {
+    if (!_extraAllowed(day) || _overTarget(day) < extraFromKcal) return day;
+    // Tired or sore today: only a walk.
+    final gentle = day.appeal != null;
+    return day.copyWith(
+      extraQuest: (gentle ? null : parseExtraQuest(raw)) ?? extraWalk(),
+    );
+  }
+
+  /// Ticks or unticks one exercise of the extra quest. All ticked pays the
+  /// same as the movement quest, once; after that it is locked.
+  Future<void> setExtraDone(String exerciseId, bool done) => _serial(() async {
+    await _sync();
+    final q = _today.extraQuest;
+    if (q == null || _today.extraRewarded) return;
+    final next = q.copyWith(
+      sets: [
+        for (final s in q.sets)
+          s.exerciseId != exerciseId
+              ? s
+              : s.copyWith(
+                  loggedReps: done ? s.targetReps : null,
+                  loggedSeconds: done ? s.targetSeconds : null,
+                ),
+      ],
+    );
+    final rec = _today.copyWith(extraQuest: next);
+    if (next.sets.every((s) => s.done)) {
+      await _commit(
+        _player,
+        _player.copyWith(totalXp: _player.totalXp + movementXp),
+        rec.copyWith(extraRewarded: true),
+      );
+    } else {
+      await _saveToday(rec);
+    }
+    _emit();
+  });
+
+  /// "Not today". No penalty, and no second offer today.
+  Future<void> declineExtra() => _serial(() async {
+    await _sync();
+    if (_today.extraQuest == null || _today.extraRewarded) return;
+    await _saveToday(_today.copyWith(extraDeclined: true));
+    _emit();
+  });
 
   /// Asks what to eat next, without logging anything. False: no answer.
   Future<bool> suggestFood() async {
@@ -1638,6 +1711,7 @@ class GameController extends AsyncNotifier<GameView> {
       day: day,
       now: meal?.at ?? _now(),
       meal: meal,
+      extraAllowed: _extraAllowed(day),
     ),
     if (_health != null && _healthDate == day.date)
       'activityToday': _health!.toJson(),
@@ -1669,7 +1743,7 @@ class GameController extends AsyncNotifier<GameView> {
         if (day == null || !day.meals.any((m) => m.id == id)) return;
         // Advice only holds if no other meal changed while asking.
         final fresh = identical(day.meals, sent.$1);
-        final next = day.copyWith(
+        final counted = day.copyWith(
           meals: [
             for (final m in day.meals)
               m.id == id
@@ -1679,6 +1753,7 @@ class GameController extends AsyncNotifier<GameView> {
           fuelAdvice: fresh ? r.advice : null,
           fuelSwaps: fresh ? r.swaps : const [],
         );
+        final next = _offerExtra(counted, r.extra);
         if (date == _today.date) {
           await _saveToday(next);
         } else {

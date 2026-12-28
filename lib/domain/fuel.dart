@@ -236,10 +236,18 @@ class FoodSwap {
 
 /// The AI's answer: an estimate for the meal, if one was sent, and advice.
 class FuelReply {
-  const FuelReply({this.estimate, this.advice, this.swaps = const []});
+  const FuelReply({
+    this.estimate,
+    this.advice,
+    this.swaps = const [],
+    this.extra,
+  });
   final MealEstimate? estimate;
   final String? advice;
   final List<FoodSwap> swaps;
+
+  /// Raw extra-quest JSON, checked by `parseExtraQuest`.
+  final Object? extra;
 }
 
 String? _text(Object? v, int max) {
@@ -281,5 +289,10 @@ FuelReply? parseFuelReply(Object? raw) {
             FoodSwap(product: product, why: _text(s['why'], 160) ?? ''),
   ];
   if (estimate == null && advice == null && swaps.isEmpty) return null;
-  return FuelReply(estimate: estimate, advice: advice, swaps: swaps);
+  return FuelReply(
+    estimate: estimate,
+    advice: advice,
+    swaps: swaps,
+    extra: raw['extra'],
+  );
 }

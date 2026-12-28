@@ -10,6 +10,7 @@ import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/providers.dart';
+import 'package:arise/ui/screens/extra_quest_card.dart';
 import 'package:arise/ui/screens/fuel_card.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:flutter/material.dart';
@@ -91,7 +92,14 @@ void main() {
               child: Consumer(
                 builder: (_, ref, _) {
                   final v = ref.watch(gameControllerProvider).value;
-                  return v == null ? const SizedBox() : FuelCard(view: v);
+                  if (v == null) return const SizedBox();
+                  return Column(
+                    children: [
+                      FuelCard(view: v),
+                      if (v.today.extraQuest != null && !v.today.extraDeclined)
+                        ExtraQuestCard(view: v),
+                    ],
+                  );
                 },
               ),
             ),
@@ -153,6 +161,31 @@ void main() {
     await pump(tester, kcal: 2000);
     await log(tester, 'thali');
     expect(find.textContaining('Over by 250 kcal'), findsOneWidget);
+  });
+
+  testWidgets('extra quest: shown when over, ticked off, or skipped', (
+    tester,
+  ) async {
+    await pump(tester, kcal: 2000, width: 320);
+    expect(find.text(SystemCopy.extraTitle), findsNothing);
+    await log(tester, 'thali');
+    expect(find.text(SystemCopy.extraTitle), findsOneWidget);
+    expect(find.text('Brisk Walk'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^20 min, ~\d+ kcal$')), findsOneWidget);
+    await tester.ensureVisible(find.byType(CheckboxListTile));
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    expect(find.text(SystemCopy.extraDone), findsOneWidget);
+    expect(find.text(SystemCopy.extraSkip), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('extra quest: Not today hides it', (tester) async {
+    await pump(tester, kcal: 2000);
+    await log(tester, 'thali');
+    await tester.ensureVisible(find.text(SystemCopy.extraSkip));
+    await tap(tester, SystemCopy.extraSkip);
+    expect(find.text(SystemCopy.extraTitle), findsNothing);
   });
 
   testWidgets('no answer: labelled, not zero; blank text refused', (

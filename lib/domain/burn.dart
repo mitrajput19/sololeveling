@@ -114,7 +114,12 @@ DayBurn? dayBurn(
   final stepCount = health?.steps ?? 0;
   final steps = (stepCount * _stepKcalPerKg * weightKg).round();
   var workout = 0;
-  for (final q in [day.quest, day.penaltyQuest, day.awakeningQuest]) {
+  for (final q in [
+    day.quest,
+    day.penaltyQuest,
+    day.awakeningQuest,
+    day.extraQuest,
+  ]) {
     // Steps already hold the walking.
     workout += loggedKcal(q, weightKg: weightKg, withoutWalks: stepCount > 0);
   }

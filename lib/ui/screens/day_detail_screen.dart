@@ -74,6 +74,7 @@ class DayDetailScreen extends ConsumerWidget {
         ('', rec.quest),
         ('Penalty', rec.penaltyQuest),
         ('Awakening', rec.awakeningQuest),
+        ('Extra', rec.extraQuest),
       ];
       children.add(
         section(SystemCopy.dayDetailTitle, [

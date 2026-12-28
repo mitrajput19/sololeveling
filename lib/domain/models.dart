@@ -488,6 +488,9 @@ class DayRecord {
     this.meals = const [],
     this.fuelAdvice,
     this.fuelSwaps = const [],
+    this.extraQuest,
+    this.extraDeclined = false,
+    this.extraRewarded = false,
   });
 
   factory DayRecord.fromJson(Map<String, dynamic> j) => DayRecord(
@@ -553,6 +556,11 @@ class DayRecord {
         for (final e in list)
           FoodSwap.fromJson(Map<String, dynamic>.from(e as Map)),
     ],
+    extraQuest: j['extraQuest'] is Map
+        ? QuestPlan.fromJson(Map<String, dynamic>.from(j['extraQuest'] as Map))
+        : null,
+    extraDeclined: (j['extraDeclined'] as bool?) ?? false,
+    extraRewarded: (j['extraRewarded'] as bool?) ?? false,
   );
 
   final LocalDate date;
@@ -605,6 +613,10 @@ class DayRecord {
   final String? fuelAdvice;
   final List<FoodSwap> fuelSwaps;
 
+  /// Optional extra work offered when over the calorie target; one per day.
+  final QuestPlan? extraQuest;
+  final bool extraDeclined, extraRewarded;
+
   DayRecord copyWith({
     LocalDate? date,
     Object? outcome = _unset,
@@ -631,7 +643,15 @@ class DayRecord {
     List<Meal>? meals,
     Object? fuelAdvice = _unset,
     List<FoodSwap>? fuelSwaps,
+    Object? extraQuest = _unset,
+    bool? extraDeclined,
+    bool? extraRewarded,
   }) => DayRecord(
+    extraQuest: identical(extraQuest, _unset)
+        ? this.extraQuest
+        : extraQuest as QuestPlan?,
+    extraDeclined: extraDeclined ?? this.extraDeclined,
+    extraRewarded: extraRewarded ?? this.extraRewarded,
     meals: meals ?? this.meals,
     fuelAdvice: identical(fuelAdvice, _unset)
         ? this.fuelAdvice
@@ -700,6 +720,9 @@ class DayRecord {
     if (fuelAdvice != null) 'fuelAdvice': fuelAdvice,
     if (fuelSwaps.isNotEmpty)
       'fuelSwaps': [for (final x in fuelSwaps) x.toJson()],
+    if (extraQuest != null) 'extraQuest': extraQuest!.toJson(),
+    if (extraDeclined) 'extraDeclined': true,
+    if (extraRewarded) 'extraRewarded': true,
   };
 
   @override
@@ -709,6 +732,9 @@ class DayRecord {
       _listEq(other.meals, meals) &&
       other.fuelAdvice == fuelAdvice &&
       _listEq(other.fuelSwaps, fuelSwaps) &&
+      other.extraQuest == extraQuest &&
+      other.extraDeclined == extraDeclined &&
+      other.extraRewarded == extraRewarded &&
       other.date == date &&
       other.outcome == outcome &&
       other.quest == quest &&
@@ -737,6 +763,9 @@ class DayRecord {
     Object.hashAll(meals),
     fuelAdvice,
     Object.hashAll(fuelSwaps),
+    extraQuest,
+    extraDeclined,
+    extraRewarded,
     diet,
     Object.hashAll(water),
     dietRewarded,

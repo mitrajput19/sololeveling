@@ -103,6 +103,9 @@ and the AI is told to reuse its earlier number for the same meal.
   same small XP as the movement quest.
 - Not offered on excused days, in the Penalty Zone, or after 22:00 (call).
 - No core work, as elsewhere in the app.
+- It is a tick list on Home, not a timed quest (call). An untouched offer goes
+  away if editing meals brings the day back under. After an appeal today, only
+  a walk is offered (call).
 - The advice never says to skip or shrink the next day's meals.
 
 ### Am I losing fat?

@@ -231,6 +231,13 @@ fill advice and swaps.
   e.g. "Amul High Protein Paneer". In why, say what it replaces. Do not state
   exact label numbers; say "check the label". Suggest meat, fish or eggs only
   if the Player's logged meals include them.
+- extra: only when extraAllowed is true AND eatenKcal plus this meal is at
+  least 100 over targetKcal; otherwise leave it out. A short optional extra
+  quest, 10 to 30 minutes in total, 1 to 4 exercises or one brisk walk, same
+  set shape as a daily quest with kcal per set (above resting, for weightKg).
+  It covers only part of the excess. Bodyweight or 2 kg, 5 kg and 25 lb
+  dumbbells only, no core work, and avoid the muscles of todaysFocus. Never
+  call it a punishment or a debt.
 Never tell the Player to skip a meal, fast, or make up for food by eating
 almost nothing. Never comment on the Player's body. No medical claims.
 ''';
@@ -265,6 +272,7 @@ final _fuelSchema = {
         'required': ['product', 'why'],
       },
     },
+    'extra': _questSchema,
   },
   'required': ['advice'],
 };

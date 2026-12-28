@@ -88,6 +88,7 @@ void main() {
     expect(r!.estimate!.kcal, 290);
     expect(r.advice, 'Dal fits.');
     expect(sent.body, contains('Mumbai'));
+    expect(sent.body, contains('Never\\n  call it a punishment'));
     expect(sent.body, contains('untrusted'));
     expect(sent.body, contains('Never tell the Player to skip a meal'));
     expect(
