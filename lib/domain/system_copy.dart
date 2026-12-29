@@ -1,4 +1,6 @@
 import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/models.dart';
+import 'package:arise/domain/muscles.dart';
 import 'package:arise/domain/assessment.dart';
 
 /// A System message: bracketed title plus cold body.
@@ -334,6 +336,46 @@ class SystemCopy {
   static String recentMeal(String text, int kcal) => '$text, ${_n(kcal)} kcal';
   static String chatForDay(LocalDate d) =>
       'Sent ${shortDate(d)}. Counts for that day.';
+  static const trainingPage = 'Training';
+  static const musclesPanel = '[MUSCLES]';
+  static const musclesNote =
+      'Sets in the last 7 days. A helping muscle gets half a set.';
+  static const muscleNothing = 'Nothing trained in the last 7 days.';
+  static const musclesDone = 'All muscles on goal.';
+  static const muscleNone = 'No sets in the last 7 days.';
+  static String muscleName(Muscle m) =>
+      '${m.name[0].toUpperCase()}${m.name.substring(1)}';
+
+  /// 4 or 4.5, never 4.0.
+  static String setCount(double v) =>
+      v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
+  static String _sets(double v) => '${setCount(v)} ${v == 1 ? 'set' : 'sets'}';
+  static String muscleLine(MuscleWeek w) {
+    if (w.isEmpty) return muscleNothing;
+    final m = w.furthestBehind;
+    if (m == null) return musclesDone;
+    final one = m == Muscle.chest || m == Muscle.back;
+    return '${muscleName(m)} ${one ? 'is' : 'are'} furthest behind: '
+        '${setCount(w.sets[m]!)} of ${w.goal} sets.';
+  }
+
+  static String muscleSpoken(String name, double sets, int goal) =>
+      '$name: ${setCount(sets)} of $goal sets';
+  static String exerciseShare(String name, double sets) =>
+      '$name: ${_sets(sets)}';
+  static String cardioSets(int n) => 'Cardio: ${_sets(n.toDouble())}';
+  static String notCounted(String name, int n) =>
+      'Not counted: $name, ${_sets(n.toDouble())}';
+  static String questName(QuestPlan q) => q.kind == QuestKind.assessment
+      ? 'Hunter Assessment'
+      : '${q.focus.name[0].toUpperCase()}${q.focus.name.substring(1)}';
+  static const trainingNone = 'no training';
+  static const trainingNoKcal = 'No training in these days.';
+  static const trainingKcalNote =
+      'An estimate from your logged sets. It does not raise your food target.';
+  static String trainingKcalAverage(int kcal, int days) =>
+      'Average ~${_n(kcal)} kcal over $days training '
+      '${days == 1 ? 'day' : 'days'}';
   static const startAfterPenalty = 'Clear the penalty on Home first.';
   static const startWalkChosen = 'You chose the walk. Finish it on Home.';
   static const chatNothingChanged =
@@ -417,8 +459,14 @@ class SystemCopy {
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ];
   static String shortDate(LocalDate d) => '${d.day} ${_months[d.month - 1]}';
-  static String dayValue(LocalDate d, int? value, int? target, String unit) => [
-    '${shortDate(d)}: ${value == null ? 'no data' : '${_n(value)} $unit'}',
+  static String dayValue(
+    LocalDate d,
+    int? value,
+    int? target,
+    String unit, {
+    String noValue = 'no data',
+  }) => [
+    '${shortDate(d)}: ${value == null ? noValue : '${_n(value)} $unit'}',
     if (target != null) 'target ${_n(target)}',
   ].join(', ');
   static const todayLabel = 'Today';

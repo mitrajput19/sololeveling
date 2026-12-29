@@ -20,10 +20,14 @@ class DayBars extends StatefulWidget {
     required this.days,
     required this.unit,
     required this.semanticsLabel,
+    this.noValue = 'no data',
   });
 
   final List<DayBar> days;
   final String unit, semanticsLabel;
+
+  /// Said for a day without a value.
+  final String noValue;
 
   @override
   State<DayBars> createState() => _DayBarsState();
@@ -53,6 +57,7 @@ class _DayBarsState extends State<DayBars> {
               shown.value,
               shown.target,
               widget.unit,
+              noValue: widget.noValue,
             ),
             style: t.bodyMedium,
           ),
