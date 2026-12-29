@@ -82,6 +82,40 @@ void main() {
     }
   });
 
+  test('orders ask for muscles and plan from them', () async {
+    late String sent;
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [],
+      client: MockClient((req) async {
+        sent = req.body;
+        return http.Response('{}', 500);
+      }),
+    );
+    await brain.dailyOrders(const {});
+    expect(sent, contains('goalPerMuscle'));
+    expect(sent, contains('a direction, not a debt'));
+    Object? find(Object? j) {
+      if (j is Map) {
+        if (j['muscles'] is Map) return j['muscles'];
+        return j.values.map(find).nonNulls.firstOrNull;
+      }
+      return j is List ? j.map(find).nonNulls.firstOrNull : null;
+    }
+
+    final schema = (find(jsonDecode(sent)) as Map)['properties'] as Map;
+    expect((schema['main'] as Map)['enum'], [
+      'chest',
+      'back',
+      'shoulders',
+      'biceps',
+      'triceps',
+      'quads',
+      'hamstrings',
+      'glutes',
+    ]);
+  });
+
   group('look-ups', () {
     final want = {
       'lookups': [

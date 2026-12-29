@@ -6,6 +6,7 @@ import 'package:arise/core/local_date.dart';
 import 'package:arise/data/memory_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/fuel.dart';
+import 'package:arise/domain/exercise_tag.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/appeals.dart';
@@ -339,6 +340,30 @@ void main() {
       final before = (await view(c)).today.quest;
       await settle();
       expect((await view(c)).today.quest, before);
+    });
+
+    test('muscles reach the System, and its tags are saved', () async {
+      final repo = assessedRepo();
+      final sets = [
+        for (final s in aiQuest['sets']! as List)
+          {
+            ...s as Map,
+            'muscles': {'main': 'back'},
+          },
+      ];
+      final brain = FakeBrain(
+        DailyOrders(
+          directive: const SystemDirective(),
+          quest: {...aiQuest, 'sets': sets},
+        ),
+      );
+      final c = make(repo, FixedClock(day1), null, brain);
+      await view(c);
+      await settle();
+      final m = brain.orderContexts.single['muscles'] as Map;
+      expect((m['perMuscle'] as Map).keys, hasLength(8));
+      final saved = DayRecord.fromJson(repo.days.values.last.toJson());
+      expect(saved.quest!.sets.first.tag?.main, Muscle.back);
     });
 
     test('logging does not wait for the verdict', () async {

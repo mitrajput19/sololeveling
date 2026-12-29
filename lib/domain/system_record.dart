@@ -3,6 +3,7 @@ import 'package:arise/domain/burn.dart';
 import 'package:arise/domain/calorie_target.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
+import 'package:arise/domain/muscles.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/services/health_service.dart' show HealthDay;
 
@@ -72,6 +73,20 @@ List<Map<String, dynamic>> _dayLines(
   ];
 }
 
+Map<String, dynamic> _muscles(MuscleWeek w) => {
+  'window': 'last $muscleWindowDays days',
+  'goalPerMuscle': w.goal,
+  'perMuscle': {
+    for (final m in Muscle.values)
+      m.name: {
+        'sets': w.sets[m],
+        'missing': w.missing(m),
+        'lastTrained': ?w.lastTrained[m]?.toKey(),
+      },
+  },
+  'conditioningSets': w.conditioningSets,
+};
+
 /// What every AI request sees: [base] plus food, body and a line per day.
 Map<String, dynamic> systemRecord({
   required Map<String, dynamic> base,
@@ -79,6 +94,7 @@ Map<String, dynamic> systemRecord({
   required Map<LocalDate, DayRecord> days,
   required LocalDate today,
   required Map<LocalDate, HealthDay> health,
+  MuscleWeek? muscles,
 }) {
   final target = currentTarget(player, today);
   final weight = latestWeightKg(player.bodyChecks);
@@ -99,6 +115,7 @@ Map<String, dynamic> systemRecord({
           },
       },
     'bodyChecks': [for (final b in player.bodyChecks) b.toJson()],
+    if (muscles != null) 'muscles': _muscles(muscles),
     'daily': _dayLines(
       today.addDays(1 - recordDays),
       today,

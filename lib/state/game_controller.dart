@@ -10,6 +10,7 @@ import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/fuel_context.dart';
 import 'package:arise/domain/ladder.dart';
 import 'package:arise/domain/models.dart';
+import 'package:arise/domain/muscles.dart';
 import 'package:arise/domain/progression.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/quest_generator.dart';
@@ -664,6 +665,12 @@ class GameController extends AsyncNotifier<GameView> {
     days: _days,
     today: _today.date,
     health: _knownHealth(),
+    muscles: muscleWeek(
+      {..._days, _today.date: _today},
+      _today.date,
+      _player.rank,
+      await _lib(),
+    ),
   );
 
   /// Past days already read from Health; they no longer change.

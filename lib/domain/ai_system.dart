@@ -1,4 +1,5 @@
 import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/exercise_tag.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/records.dart' show exerciseKey;
@@ -105,6 +106,7 @@ QuestPlan? parseAiQuest(
         morning: r['morning'] == true,
         restSeconds: _int(r['restSeconds'])?.clamp(10, 300),
         kcal: kcal != null && kcal > 0 ? kcal.clamp(1, 1500) : null,
+        tag: parseTag(r['muscles']),
       ),
     );
   }

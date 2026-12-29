@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
+import 'package:arise/domain/muscles.dart';
 import 'package:arise/domain/system_record.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/services/health_service.dart';
@@ -146,5 +149,46 @@ void main() {
     expect(jsonEncode(far), isNot(contains('meal a')));
     expect(get(40, RecordKind.bodyChecks)['data'], hasLength(5));
     expect(get(5, RecordKind.appeals)['data'], isEmpty);
+  });
+
+  test('the record names all eight muscles against the goal', () {
+    final lib = ExerciseLibrary.fromJson(
+      File('assets/exercises.json').readAsStringSync(),
+    );
+    final days = {
+      today: DayRecord(
+        date: today,
+        timeZone: 'IST',
+        quest: const QuestPlan(
+          kind: QuestKind.normal,
+          focus: Focus.push,
+          sets: [
+            ExerciseSet(exerciseId: 'push_up', loggedReps: 10),
+            ExerciseSet(exerciseId: 'burpees', loggedReps: 10),
+          ],
+          estimatedMinutes: 5,
+        ),
+      ),
+    };
+    final r = systemRecord(
+      base: const {},
+      player: player,
+      days: days,
+      today: today,
+      health: const {},
+      muscles: muscleWeek(days, today, Rank.e, lib),
+    );
+    final m = r['muscles'] as Map;
+    expect(m['goalPerMuscle'], 6);
+    expect(m['conditioningSets'], 1);
+    final per = m['perMuscle'] as Map;
+    expect(per.keys, [for (final x in Muscle.values) x.name]);
+    expect(per['chest'], {
+      'sets': 1.0,
+      'missing': 5.0,
+      'lastTrained': today.toKey(),
+    });
+    expect(per['back'], {'sets': 0.0, 'missing': 6.0});
+    expect(() => jsonEncode(r), returnsNormally);
   });
 }

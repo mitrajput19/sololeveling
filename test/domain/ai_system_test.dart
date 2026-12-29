@@ -1,5 +1,6 @@
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/ai_system.dart';
+import 'package:arise/domain/exercise_tag.dart';
 import 'package:arise/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -195,5 +196,35 @@ void main() {
     expect(m.reviewDue(d.addDays(20)), isFalse);
     expect(m.reviewDue(d.addDays(26)), isTrue);
     expect(SystemMemory.fromJson(m.toJson()), m);
+  });
+
+  test('a set keeps its muscles; a bad tag costs only the tag', () {
+    Map<String, Object> set(String name, Object muscles) => {
+      'name': name,
+      'reps': 10,
+      'muscles': muscles,
+    };
+    final q = parseAiQuest(
+      {
+        'sets': [
+          set('Row', {
+            'main': 'back',
+            'helping': ['biceps'],
+          }),
+          set('Push-Up', {'main': 'wings'}),
+          set('Squat', 'legs'),
+          set('Burpee', {'conditioning': true}),
+        ],
+      },
+      kind: QuestKind.normal,
+      focus: Focus.pull,
+      minSets: 1,
+    )!;
+    expect(q.sets.map((s) => s.tag), [
+      const ExerciseTag.muscles(Muscle.back, [Muscle.biceps]),
+      null,
+      null,
+      const ExerciseTag.conditioning(),
+    ]);
   });
 }
