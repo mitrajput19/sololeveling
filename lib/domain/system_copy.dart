@@ -334,6 +334,8 @@ class SystemCopy {
   static String recentMeal(String text, int kcal) => '$text, ${_n(kcal)} kcal';
   static String chatForDay(LocalDate d) =>
       'Sent ${shortDate(d)}. Counts for that day.';
+  static const startAfterPenalty = 'Clear the penalty on Home first.';
+  static const startWalkChosen = 'You chose the walk. Finish it on Home.';
   static const chatNothingChanged =
       'I could not make that change. Nothing was logged.';
   static const chatPartly =

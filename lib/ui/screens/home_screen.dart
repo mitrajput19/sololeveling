@@ -7,10 +7,10 @@ import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
+import 'package:arise/ui/quest_start.dart';
 import 'package:arise/ui/screens/appeal_screen.dart';
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/home_tiles.dart';
-import 'package:arise/ui/screens/quest_runner_screen.dart';
 import 'package:arise/ui/screens/status_window.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/feature_page.dart';
@@ -103,17 +103,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final active = v.activeQuest;
     final blocked = inPenalty || cleared;
 
-    Future<void> start(Future<void> Function() action) async {
-      // Ignore taps while a start (or the runner it opens) is in flight.
-      if (_inFlight) return;
-      _inFlight = true;
-      try {
-        final ok = await runAction(context, action);
-        if (ok && context.mounted) await _pushRunner(context, ref);
-      } finally {
-        _inFlight = false;
-      }
-    }
+    Future<void> start(Future<void> Function() action) =>
+        openQuest(context, ref, action);
+    final main = questStart(v);
 
     final cards = <Widget>[];
     const gap = SizedBox(height: AriseSpace.lg);
@@ -137,7 +129,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   foregroundColor: AriseColors.onDanger,
                 ),
                 onPressed: () => penaltyActive
-                    ? openRunner(context, ref)
+                    ? openQuest(context, ref)
                     : start(() => ctl.startQuest(QuestKind.penalty)),
                 child: Text(
                   penaltyActive
@@ -289,10 +281,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               const SizedBox(height: AriseSpace.lg),
               if (mainActive)
                 FilledButton(
-                  onPressed: inPenalty ? null : () => openRunner(context, ref),
-                  child: Text(
-                    partial ? SystemCopy.resumeQuest : SystemCopy.continueQuest,
-                  ),
+                  onPressed: main.action == QuestAction.none
+                      ? null
+                      : () => runQuest(context, ref, main),
+                  child: Text(main.label),
                 )
               else ...[
                 if (v.awaitingSystem && !blocked) ...[
@@ -305,18 +297,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   const SizedBox(height: AriseSpace.sm),
                 ],
                 FilledButton(
-                  onPressed: blocked || v.awaitingSystem
+                  onPressed: main.action == QuestAction.none
                       ? null
-                      : () => start(
-                          () => ctl.startQuest(
-                            isAssessment
-                                ? QuestKind.assessment
-                                : isReturn
-                                ? QuestKind.returnOfHunter
-                                : QuestKind.normal,
-                          ),
-                        ),
-                  child: const Text(SystemCopy.begin),
+                      : () => runQuest(context, ref, main),
+                  child: Text(main.label),
                 ),
                 if (!isAssessment) ...[
                   const SizedBox(height: AriseSpace.sm),
@@ -400,9 +384,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _askAgain(BuildContext context, GameController ctl) async {
-    if (_inFlight) return;
-    _inFlight = true;
-    try {
+    await ref.read(questGuardProvider).run(() async {
       var fresh = false;
       final ok = await runAction(context, () async {
         fresh = await ctl.rerollQuest();
@@ -412,9 +394,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           context,
         )?.showSnackBar(const SnackBar(content: Text(SystemCopy.rerollSilent)));
       }
-    } finally {
-      _inFlight = false;
-    }
+    });
   }
 
   List<Widget> _tiredButton(
@@ -465,29 +445,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     field.dispose();
     if (minutes == null || !context.mounted) return;
     await runAction(context, () => ctl.logWalkMinutes(minutes));
-  }
-
-  /// True while a quest start or runner route is in progress (double-tap guard).
-  bool _inFlight = false;
-
-  Future<void> openRunner(BuildContext context, WidgetRef ref) async {
-    if (_inFlight) return;
-    _inFlight = true;
-    try {
-      await _pushRunner(context, ref);
-    } finally {
-      _inFlight = false;
-    }
-  }
-
-  Future<void> _pushRunner(BuildContext context, WidgetRef ref) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) => const QuestRunnerScreen(),
-      ),
-    );
-    if (context.mounted) await presentEvents(context, ref);
   }
 }
 
