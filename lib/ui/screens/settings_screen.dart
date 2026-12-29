@@ -9,7 +9,7 @@ import 'package:arise/state/providers.dart';
 import 'package:arise/state/settings.dart';
 import 'package:arise/ui/health_connect.dart';
 import 'package:arise/ui/screens/events.dart';
-import 'package:arise/ui/screens/fuel_card.dart';
+import 'package:arise/ui/screens/food/profile_dialog.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
 import 'package:flutter/material.dart';

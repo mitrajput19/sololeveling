@@ -256,6 +256,42 @@ class SystemCopy {
       'Not counted yet. Retried when the app opens, or reword it.';
   static const fuelSuggest = 'What should I eat?';
   static const fuelNoAnswer = '[SYSTEM] No answer. Try again later.';
+  static const foodPage = 'Food';
+  static const foodToday = '[FUEL]';
+  static const foodShouldEat = 'Should eat';
+  static const foodEaten = 'Eaten';
+  static const foodLeft = 'Left';
+  static const foodOver = 'Over';
+  static const foodOverNote = 'Eat normally tomorrow.';
+  static const mealsToday = '[MEALS TODAY]';
+
+  /// The whole day in one line: "660 kcal left, 45 g protein to go".
+  static String foodLine(int eaten, int? target, int protein, int? goal) {
+    if (target == null) return '${_n(eaten)} kcal eaten';
+    final left = target - eaten;
+    return [
+      left >= 0 ? '${_n(left)} kcal left' : '${_n(-left)} kcal over',
+      if (goal != null)
+        protein < goal ? '${goal - protein} g protein to go' : 'protein done',
+    ].join(', ');
+  }
+
+  static String number(int v) => _n(v);
+  static String mealItem(String name, String portion, int kcal, int protein) =>
+      '${portion.isEmpty ? name : '$name, $portion'}: ${_n(kcal)} kcal, '
+      '$protein g protein';
+  static String foodAverage(int eaten, int? target, int days) =>
+      'Average ${_n(eaten)}${target == null ? '' : ' of ${_n(target)}'} kcal '
+      'over $days ${days == 1 ? 'day' : 'days'}';
+  static const foodAverageNote =
+      'Leaves out today, days with nothing logged and days with a meal not '
+      'counted.';
+  static const foodNoHistory = 'No finished day with every meal counted yet.';
+  static const targetTitle = '[SYSTEM SUGGESTS]';
+  static String targetChange(int from, int to) =>
+      '${_n(from)} → ${_n(to)} kcal';
+  static const targetAccept = 'Accept';
+  static String targetKeep(int kcal) => 'Keep ${_n(kcal)}';
   static const chatNothingChanged =
       'I could not make that change. Nothing was logged.';
   static const chatPartly =
