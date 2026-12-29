@@ -32,6 +32,16 @@ class _FuelBrain extends NoopSystemBrain {
     answers.add(Completer());
     return answers.last.future;
   }
+
+  final targetAsks = <Completer<({int kcal, String reason})?>>[];
+  @override
+  Future<({int kcal, String reason})?> suggestTarget(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  }) {
+    targetAsks.add(Completer());
+    return targetAsks.last.future;
+  }
 }
 
 FuelReply reply(int kcal, {String advice = 'Dal fits.', Object? extra}) =>
@@ -388,6 +398,78 @@ void main() {
       ).setProfile(const BodyProfile(heightCm: 172.7, age: 45, sex: Sex.male));
       expect((await stored(today)).targetKcal, 1750);
       expect((await stored(yesterday)).targetKcal, 1234);
+    });
+
+    test('weekly check: a bounded suggestion, target unchanged', () async {
+      repo.player = seeded();
+      final c = make();
+      await view(c);
+      await ctl(c).addBodyCheck(95, 70.5);
+      await settle();
+      expect((await view(c)).player.bodyChecks, hasLength(2));
+      brain.targetAsks.single.complete((kcal: 3000, reason: 'Too fast.'));
+      await settle();
+      final v = await view(c);
+      final s = v.player.targetSuggestion!;
+      expect(
+        (s.from, s.kcal, s.reason, s.date),
+        (1750, 1900, 'Too fast.', today),
+      );
+      expect(v.today.targetKcal, 1750);
+      expect(repo.player!.targetSuggestion, s);
+
+      // Corrected the same day: asked again. Kept: not asked again.
+      await ctl(c).addBodyCheck(94, 70.5);
+      await settle();
+      expect(repo.player!.targetSuggestion, isNull);
+      brain.targetAsks.last.complete((kcal: 1700, reason: 'Flat.'));
+      await settle();
+      await ctl(c).answerTarget(false);
+      await ctl(c).addBodyCheck(93, 70.5);
+      await settle();
+      expect(brain.targetAsks, hasLength(2));
+      expect(repo.player!.targetSuggestion!.answered, isTrue);
+    });
+
+    test('first check, an early check or no answer: no suggestion', () async {
+      repo.player = seeded().copyWith(bodyChecks: const []);
+      var c = make();
+      await view(c);
+      await ctl(c).addBodyCheck(94, 70.5);
+      await settle();
+      expect(brain.targetAsks, isEmpty);
+
+      repo.player = seeded().copyWith(
+        bodyChecks: const [
+          BodyCheck(date: LocalDate(2026, 12, 25), waistCm: 95, weightKg: 70),
+        ],
+      );
+      c = make();
+      await view(c);
+      await ctl(c).addBodyCheck(94, 70.5);
+      await settle();
+      expect(brain.targetAsks, isEmpty);
+
+      repo.player = seeded();
+      c = make();
+      await view(c);
+      await ctl(c).addBodyCheck(94, 70.5);
+      await settle();
+      brain.targetAsks.single.complete(null);
+      await settle();
+      expect((await view(c)).player.targetSuggestion, isNull);
+    });
+
+    test('an answer after midnight keeps the date of its check', () async {
+      repo.player = seeded();
+      final c = make();
+      await view(c);
+      await ctl(c).addBodyCheck(94, 70.5);
+      await settle();
+      clock.time = DateTime(2026, 12, 29, 7);
+      brain.targetAsks.single.complete((kcal: 1700, reason: 'Flat.'));
+      await settle();
+      expect(repo.player!.targetSuggestion!.date, today);
     });
 
     test('accepting applies today; keeping changes nothing', () async {

@@ -33,6 +33,12 @@ abstract class SystemBrain {
   /// Calories for `context['meal']` plus advice for the next meal. Without
   /// a meal: advice only.
   Future<FuelReply?> fuel(Map<String, dynamic> context, {SystemLookup? lookup});
+
+  /// A new daily calorie target after a weekly body check. Null: keep it.
+  Future<({int kcal, String reason})?> suggestTarget(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  });
 }
 
 class NoopSystemBrain implements SystemBrain {
@@ -53,6 +59,11 @@ class NoopSystemBrain implements SystemBrain {
   }) async => null;
   @override
   Future<FuelReply?> fuel(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  }) async => null;
+  @override
+  Future<({int kcal, String reason})?> suggestTarget(
     Map<String, dynamic> context, {
     SystemLookup? lookup,
   }) async => null;
@@ -296,6 +307,31 @@ final _fuelSchema = {
     'extra': _questSchema,
   },
   'required': ['advice'],
+};
+
+const _targetTask = '''
+The Player has just done the weekly body check. Decide whether the daily
+calorie target (calorieTarget.kcal) should change. The Player must accept it.
+- Judge the trend of waist and weight over the weeks in bodyChecks, never one
+  day. Losing 0.5 to 1% of bodyweight a week, or a shrinking waist at stable
+  weight, is on course: leave out kcal.
+- Faster than 1% a week: raise it. Waist and weight both flat across the last
+  2 checks: lower it, but only if the logged days show the target was kept. If
+  eating was above the target, the target is not the problem: leave out kcal.
+- Days in daily without eatenKcal were not logged. Ignore them, they are not
+  fasting. If too few days were logged to judge, leave out kcal.
+- kcal: at most 150 from the current target, between lowestKcal and
+  maintenanceKcal. Never raise it because of burned calories.
+- reason: one plain sentence with the numbers behind it.
+''';
+
+final _targetSchema = {
+  'type': 'OBJECT',
+  'properties': {
+    'kcal': {'type': 'INTEGER'},
+    'reason': {'type': 'STRING'},
+  },
+  'required': ['reason'],
 };
 
 const _lookupTask = '''
@@ -621,6 +657,34 @@ class GeminiSystemBrain implements SystemBrain {
       );
     } catch (e) {
       debugPrint('System brain (fuel) failed: $e');
+      return null;
+    }
+  }
+
+  @override
+  Future<({int kcal, String reason})?> suggestTarget(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  }) async {
+    try {
+      final j = await _json(
+        _targetTask,
+        context,
+        _targetSchema,
+        temperature: 0.2,
+        lookup: lookup,
+      );
+      final kcal = j?['kcal'];
+      final reason = j?['reason'];
+      if (kcal is! num || !kcal.isFinite || reason is! String) return null;
+      final r = reason.trim();
+      if (r.isEmpty) return null;
+      return (
+        kcal: kcal.round(),
+        reason: r.length > 200 ? r.substring(0, 200) : r,
+      );
+    } catch (e) {
+      debugPrint('System brain (target) failed: $e');
       return null;
     }
   }

@@ -21,6 +21,27 @@ String _reply(String text) => jsonEncode({
 });
 
 void main() {
+  test('target suggestion: rules sent, reply parsed or refused', () async {
+    late String sent;
+    GeminiSystemBrain brain(Map<String, Object?> reply) => GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [],
+      client: MockClient((req) async {
+        sent = req.body;
+        return http.Response(_reply(jsonEncode(reply)), 200);
+      }),
+    );
+    final r = await brain({
+      'kcal': 1800,
+      'reason': 'x' * 300,
+    }).suggestTarget(const {});
+    expect(r!.kcal, 1800);
+    expect(r.reason, hasLength(200));
+    expect(sent, contains('0.5 to 1% of bodyweight'));
+    expect(await brain({'kcal': 1800}).suggestTarget(const {}), isNull);
+    expect(await brain({'reason': 'Keep.'}).suggestTarget(const {}), isNull);
+  });
+
   group('look-ups', () {
     final want = {
       'lookups': [

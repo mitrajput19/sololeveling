@@ -59,7 +59,7 @@ class FakeNotifier implements SystemNotifier {
   }
 }
 
-class FakeBrain implements SystemBrain {
+class FakeBrain extends NoopSystemBrain {
   FakeBrain(this.orders, {this.verdictText, this.appealReply, this.appealGate});
   final Completer<void>? appealGate;
   final DailyOrders? orders;

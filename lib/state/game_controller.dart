@@ -1594,9 +1594,51 @@ class GameController extends AsyncNotifier<GameView> {
         if (b.date != check.date) b,
       check,
     ]..sort((a, b) => a.date.compareTo(b.date));
-    final p = _player.copyWith(bodyChecks: checks);
+    // Weekly: only when the check before this one is a week old. A suggestion
+    // answered today is not made again; an open one is out of date.
+    final others = checks.where((b) => b.date != check.date).toList();
+    final old = _player.targetSuggestion;
+    final ask =
+        others.isNotEmpty &&
+        bodyCheckDue(others, check.date) &&
+        !(old != null && old.answered && old.date == check.date);
+    final p = _player.copyWith(
+      bodyChecks: checks,
+      targetSuggestion: ask ? null : old,
+    );
     await _commit(_player, p, _stamped(_today, p));
     _emit();
+    if (ask) unawaited(_suggestTarget(check));
+  }
+
+  /// Asks for a new calorie target after [check]. Never throws.
+  Future<void> _suggestTarget(BodyCheck check) async {
+    try {
+      final brain = ref.read(systemBrainProvider);
+      if (!brain.enabled) return;
+      final repo = _repo;
+      await _warmHealth();
+      final ctx = await _serial(() => _context(_today.quest));
+      final r = await brain.suggestTarget(ctx, lookup: _lookup);
+      if (r == null || !ref.mounted || !identical(_repo, repo)) return;
+      await _serial(() async {
+        // Corrected meanwhile: that check asks for itself.
+        if (!_player.bodyChecks.contains(check)) return;
+        final s = boundSuggestion(
+          proposed: r.kcal,
+          reason: r.reason,
+          player: _player,
+          today: check.date,
+        );
+        if (s == null) return;
+        final p = _player.copyWith(targetSuggestion: s);
+        await _repo.savePlayer(p);
+        _player = p;
+        _emit();
+      });
+    } catch (e) {
+      debugPrint('Target suggestion failed: $e');
+    }
   }
 
   /// Stores today's diet answers. The first "yes" of the day pays out once.
