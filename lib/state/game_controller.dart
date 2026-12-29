@@ -287,7 +287,13 @@ class GameController extends AsyncNotifier<GameView> {
       p = PlayerState.initial(now);
       await repo.savePlayer(p);
     }
-    final days = await repo.loadDays(from: today.addDays(-60));
+    // Back to the first day not closed yet: rollover rewrites those days, so
+    // it has to see what is saved in them.
+    final open = p.lastClosedDate?.addDays(1) ?? gameDay(p.createdAt);
+    final recent = today.addDays(-60);
+    final days = await repo.loadDays(
+      from: open.compareTo(recent) < 0 ? open : recent,
+    );
     final statusBefore = p.todayStatus;
     final r = rollover(player: p, days: days, today: today);
     for (final d in r.closedDays) {
