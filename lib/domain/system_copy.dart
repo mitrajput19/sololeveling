@@ -256,6 +256,9 @@ class SystemCopy {
       'Not counted yet. Retried when the app opens, or reword it.';
   static const fuelNoAnswer = '[SYSTEM] No answer. Try again later.';
   static const foodPage = 'Food';
+  static const waterPage = 'Water';
+  static const bodyPage = 'Body';
+  static const appealPage = "Can't train today?";
   static const foodToday = '[FUEL]';
   static const foodShouldEat = 'Should eat';
   static const foodEaten = 'Eaten';

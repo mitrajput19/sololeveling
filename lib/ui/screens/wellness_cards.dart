@@ -125,11 +125,12 @@ class WaterCard extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Text(
-                '${_litres(logged)} / ${_litres(target)} L',
-                style: t.headlineSmall,
+              Expanded(
+                child: Text(
+                  '${_litres(logged)} / ${_litres(target)} L',
+                  style: t.headlineSmall,
+                ),
               ),
-              const Spacer(),
               TextButton(
                 onPressed: view.today.water.isEmpty
                     ? null
@@ -154,13 +155,13 @@ class WaterCard extends ConsumerWidget {
             children: [
               for (final c in containers) ...[
                 Expanded(
-                  child: SizedBox(
-                    height: 64,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 64),
                     child: FilledButton.tonal(
                       onPressed: () =>
                           runAction(context, () => ctl.addWater(c)),
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
                             '+ ${c.name}',
