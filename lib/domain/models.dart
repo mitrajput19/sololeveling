@@ -2,6 +2,7 @@ import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/calorie_target.dart';
+import 'package:arise/domain/chat.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
@@ -493,6 +494,7 @@ class DayRecord {
     this.extraDeclined = false,
     this.extraRewarded = false,
     this.targetKcal,
+    this.chat = const [],
   });
 
   factory DayRecord.fromJson(Map<String, dynamic> j) => DayRecord(
@@ -564,6 +566,11 @@ class DayRecord {
     extraDeclined: (j['extraDeclined'] as bool?) ?? false,
     extraRewarded: (j['extraRewarded'] as bool?) ?? false,
     targetKcal: (j['targetKcal'] as num?)?.toInt(),
+    chat: [
+      if (j['chat'] case final List list)
+        for (final e in list)
+          ChatMessage.fromJson(Map<String, dynamic>.from(e as Map)),
+    ],
   );
 
   final LocalDate date;
@@ -623,6 +630,9 @@ class DayRecord {
   /// The calorie target this day was given (null: unknown, or an old day).
   final int? targetKcal;
 
+  /// The conversation with the System, oldest first.
+  final List<ChatMessage> chat;
+
   DayRecord copyWith({
     LocalDate? date,
     Object? outcome = _unset,
@@ -653,7 +663,9 @@ class DayRecord {
     bool? extraDeclined,
     bool? extraRewarded,
     Object? targetKcal = _unset,
+    List<ChatMessage>? chat,
   }) => DayRecord(
+    chat: chat ?? this.chat,
     targetKcal: identical(targetKcal, _unset)
         ? this.targetKcal
         : targetKcal as int?,
@@ -734,6 +746,7 @@ class DayRecord {
     if (extraDeclined) 'extraDeclined': true,
     if (extraRewarded) 'extraRewarded': true,
     if (targetKcal != null) 'targetKcal': targetKcal,
+    if (chat.isNotEmpty) 'chat': [for (final m in chat) m.toJson()],
   };
 
   @override
@@ -747,6 +760,7 @@ class DayRecord {
       other.extraDeclined == extraDeclined &&
       other.extraRewarded == extraRewarded &&
       other.targetKcal == targetKcal &&
+      _listEq(other.chat, chat) &&
       other.date == date &&
       other.outcome == outcome &&
       other.quest == quest &&
@@ -779,6 +793,7 @@ class DayRecord {
     extraDeclined,
     extraRewarded,
     targetKcal,
+    Object.hashAll(chat),
     diet,
     Object.hashAll(water),
     dietRewarded,

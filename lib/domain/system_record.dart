@@ -111,7 +111,7 @@ Map<String, dynamic> systemRecord({
 }
 
 /// What the System can ask for from any past date.
-enum RecordKind { training, meals, water, bodyChecks, health, appeals }
+enum RecordKind { training, meals, water, bodyChecks, health, appeals, chat }
 
 class RecordLookup {
   const RecordLookup(this.kind, this.from, this.to);
@@ -192,6 +192,18 @@ Map<String, dynamic> lookupResult(
     data = [
       for (final d in range)
         if (d.appeal != null) {'date': d.date.toKey(), ...d.appeal!.toJson()},
+    ];
+  } else if (l.kind == RecordKind.chat) {
+    data = [
+      for (final d in range)
+        if (d.chat.isNotEmpty)
+          {
+            'date': d.date.toKey(),
+            'messages': [
+              for (final m in d.chat)
+                {'from': m.fromPlayer ? 'player' : 'system', 'text': m.text},
+            ],
+          },
     ];
   } else if (l.from.daysUntil(l.to) > _detailDays) {
     data = _dayLines(l.from, l.to, days, player, health, today: today);

@@ -260,8 +260,8 @@ String? _text(Object? v, int max) {
 int? _int(Object? v, int max) =>
     v is num && v.isFinite ? v.clamp(0, max).round() : null;
 
-/// Reads untrusted AI output; null when it holds nothing usable.
-FuelReply? parseFuelReply(Object? raw) {
+/// The items and range of a meal, or null when it cannot be counted.
+MealEstimate? parseEstimate(Object? raw) {
   if (raw is! Map) return null;
   final items = <MealItem>[
     if (raw['items'] case final List list)
@@ -277,17 +277,25 @@ FuelReply? parseFuelReply(Object? raw) {
   ];
   final a = _int(raw['low'], maxMealKcal);
   final b = _int(raw['high'], maxMealKcal);
-  final estimate = items.isEmpty || a == null || b == null
+  return items.isEmpty || a == null || b == null
       ? null
       : MealEstimate(items: items, low: a < b ? a : b, high: a < b ? b : a);
+}
+
+List<FoodSwap> parseSwaps(Object? raw) => [
+  if (raw is List)
+    for (final s in raw.take(3))
+      if (s is Map)
+        if (_text(s['product'], 80) case final product?)
+          FoodSwap(product: product, why: _text(s['why'], 160) ?? ''),
+];
+
+/// Reads untrusted AI output; null when it holds nothing usable.
+FuelReply? parseFuelReply(Object? raw) {
+  if (raw is! Map) return null;
+  final estimate = parseEstimate(raw);
   final advice = _text(raw['advice'], 400);
-  final swaps = <FoodSwap>[
-    if (raw['swaps'] case final List list)
-      for (final s in list.take(3))
-        if (s is Map)
-          if (_text(s['product'], 80) case final product?)
-            FoodSwap(product: product, why: _text(s['why'], 160) ?? ''),
-  ];
+  final swaps = parseSwaps(raw['swaps']);
   if (estimate == null && advice == null && swaps.isEmpty) return null;
   return FuelReply(
     estimate: estimate,
