@@ -21,8 +21,6 @@ class FuelCard extends ConsumerStatefulWidget {
 }
 
 class _FuelCardState extends ConsumerState<FuelCard> {
-  bool _asking = false;
-
   GameController get _ctl => ref.read(gameControllerProvider.notifier);
 
   Future<void> _write([Meal? meal]) async {
@@ -35,19 +33,6 @@ class _FuelCardState extends ConsumerState<FuelCard> {
       context,
       () => meal == null ? _ctl.addMeal(text) : _ctl.editMeal(meal.id, text),
     );
-  }
-
-  Future<void> _suggest() async {
-    setState(() => _asking = true);
-    var answered = true;
-    await runAction(context, () async => answered = await _ctl.suggestFood());
-    if (!mounted) return;
-    setState(() => _asking = false);
-    if (!answered) {
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(const SnackBar(content: Text(SystemCopy.fuelNoAnswer)));
-    }
   }
 
   @override
@@ -135,15 +120,6 @@ class _FuelCardState extends ConsumerState<FuelCard> {
             onPressed: _write,
             child: const Text(SystemCopy.fuelLog),
           ),
-          if (ref.watch(systemBrainProvider).enabled) ...[
-            const SizedBox(height: AriseSpace.sm),
-            OutlinedButton(
-              onPressed: _asking ? null : _suggest,
-              child: Text(
-                _asking ? SystemCopy.fuelEstimating : SystemCopy.fuelSuggest,
-              ),
-            ),
-          ],
         ],
       ),
     );

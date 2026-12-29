@@ -255,6 +255,10 @@ class SystemCopy {
       'Not counted yet. Retried when the app opens, or reword it.';
   static const fuelSuggest = 'What should I eat?';
   static const fuelNoAnswer = '[SYSTEM] No answer. Try again later.';
+  static const chatNothingChanged =
+      'I could not make that change. Nothing was logged.';
+  static const chatPartly =
+      'Not everything could be changed. Check the list below.';
   static const fuelSwapsLabel = 'Lighter or higher-protein options';
   static const fuelNeedsProfile =
       'Set height, age and sex to receive a daily target.';

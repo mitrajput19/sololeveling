@@ -5,6 +5,7 @@ import 'package:arise/data/game_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/extra_quest.dart';
 import 'package:arise/domain/calorie_target.dart';
+import 'package:arise/domain/chat.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/fuel_context.dart';
 import 'package:arise/domain/ladder.dart';
@@ -92,6 +93,7 @@ class GameView {
     this.awaitingSystem = false,
     this.todayHealth,
     this.estimatingMeals = const {},
+    this.answeringChat,
   });
 
   final PlayerState player;
@@ -112,6 +114,9 @@ class GameView {
 
   /// Ids of meals the AI is estimating right now.
   final Set<String> estimatingMeals;
+
+  /// Id of the chat message the AI is answering right now.
+  final String? answeringChat;
 }
 
 /// Fixed reward for the movement side quest (plus AGI 1).
@@ -149,6 +154,7 @@ class GameController extends AsyncNotifier<GameView> {
     await _load();
     _consultLater();
     unawaited(retryMeals());
+    unawaited(retryChat());
     unawaited(
       refreshHealth().catchError((Object e) {
         debugPrint('Health refresh failed: $e');
@@ -178,6 +184,7 @@ class GameController extends AsyncNotifier<GameView> {
       }
       _consultLater();
       unawaited(retryMeals());
+      unawaited(retryChat());
     } finally {
       _refreshing = false;
     }
@@ -1845,26 +1852,6 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   });
 
-  /// Asks what to eat next, without logging anything. False: no answer.
-  Future<bool> suggestFood() async {
-    await _warmHealth();
-    final (date, before, ctx) = await _serial(() async {
-      await _sync();
-      return (_today.date, _today.meals, await _fuelContext(_today));
-    });
-    final r = await ref.read(systemBrainProvider).fuel(ctx, lookup: _lookup);
-    if (r == null || (r.advice == null && r.swaps.isEmpty)) return false;
-    return _serial(() async {
-      // The meals changed while asking: this advice is out of date.
-      if (_today.date != date || !identical(_today.meals, before)) return false;
-      await _saveToday(
-        _today.copyWith(fuelAdvice: r.advice, fuelSwaps: r.swaps),
-      );
-      _emit();
-      return true;
-    });
-  }
-
   /// Estimates meals still not counted, oldest first, one at a time. Stops at
   /// the first failure: the next app open tries again. Never throws.
   Future<void> retryMeals() async {
@@ -1884,18 +1871,26 @@ class GameController extends AsyncNotifier<GameView> {
     }
   }
 
+  /// Saves today or a loaded past day.
+  Future<void> _saveDay(DayRecord rec) async {
+    if (rec.date == _today.date) return _saveToday(rec);
+    await _repo.saveDay(rec);
+    _days[rec.date] = rec;
+  }
+
   DayRecord? _record(LocalDate d) => d == _today.date ? _today : _days[d];
 
   Future<Map<String, dynamic>> _fuelContext(
     DayRecord day, [
     Meal? meal,
+    DateTime? at,
   ]) async => {
     ...await _context(_today.quest),
     ...fuelContext(
       player: _player,
       days: _days,
       day: day,
-      now: meal?.at ?? _now(),
+      now: at ?? meal?.at ?? _now(),
       meal: meal,
       extraAllowed: _extraAllowed(day),
     ),
@@ -1941,12 +1936,7 @@ class GameController extends AsyncNotifier<GameView> {
           fuelSwaps: fresh ? r.swaps : const [],
         );
         final next = _offerExtra(counted, r.extra);
-        if (date == _today.date) {
-          await _saveToday(next);
-        } else {
-          await _repo.saveDay(next);
-          _days[date] = next;
-        }
+        await _saveDay(next);
       });
       return true;
     } catch (e) {
@@ -1956,6 +1946,253 @@ class GameController extends AsyncNotifier<GameView> {
       _estimating.remove(id);
       if (ref.mounted) _emit();
     }
+  }
+
+  // ---------------------------------------------------------------- chat
+
+  String? _answering;
+  bool _chatRunning = false, _chatAgain = false;
+
+  /// Saves the Player's message at once; the answer follows in the background.
+  Future<void> sendChat(String text) async {
+    final t = text.trim();
+    if (t.isEmpty || t.length > maxChatText) {
+      throw ArgumentError.value(text, 'text', 'must be 1-$maxChatText');
+    }
+    await _serial(() async {
+      await _sync();
+      await _addChat(
+        _today,
+        ChatMessage(
+          id: _newMealId(),
+          fromPlayer: true,
+          text: t,
+          at: _now(),
+          pending: true,
+        ),
+      );
+    });
+    unawaited(retryChat());
+  }
+
+  Future<void> _addChat(DayRecord day, ChatMessage m) async {
+    await _saveToday(day.copyWith(chat: trimChat([...day.chat, m])));
+    _emit();
+  }
+
+  /// Removes a message that was never answered, so the next can be.
+  Future<void> deleteChat(String id) async {
+    await _serial(() async {
+      for (final day in _chatDays()) {
+        if (!day.chat.any((m) => m.id == id && m.pending)) continue;
+        await _saveDay(
+          day.copyWith(
+            chat: [
+              for (final m in day.chat)
+                if (m.id != id) m,
+            ],
+          ),
+        );
+        _emit();
+        return;
+      }
+    });
+    unawaited(retryChat());
+  }
+
+  /// Logs a meal eaten before again, with its known numbers. Needs no AI.
+  Future<void> logAgain(Meal meal) => _logKnown(meal.text, meal.estimate!);
+
+  /// "I ate this" on one of the System's suggestions.
+  Future<void> logOption(MealOption o) => _logKnown(o.text, o.estimate);
+
+  Future<void> _logKnown(String text, MealEstimate estimate) =>
+      _serial(() async {
+        await _sync();
+        final at = _now();
+        final r = applyActions(
+          _today.meals,
+          [ChatAction(kind: ChangeKind.log, text: text, estimate: estimate)],
+          at: at,
+          newId: _newMealId,
+        );
+        await _addChat(
+          _withMeals(_today, r.meals, null),
+          ChatMessage(
+            id: _newMealId(),
+            fromPlayer: false,
+            text: '',
+            at: at,
+            changes: r.changes,
+          ),
+        );
+      });
+
+  /// [day] with other meals: old advice goes, and the extra quest offer
+  /// follows the new total.
+  DayRecord _withMeals(DayRecord day, List<Meal> meals, Object? extra) =>
+      _offerExtra(
+        _withdrawExtra(
+          day.copyWith(meals: meals, fuelAdvice: null, fuelSwaps: const []),
+        ),
+        extra,
+      );
+
+  /// Takes back one meal change of today.
+  Future<void> undoChat(String messageId, int change) => _serial(() async {
+    await _sync();
+    final msg = _today.chat.where((m) => m.id == messageId).firstOrNull;
+    if (msg == null || !canUndo(msg.changes[change], _today.meals)) {
+      throw StateError('Too late to undo');
+    }
+    final meals = undoChange(msg.changes[change], _today.meals);
+    await _saveToday(
+      _withdrawExtra(
+        _today.copyWith(
+          meals: meals,
+          fuelAdvice: null,
+          fuelSwaps: const [],
+          chat: [
+            for (final m in _today.chat)
+              m.id != messageId
+                  ? m
+                  : m.copyWith(
+                      changes: [
+                        for (final (i, c) in m.changes.indexed)
+                          i == change ? c.asUndone() : c,
+                      ],
+                    ),
+          ],
+        ),
+      ),
+    );
+    _emit();
+  });
+
+  /// Days whose messages may still be waiting, oldest first.
+  Iterable<DayRecord> _chatDays() => [
+    for (var i = _mealRetryDays; i >= 0; i--) ?_record(_today.date.addDays(-i)),
+  ];
+
+  (LocalDate, ChatMessage)? _nextChat() {
+    for (final day in _chatDays()) {
+      for (final m in day.chat) {
+        if (m.pending) return (day.date, m);
+      }
+    }
+    return null;
+  }
+
+  /// Answers waiting messages, oldest first, one at a time. Stops at the
+  /// first one without an answer: the next app open tries again.
+  Future<void> retryChat() async {
+    _chatAgain = true;
+    if (_chatRunning) return;
+    _chatRunning = true;
+    try {
+      await future;
+      if (!ref.read(systemBrainProvider).enabled) return;
+      while (_chatAgain) {
+        _chatAgain = false;
+        while (_nextChat() != null) {
+          if (!await _answerNext()) return;
+        }
+      }
+    } catch (e) {
+      debugPrint('Chat failed: $e');
+    } finally {
+      _chatRunning = false;
+      _answering = null;
+      if (ref.mounted) _emit();
+    }
+  }
+
+  /// False when the AI gave no answer.
+  Future<bool> _answerNext() async {
+    final repo = _repo;
+    await _warmHealth();
+    final sent = await _serial(() async {
+      final next = _nextChat();
+      if (next == null) return null;
+      _answering = next.$2.id;
+      _emit();
+      return (next.$1, next.$2, await _chatContext(next.$1, next.$2));
+    });
+    if (sent == null) return true;
+    final (date, msg, ctx) = sent;
+    final r = await ref.read(systemBrainProvider).chat(ctx, lookup: _lookup);
+    if (r == null || !ref.mounted || !identical(_repo, repo)) return false;
+    await _serial(() async {
+      final day = _record(date);
+      // Deleted meanwhile: drop the late answer.
+      if (day == null || !day.chat.any((m) => m.id == msg.id)) return;
+      final done = applyActions(
+        day.meals,
+        r.actions,
+        at: msg.at,
+        newId: _newMealId,
+      );
+      // The words must never claim a change that was not made.
+      final text = r.dropped + done.dropped == 0
+          ? r.text
+          : done.changes.isEmpty
+          ? SystemCopy.chatNothingChanged
+          : SystemCopy.chatPartly;
+      final reply = ChatMessage(
+        id: _newMealId(),
+        fromPlayer: false,
+        text: text,
+        at: _now(),
+        changes: done.changes,
+        options: r.options,
+        swaps: r.swaps,
+      );
+      final chat = [
+        for (final m in day.chat)
+          if (m.id == msg.id) ...[m.copyWith(pending: false), reply] else m,
+      ];
+      final next = done.changes.isEmpty
+          ? day
+          : _withMeals(day, done.meals, r.extra);
+      _answering = null;
+      await _saveDay(next.copyWith(chat: trimChat(chat)));
+      _emit();
+    });
+    return true;
+  }
+
+  Future<Map<String, dynamic>> _chatContext(
+    LocalDate date,
+    ChatMessage msg,
+  ) async {
+    final day = _record(date)!;
+    final before = day.chat.takeWhile((m) => m.id != msg.id).toList();
+    final skip = before.length - chatContextMessages;
+    return {
+      ...await _fuelContext(day, null, msg.at),
+      'todaysMeals': [
+        for (final m in day.meals)
+          {'id': m.id, 'text': m.text, 'kcal': ?m.estimate?.kcal},
+      ],
+      'chat': {
+        'message': msg.text,
+        'history': [
+          for (final m in before.skip(skip < 0 ? 0 : skip))
+            {
+              'from': m.fromPlayer ? 'player' : 'system',
+              if (m.text.isNotEmpty) 'text': m.text,
+              if (m.changes.isNotEmpty)
+                'changes': [
+                  for (final c in m.changes)
+                    '${c.kind.name}: ${(c.after ?? c.before)!.text}'
+                        '${c.undone ? ' (undone)' : ''}',
+                ],
+              if (m.options.isNotEmpty)
+                'suggested': [for (final o in m.options) o.text],
+            },
+        ],
+      },
+    };
   }
 
   int _waterTarget(DayRecord rec) => waterTargetMl(
@@ -2154,6 +2391,7 @@ class GameController extends AsyncNotifier<GameView> {
     awaitingSystem: _awaitingSystem,
     todayHealth: _healthDate == _today.date ? _health : null,
     estimatingMeals: Set.unmodifiable(_estimating),
+    answeringChat: _answering,
   );
 
   void _emit() => state = AsyncData(_view());

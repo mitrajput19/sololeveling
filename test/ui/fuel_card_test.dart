@@ -201,16 +201,10 @@ void main() {
     await tester.enterText(find.byKey(const Key('mealField')), 'poha');
     await tap(tester, SystemCopy.save);
     expect(find.text(SystemCopy.fuelUncounted), findsOneWidget);
-    await tap(tester, SystemCopy.fuelSuggest);
-    expect(find.text(SystemCopy.fuelNoAnswer), findsOneWidget);
   });
 
-  testWidgets('320 dp wide: suggestion and long meal do not overflow', (
-    tester,
-  ) async {
+  testWidgets('320 dp wide: a long meal does not overflow', (tester) async {
     await pump(tester, width: 320);
-    await tap(tester, SystemCopy.fuelSuggest);
-    expect(find.text('3 rotis, bhaji and dal fit.'), findsOneWidget);
     await log(tester, 'Tiffin with 3 rotis, bhindi bhaji, rice and dal ' * 4);
     expect(tester.takeException(), isNull);
   });

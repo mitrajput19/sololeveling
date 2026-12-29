@@ -230,16 +230,9 @@ void main() {
     expect(brain.answers, hasLength(2));
   });
 
-  test('suggestion without a meal; blocked text; profile', () async {
+  test('blocked text; profile', () async {
     final c = make();
     await view(c);
-    final asked = ctl(c).suggestFood();
-    await settle();
-    expect(brain.contexts.single.containsKey('meal'), isFalse);
-    brain.answers.single.complete(const FuelReply(advice: 'Eat dal.'));
-    expect(await asked, isTrue);
-    expect((await view(c)).today.fuelAdvice, 'Eat dal.');
-
     await expectLater(ctl(c).addMeal('  '), throwsArgumentError);
     await expectLater(ctl(c).addMeal('x' * 501), throwsArgumentError);
     await expectLater(
@@ -512,6 +505,5 @@ void main() {
     await ctl(c).addMeal('poha');
     await settle();
     expect((await view(c)).today.meals.single.counted, isFalse);
-    expect(await ctl(c).suggestFood(), isFalse);
   });
 }

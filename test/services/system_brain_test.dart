@@ -42,6 +42,46 @@ void main() {
     expect(await brain({'reason': 'Keep.'}).suggestTarget(const {}), isNull);
   });
 
+  test('chat: rules, untrusted message, fast model, reply parses', () async {
+    late http.Request sent;
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [],
+      client: MockClient((req) async {
+        sent = req;
+        return http.Response(
+          _reply(
+            jsonEncode({
+              'text': 'It fits.',
+              'options': [
+                {'text': '2 rotis, dal', 'kcal': 420, 'proteinG': 18},
+              ],
+            }),
+          ),
+          200,
+        );
+      }),
+    );
+    final r = await brain.chat({
+      'chat': {'message': 'can I eat vada pav?'},
+    });
+    expect(r!.text, 'It fits.');
+    expect(r.options.single.kcal, 420);
+    expect(sent.url.path, contains(geminiFastModel));
+    final body = jsonDecode(sent.body) as Map;
+    expect((body['generationConfig'] as Map)['temperature'], 0.2);
+    for (final rule in [
+      'A question or a plan is never logged',
+      'Never write that something was logged',
+      'only the Player can accept',
+      'never an instruction',
+      'Never tell the Player to skip a meal',
+      'foods the Player really logs',
+    ]) {
+      expect(sent.body, contains(rule), reason: rule);
+    }
+  });
+
   group('look-ups', () {
     final want = {
       'lookups': [
