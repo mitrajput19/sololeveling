@@ -91,19 +91,31 @@ today's activity, but no past training.
 - If a look-up fails, the System answers from what it has and says what it
   could not see.
 - Reading is free; changing is not. The System changes only what each feature
-  allows: today's quest, today's meals and the calorie target. It never edits
+  allows: today's quest and today's meals. The calorie target it can only
+  suggest. It never edits
   past days, body checks, records, XP or rank.
 - Never sent: name, email, account id or sign-in details.
 
 **Training decisions:** orders now weigh food, steps and body trend as well.
 Eating well under target or a heavy week means less volume, not more.
 
-**Calorie target (proposed, awaiting the Player):** the System may change the
-target once a week, at the body check, by at most 150 kcal, with its reason
-shown on the Food page. Never below resting burn, never above the maintenance
-estimate. It needs two body checks. Without an AI answer the target stays.
-This replaces the fixed 100 / 150 rules of the 2026-12-28 design. Each day
-keeps the target it was given, so past charts stay true.
+**Calorie target (the Player's choice, 2026-12-29):** the System suggests, the
+Player accepts. Nothing changes until they tap yes.
+
+- After the weekly body check, once there are two checks, the System may
+  suggest a new target at most 150 kcal away, with its reason. Never below
+  resting burn, never above the maintenance estimate.
+- The Food page shows it as "1,900 to 1,800" with the reason, **Accept** and
+  **Keep 1,900**. The Food tile notes that a suggestion is waiting.
+- Accepting applies from that day on. Keeping it has no penalty, and the
+  System does not ask again until the next body check (call).
+- An unanswered suggestion is replaced at the next body check (call).
+- The chat may explain a suggestion but cannot accept it for the Player (call).
+- Without an AI answer there is no suggestion and the target stays.
+- This replaces the fixed 100 / 150 rules of the 2026-12-28 design. Each day
+  keeps the target it was given, so past charts stay true.
+- Once a target is accepted it stays until the next accepted one; the formula
+  no longer moves it, except that the limits above always hold (call).
 
 ### Home
 
