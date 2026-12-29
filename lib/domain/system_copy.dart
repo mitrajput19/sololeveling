@@ -1,3 +1,4 @@
+import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/assessment.dart';
 
 /// A System message: bracketed title plus cold body.
@@ -332,6 +333,44 @@ class SystemCopy {
     RegExp(r'(\d)(?=(\d{3})+$)'),
     (m) => '${m[1]},',
   );
+  static const _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  static String shortDate(LocalDate d) => '${d.day} ${_months[d.month - 1]}';
+  static String dayValue(LocalDate d, int? value, int? target, String unit) => [
+    '${shortDate(d)}: ${value == null ? 'no data' : '${_n(value)} $unit'}',
+    if (target != null) 'target ${_n(target)}',
+  ].join(', ');
+  static const todayLabel = 'Today';
+  static const last7 = '7 days';
+  static const last30 = '30 days';
+  static const historyPanel = '[HISTORY]';
+  static const averageNote = 'Averages leave out today and days without data.';
+  static const notRecorded = 'Not recorded';
+  static String kcalPlain(int v) => '${_n(v)} kcal';
+  static const stepsPage = 'Steps';
+  static const stepsToday = '[TODAY]';
+  static const stepsUnit = 'steps';
+  static const stepsCalories = '[CALORIES BURNED]';
+  static String stepsLeft(int n) => '${_n(n)} steps to go';
+  static const stepsDone = 'Step goal reached.';
+  static const stepsAppleNote =
+      'Active calories from Apple Health. They cover all movement, workouts '
+      'included.';
+  static String stepsEstimate(int kcal) =>
+      'From your steps, about ${_n(kcal)} kcal. Already part of the number '
+      'above, not extra.';
+  static String stepsAverage(int n) => 'Average ${_n(n)} steps a day';
+  static String activeAverage(int n) => 'Average ${_n(n)} kcal a day, active';
+  static String stepsBest(LocalDate d, int n) =>
+      'Best day: ${_n(n)} steps on ${shortDate(d)}';
+  static const stepsNoHistory = 'No steps recorded for these days.';
+  static const stepsNoData =
+      'Apple Health has nothing for today yet. Pull down to refresh.';
+  static const distance = 'Distance';
+  static const workout = 'Workout';
+  static const healthPanel = '[APPLE HEALTH]';
   static const healthTitle = 'Apple Health';
   static const healthBody =
       'Read-only steps, distance, workouts and weight. The System uses '

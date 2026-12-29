@@ -100,7 +100,7 @@ class FakeBrain extends NoopSystemBrain {
   }) async => null;
 }
 
-class FakeHealth implements HealthSource {
+class FakeHealth extends NoHealthSource {
   FakeHealth(this.days, {this.stepsSince});
   final Map<LocalDate, HealthDay> days;
 
@@ -120,7 +120,7 @@ class FakeHealth implements HealthSource {
   Future<HealthDay?> day(LocalDate d) async => days[d];
 }
 
-class HungHealth implements HealthSource {
+class HungHealth extends NoHealthSource {
   @override
   Future<int?> stepsBetween(DateTime from, DateTime to) =>
       Completer<int?>().future;

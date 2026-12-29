@@ -30,6 +30,11 @@ Future<Map<LocalDate, HealthDay>> readHealthDays(
   return out;
 }
 
+/// Whether the Player has connected Apple Health.
+final healthAccessProvider = FutureProvider<bool>(
+  (ref) => ref.read(healthSourceProvider).hasAccess(),
+);
+
 /// Health summaries for each day in the range; empty without access.
 final healthRangeProvider =
     FutureProvider.family<Map<LocalDate, HealthDay>, DateRange>(

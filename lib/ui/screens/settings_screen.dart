@@ -7,6 +7,7 @@ import 'package:arise/services/auth_service.dart';
 import 'package:arise/state/appearance.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/state/settings.dart';
+import 'package:arise/ui/health_connect.dart';
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/fuel_card.dart';
 import 'package:arise/ui/theme/tokens.dart';
@@ -207,21 +208,6 @@ class _HealthSettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context).textTheme;
-    Future<void> connect() async {
-      final ok = await ref.read(healthSourceProvider).requestAccess();
-      if (ok) {
-        await ref.read(gameControllerProvider.notifier).refreshHealth();
-      }
-      if (!context.mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text(
-            ok ? SystemCopy.healthConnected : SystemCopy.healthDenied,
-          ),
-        ),
-      );
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -235,7 +221,7 @@ class _HealthSettings extends ConsumerWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton(
-            onPressed: connect,
+            onPressed: () => connectHealth(context, ref),
             child: const Text(SystemCopy.healthConnect),
           ),
         ),

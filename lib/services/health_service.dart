@@ -41,6 +41,12 @@ class HealthDay {
 /// Read-only source of Health data. Null means "no data": not connected,
 /// denied, or not on iOS.
 abstract class HealthSource {
+  /// False where Apple Health does not exist.
+  bool get supported;
+
+  /// True once the Player has connected it. Never prompts.
+  Future<bool> hasAccess();
+
   /// Asks the Player for read access. Only ever called from Settings.
   Future<bool> requestAccess();
 
@@ -55,6 +61,10 @@ abstract class HealthSource {
 /// Android, tests and everyone who has not connected.
 class NoHealthSource implements HealthSource {
   const NoHealthSource();
+  @override
+  bool get supported => false;
+  @override
+  Future<bool> hasAccess() async => false;
   @override
   Future<bool> requestAccess() async => false;
   @override
@@ -75,6 +85,21 @@ class AppleHealthSource implements HealthSource {
 
   final Health _health;
   bool _configured = false;
+
+  @override
+  bool get supported => Platform.isIOS;
+
+  @override
+  Future<bool> hasAccess() async {
+    if (!Platform.isIOS) return false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(healthAccessPrefKey) == true;
+    } catch (e) {
+      debugPrint('prefs read failed: $e');
+      return false;
+    }
+  }
 
   static const _types = [
     HealthDataType.STEPS,
@@ -116,8 +141,7 @@ class AppleHealthSource implements HealthSource {
   Future<HealthDay?> day(LocalDate d) async {
     if (!Platform.isIOS) return null;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(healthAccessPrefKey) != true) return null;
+      if (!await hasAccess()) return null;
       return await _read(d).timeout(healthReadTimeout, onTimeout: () => null);
     } catch (e) {
       debugPrint('Health read failed: $e');
@@ -129,8 +153,7 @@ class AppleHealthSource implements HealthSource {
   Future<int?> stepsBetween(DateTime from, DateTime to) async {
     if (!Platform.isIOS) return null;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(healthAccessPrefKey) != true) return null;
+      if (!await hasAccess()) return null;
       return await _steps(
         from,
         to,
