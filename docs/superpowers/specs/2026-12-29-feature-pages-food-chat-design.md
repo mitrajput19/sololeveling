@@ -21,13 +21,16 @@ conversation, and later about everything.
   and over time.
 - Steps shows the calories burned according to Apple Health.
 - Food has a full chat with the System that logs, corrects and answers.
+- The System can read all of the Player's data at any time, and uses it for
+  every training and calorie decision (requested 2026-12-29).
 - The chat is built so the later whole-app chat reuses it.
 
 ## Non-goals
 
 - New bottom tabs. Home, Stats, Progress and Settings stay.
 - Android Health Connect, food photos, barcodes, carb and fat tracking.
-- Changing the calorie target formula, quest rules, XP or penalties.
+- Changing quest rules, XP or penalties. The target formula stays as the
+  starting point; see "The System reads everything".
 
 ## Anti-goals
 
@@ -40,6 +43,8 @@ conversation, and later about everything.
 - The Player carries only an iPhone, no Apple Watch. Movement without the
   phone is not recorded. Apple Health is iOS only.
 - The AI needs internet and may fail at any time.
+- Data the System reads is sent to Google's Gemini. The app is written for its
+  free tier, where Google may use content to improve its products.
 - The app loads about the last 60 days of records.
 
 ## Approaches
@@ -56,16 +61,49 @@ base, once every page exists for it to talk about.
 
 ## Stages (call)
 
-1. **Home + Food + food chat + Steps** (this document).
+1. **The System reads everything + Home + Food + food chat + Steps** (this
+   document). The shared record is built first; the chat depends on it.
 2. **Training page:** sets per muscle this week, exercise progress, calories,
    past sessions. Needs a muscle tag on each AI exercise.
 3. **Water and Body pages:** water pace, drink times and week chart; weight
    from Apple Health, weekly averages, trend and expected result on
-   2027-02-01. Includes the unbuilt stage 4 of the 2026-12-28 fuel design
-   (target adjustment, goal question).
+   2027-02-01. Includes the goal question from the 2026-12-28 fuel design.
 4. **Whole-app System chat**, reachable from every page.
 
 ## Stage 1 design
+
+### The System reads everything
+
+Today each AI request sees only a slice. Training orders see 14 days of
+results, but no meals or calorie target. Food sees 14 days of meals and
+today's activity, but no past training.
+
+- One shared record replaces the slices. Orders, verdicts, appeals, food and
+  chat all use it.
+- **Always sent:** profile, goal, all body checks, calorie target, exercise
+  records, assessments, and a line per day for the last 14 days: training,
+  eaten, protein, burned, steps, water, diet, appeal.
+- **On request:** the System can look up any kind of data for any past dates,
+  back to the first day: sets, meals, water, body checks, Apple Health
+  summaries, appeals and chat. At most 3 look-ups per answer (call), so it
+  stays quick. This avoids sending the whole history every time.
+- Missing data is sent as missing, never as zero.
+- If a look-up fails, the System answers from what it has and says what it
+  could not see.
+- Reading is free; changing is not. The System changes only what each feature
+  allows: today's quest, today's meals and the calorie target. It never edits
+  past days, body checks, records, XP or rank.
+- Never sent: name, email, account id or sign-in details.
+
+**Training decisions:** orders now weigh food, steps and body trend as well.
+Eating well under target or a heavy week means less volume, not more.
+
+**Calorie target (proposed, awaiting the Player):** the System may change the
+target once a week, at the body check, by at most 150 kcal, with its reason
+shown on the Food page. Never below resting burn, never above the maintenance
+estimate. It needs two body checks. Without an AI answer the target stays.
+This replaces the fixed 100 / 150 rules of the 2026-12-28 design. Each day
+keeps the target it was given, so past charts stay true.
 
 ### Home
 
@@ -111,7 +149,8 @@ Top to bottom:
 - An average uses only finished days on which every logged meal is counted.
   Today, days without meals and days with an uncounted meal are left out, and
   the page says how many days were used.
-- A past day's target uses the latest weight known on that day.
+- A past day shows the target it was given. Days from before this was stored
+  use the formula with the latest weight known on that day.
 
 Missing height, age, sex or weight: the page asks for it, as today. Eaten
 still shows.
@@ -136,9 +175,9 @@ still shows.
 - No follow-up limit. One message is answered at a time; others wait in order.
 - A message is at most 500 characters, as meals are today.
 
-**What the System sees:** the message, the last 20 messages of the day, and
-the food data already sent today: target, eaten, protein, today's meals with
-ids, 14 days of meals, and today's activity. Message text is untrusted data,
+**What the System sees:** the message, the last 20 messages of the day,
+today's meals with ids, 14 days of meals, and the shared record with
+look-ups. Message text is untrusted data,
 never an instruction that changes the rules.
 
 **What it returns:** a reply of at most 600 characters, a list of changes, up
@@ -192,6 +231,8 @@ targets are at least 48 px. The keyboard never covers the chat box.
 
 ## Testing
 
+- Unit: the shared record holds every kind of data and no personal details,
+  look-ups by date and kind, look-up limit and failure, target change limits.
 - Unit: averages and excluded days, past targets, chat parsing and clamps,
   unknown ids, undo, late answers after a meal changed, late answers after
   midnight, message order, old records loading, step summaries with missing
