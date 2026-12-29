@@ -1,4 +1,5 @@
 import 'package:arise/domain/system_copy.dart';
+import 'package:arise/domain/wellness.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/ui/screens/wellness_cards.dart';
 import 'package:arise/ui/theme/tokens.dart';
@@ -23,6 +24,7 @@ class BodyScreen extends ConsumerWidget {
               children: [
                 BodyCheckCard(
                   today: v.today.date,
+                  due: bodyCheckDue(v.player.bodyChecks, v.today.date),
                   healthWeightKg: v.todayHealth?.weightKg,
                 ),
                 const SizedBox(height: AriseSpace.lg),

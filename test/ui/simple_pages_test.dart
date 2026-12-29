@@ -54,6 +54,12 @@ void main() {
     expect(find.textContaining('69.4 kg'), findsOneWidget);
   });
 
+  testWidgets('body: says the check is due only when it is', (tester) async {
+    await pumpPage(tester, const BodyScreen(), lib: lib);
+    expect(find.textContaining('due'), findsNothing);
+    expect(find.text(SystemCopy.bodyCheckNotDue), findsOneWidget);
+  });
+
   testWidgets('appeal: a reply, then one follow-up', (tester) async {
     await pumpPage(
       tester,

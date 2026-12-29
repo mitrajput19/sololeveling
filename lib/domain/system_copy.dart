@@ -379,6 +379,8 @@ class SystemCopy {
   static String proteinTarget(int g) => 'Protein target: $g g';
   static const proteinUnknown = 'Log a body check to set your protein target.';
   static const bodyCheckTitle = '[BODY CHECK]';
+  static const bodyCheckNotDue =
+      'Once a week is enough. Waist at the navel, then weight.';
   static const bodyCheckBody =
       'Weekly measurement due. Waist at the navel, then weight.';
   static const bodyCheckButton = 'Record';

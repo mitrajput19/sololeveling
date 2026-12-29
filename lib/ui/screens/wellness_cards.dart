@@ -12,8 +12,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class BodyCheckCard extends ConsumerWidget {
-  const BodyCheckCard({super.key, required this.today, this.healthWeightKg});
+  const BodyCheckCard({
+    super.key,
+    required this.today,
+    required this.due,
+    this.healthWeightKg,
+  });
   final LocalDate today;
+
+  /// A week has passed since the last check.
+  final bool due;
 
   /// Today's Apple Health body mass, pre-filled in the form.
   final double? healthWeightKg;
@@ -27,7 +35,10 @@ class BodyCheckCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(SystemCopy.bodyCheckBody, style: t.bodyMedium),
+          Text(
+            due ? SystemCopy.bodyCheckBody : SystemCopy.bodyCheckNotDue,
+            style: t.bodyMedium,
+          ),
           const SizedBox(height: AriseSpace.xs),
           Text(
             SystemCopy.daysToGoal(left),
