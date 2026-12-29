@@ -201,6 +201,115 @@ void main() {
     expect(repo.days[pageToday.addDays(-1)]!.chat, isEmpty);
   });
 
+  testWidgets('a late answer to yesterday is shown, with its day', (t) async {
+    final repo = await pumpPage(
+      t,
+      const FoodScreen(),
+      lib: lib,
+      brain: _Brain(logged),
+      past: [
+        DayRecord(
+          date: pageToday.addDays(-1),
+          timeZone: 'IST',
+          outcome: DayOutcome.cleared,
+          chat: [
+            ChatMessage(
+              id: 'answered',
+              fromPlayer: true,
+              text: 'long ago',
+              at: pageNow.subtract(const Duration(days: 1)),
+            ),
+            ChatMessage(
+              id: 'then',
+              fromPlayer: false,
+              text: 'answered in time',
+              at: pageNow.subtract(const Duration(days: 1)),
+            ),
+            ChatMessage(
+              id: 'old',
+              fromPlayer: true,
+              text: 'late kheer',
+              at: pageNow.subtract(const Duration(days: 1)),
+              pending: true,
+            ),
+          ],
+        ),
+      ],
+    );
+    expect(repo.days[pageToday.addDays(-1)]!.meals, hasLength(1));
+    expect(find.text('late kheer'), findsOneWidget);
+    expect(find.text('Paneer or dal at dinner.'), findsOneWidget);
+    expect(find.text(SystemCopy.chatLogged), findsOneWidget);
+    expect(
+      find.text(SystemCopy.chatForDay(pageToday.addDays(-1))),
+      findsOneWidget,
+    );
+    expect(find.text(SystemCopy.undo), findsNothing);
+    expect(find.text('answered in time'), findsNothing);
+    expect(find.text('long ago'), findsNothing);
+  });
+
+  testWidgets('I ate this logs once; Undo offers it again', (tester) async {
+    final repo = await pumpPage(
+      tester,
+      const FoodScreen(),
+      lib: lib,
+      brain: _Brain(
+        const ChatReply(
+          text: 'Eat.',
+          options: [
+            MealOption(text: 'Dal rice', kcal: 500, proteinG: 20, why: ''),
+          ],
+        ),
+      ),
+    );
+    await send(tester, 'what next');
+    await tester.tap(find.text(SystemCopy.chatAte));
+    await tester.tap(find.text(SystemCopy.chatAte));
+    await tester.pumpAndSettle();
+    expect(repo.days[pageToday]!.meals, hasLength(1));
+    expect(find.text(SystemCopy.chatAte), findsNothing);
+    await tapOn(tester, find.text(SystemCopy.undo));
+    expect(find.text(SystemCopy.chatAte), findsOneWidget);
+  });
+
+  testWidgets('small phone, three times the text, long draft: it fits', (
+    t,
+  ) async {
+    for (final p in [
+      PlayerState.fromJson(pagePlayer().toJson()..remove('profile')),
+      pagePlayer().copyWith(
+        targetSuggestion: const TargetSuggestion(
+          from: 1750,
+          kcal: 1900,
+          reason: 'Losing too fast.',
+          date: LocalDate(2026, 12, 28),
+        ),
+      ),
+    ]) {
+      await t.pumpWidget(const SizedBox());
+      await pumpPage(
+        t,
+        const FoodScreen(),
+        lib: lib,
+        brain: _Brain(null),
+        player: p,
+        size: const Size(320, 568),
+        textScale: 3,
+      );
+      await t.enterText(
+        find.byKey(const Key('chatField')),
+        'Tiffin with 3 rotis, bhindi bhaji, rice and dal ' * 4,
+      );
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(
+        t.getRect(find.byKey(const Key('chatField'))).bottom,
+        lessThanOrEqualTo(568),
+      );
+    }
+  });
+
   testWidgets('unsent words survive a look at Details', (t) async {
     await pumpPage(t, const FoodScreen(), lib: lib, brain: _Brain(null));
     await t.enterText(find.byKey(const Key('chatField')), 'half a tha');

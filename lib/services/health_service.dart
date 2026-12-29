@@ -26,14 +26,20 @@ class HealthDay {
 
   int get workoutMinutes => workouts.fold(0, (a, w) => a + w.minutes);
 
-  /// Summary numbers only, for the AI context.
+  /// Whether anything about movement was recorded.
+  bool get moved => steps > 0 || activeKcal > 0 || workouts.isNotEmpty;
+
+  /// Summary numbers only, for the AI context. Health does not tell "none"
+  /// from "not recorded", so a zero is left out.
   Map<String, dynamic> toJson() => {
-    'steps': steps,
-    'distanceKm': double.parse(distanceKm.toStringAsFixed(1)),
-    'activeKcal': activeKcal,
-    'workouts': [
-      for (final w in workouts) {'type': w.type, 'minutes': w.minutes},
-    ],
+    if (steps > 0) 'steps': steps,
+    if (distanceKm > 0)
+      'distanceKm': double.parse(distanceKm.toStringAsFixed(1)),
+    if (activeKcal > 0) 'activeKcal': activeKcal,
+    if (workouts.isNotEmpty)
+      'workouts': [
+        for (final w in workouts) {'type': w.type, 'minutes': w.minutes},
+      ],
     if (weightKg != null) 'weightKg': weightKg,
   };
 }

@@ -1,4 +1,6 @@
+import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/chat.dart';
+import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
@@ -23,13 +25,16 @@ class FoodChat extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final today = view.today.date;
-    final messages = [
-      // An older message still waiting holds up the ones after it, so it has
-      // to be visible to be retried or deleted.
-      for (var i = mealRetryDays; i > 0; i--)
-        ...?view.days[today.addDays(-i)]?.chat.where((m) => m.pending),
-      ...view.today.chat,
-    ];
+    final older = <String, LocalDate>{};
+    final messages = <ChatMessage>[];
+    for (var i = mealRetryDays; i > 0; i--) {
+      final d = today.addDays(-i);
+      for (final m in _stillOpen(view.days[d], today)) {
+        messages.add(m);
+        older[m.id] = d;
+      }
+    }
+    messages.addAll(view.today.chat);
     final newest = messages.lastOrNull;
     return LayoutBuilder(
       builder: (context, box) => Column(
@@ -56,7 +61,11 @@ class FoodChat extends ConsumerWidget {
                         key: ValueKey(m.id),
                         padding: const EdgeInsets.only(top: AriseSpace.md),
                         child: m.fromPlayer
-                            ? _PlayerMessage(message: m, view: view)
+                            ? _PlayerMessage(
+                                message: m,
+                                view: view,
+                                day: older[m.id],
+                              )
                             : Semantics(
                                 container: true,
                                 liveRegion: m.id == newest!.id,
@@ -66,12 +75,29 @@ class FoodChat extends ConsumerWidget {
                     },
                   ),
           ),
-          if (box.maxHeight >= _roomForQuick) _Quick(view: view),
+          if (box.maxHeight >=
+              _roomForQuick * MediaQuery.textScalerOf(context).scale(1))
+            _Quick(view: view),
           _Composer(draft: draft),
         ],
       ),
     );
   }
+}
+
+/// What of an earlier [day] still matters today: messages waiting for an
+/// answer (they hold up the ones after them), and those answered only today,
+/// so a meal is never logged unseen.
+List<ChatMessage> _stillOpen(DayRecord? day, LocalDate today) {
+  final chat = day?.chat ?? const <ChatMessage>[];
+  bool late(ChatMessage m) => !m.fromPlayer && gameDay(m.at) == today;
+  return [
+    for (final (i, m) in chat.indexed)
+      if (m.pending ||
+          late(m) ||
+          (m.fromPlayer && i + 1 < chat.length && late(chat[i + 1])))
+        m,
+  ];
 }
 
 class _Bubble extends StatelessWidget {
@@ -102,9 +128,12 @@ class _Bubble extends StatelessWidget {
 }
 
 class _PlayerMessage extends ConsumerWidget {
-  const _PlayerMessage({required this.message, required this.view});
+  const _PlayerMessage({required this.message, required this.view, this.day});
   final ChatMessage message;
   final GameView view;
+
+  /// Set when it was sent on an earlier day.
+  final LocalDate? day;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -118,6 +147,12 @@ class _PlayerMessage extends ConsumerWidget {
           fromPlayer: true,
           child: Text(message.text, style: t.bodyLarge),
         ),
+        if (day != null)
+          Text(
+            SystemCopy.chatForDay(day!),
+            textAlign: TextAlign.end,
+            style: t.bodyMedium?.copyWith(color: AriseColors.textSecondary),
+          ),
         if (message.pending)
           Wrap(
             alignment: WrapAlignment.end,
@@ -189,10 +224,7 @@ class _SystemReply extends ConsumerWidget {
               Text(SystemCopy.optionNumbers(o.kcal, o.proteinG), style: muted),
               if (o.why.isNotEmpty) Text(o.why, style: muted),
               _gap,
-              OutlinedButton(
-                onPressed: () => runAction(context, () => ctl.logOption(o)),
-                child: const Text(SystemCopy.chatAte),
-              ),
+              _AteButton(option: o, view: view),
             ],
           ),
         ],
@@ -210,6 +242,43 @@ class _SystemReply extends ConsumerWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Logs an option once; offered again when that meal is undone or deleted.
+class _AteButton extends ConsumerStatefulWidget {
+  const _AteButton({required this.option, required this.view});
+  final MealOption option;
+  final GameView view;
+
+  @override
+  ConsumerState<_AteButton> createState() => _AteButtonState();
+}
+
+class _AteButtonState extends ConsumerState<_AteButton> {
+  bool _saving = false;
+
+  bool _eaten(GameView v) => v.today.meals.any(
+    (m) => m.text == widget.option.text && m.estimate == widget.option.estimate,
+  );
+
+  Future<void> _log() async {
+    // Read now: a second tap can come before the button is redrawn.
+    final now = ref.read(gameControllerProvider).value ?? widget.view;
+    if (_saving || _eaten(now)) return;
+    setState(() => _saving = true);
+    final ctl = ref.read(gameControllerProvider.notifier);
+    await runAction(context, () => ctl.logOption(widget.option));
+    if (mounted) setState(() => _saving = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final eaten = _eaten(widget.view);
+    return OutlinedButton(
+      onPressed: eaten || _saving ? null : _log,
+      child: Text(eaten ? SystemCopy.chatAteDone : SystemCopy.chatAte),
     );
   }
 }
@@ -358,7 +427,11 @@ class _ComposerState extends ConsumerState<_Composer> {
             key: const Key('chatField'),
             controller: widget.draft,
             minLines: 1,
-            maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.4 ? 2 : 4,
+            maxLines: switch (MediaQuery.textScalerOf(context).scale(1)) {
+              > 2.2 => 1,
+              > 1.4 => 2,
+              _ => 4,
+            },
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
               hintText: SystemCopy.chatHint,

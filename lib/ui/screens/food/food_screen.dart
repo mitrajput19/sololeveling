@@ -48,7 +48,11 @@ class _FoodScreenState extends ConsumerState<FoodScreen> {
                   ),
                   child: Text(
                     foodLine(v),
-                    maxLines: typing ? 1 : 2,
+                    maxLines:
+                        typing ||
+                            MediaQuery.textScalerOf(context).scale(1) > 2.2
+                        ? 1
+                        : 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
@@ -97,7 +101,11 @@ class _FoodScreenState extends ConsumerState<FoodScreen> {
       onPressed: () => _show(details: true),
       icon: const Icon(Icons.chevron_right, color: AriseColors.gold),
       iconAlignment: IconAlignment.end,
-      label: Text(text),
+      label: Text(
+        text,
+        maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.4 ? 1 : 2,
+        overflow: TextOverflow.ellipsis,
+      ),
     );
     return LayoutBuilder(
       builder: (context, box) {

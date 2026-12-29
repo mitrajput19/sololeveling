@@ -1,7 +1,9 @@
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
+import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/rollover.dart';
+import 'package:arise/domain/wellness.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -30,6 +32,22 @@ void main() {
   Map<LocalDate, DayRecord> recs(List<DayRecord> l) => {
     for (final r in l) r.date: r,
   };
+
+  test('a day never opened keeps the accepted calorie target', () {
+    final p = player(lastClosed: today.addDays(-2)).copyWith(
+      profile: const BodyProfile(heightCm: 172.7, age: 25, sex: Sex.male),
+      bodyChecks: [
+        BodyCheck(date: today.addDays(-9), waistCm: 94, weightKg: 70.5),
+      ],
+    );
+    int? closed(PlayerState p) => rollover(
+      player: p,
+      days: const {},
+      today: today,
+    ).closedDays.single.targetKcal;
+    expect(closed(p.copyWith(acceptedKcal: 1900)), 1900);
+    expect(closed(p), isNull);
+  });
 
   test('no gap -> unchanged', () {
     final p = player(lastClosed: today.addDays(-1));

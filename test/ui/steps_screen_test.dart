@@ -63,6 +63,16 @@ void main() {
     expect(find.textContaining('From your steps'), findsNothing);
   });
 
+  testWidgets('without Apple calories the estimate stands alone', (t) async {
+    await pumpPage(
+      t,
+      const StepsScreen(),
+      lib: lib,
+      health: health(const HealthDay(steps: 6200)),
+    );
+    expect(find.text('From your steps, about 162 kcal.'), findsOneWidget);
+  });
+
   testWidgets('a minutes quest has its own row', (tester) async {
     await pumpPage(
       tester,

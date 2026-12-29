@@ -32,6 +32,23 @@ void main() {
   DayRecord day(LocalDate d, [List<Meal> meals = const []]) =>
       DayRecord(date: d, timeZone: 'IST', meals: meals);
 
+  test('Health numbers that were not recorded are left out, never 0', () {
+    expect(const HealthDay().toJson(), isEmpty);
+    expect(const HealthDay(steps: 4000).toJson(), {'steps': 4000});
+    final d = today.addDays(-1);
+    final line = dayLine(d, null, player: player, health: const HealthDay());
+    expect(line.containsKey('burnedKcal'), isFalse);
+    final looked = lookupResult(
+      RecordLookup(RecordKind.health, d, today),
+      const {},
+      player,
+      health: {d: const HealthDay(), today: const HealthDay(steps: 900)},
+    );
+    expect(looked['data'], [
+      {'date': today.toKey(), 'steps': 900},
+    ]);
+  });
+
   test('day line leaves out what is unknown', () {
     final yesterday = today.addDays(-1);
     final empty = dayLine(yesterday, day(yesterday), player: player);

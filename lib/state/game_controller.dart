@@ -154,6 +154,12 @@ class GameController extends AsyncNotifier<GameView> {
     _events.clear();
     _health = null;
     _pastHealth.clear();
+    // Calls made for the previous user no longer hold up this one.
+    _consulting = null;
+    _lastConsult = null;
+    _chatRun++;
+    _chatRunning = false;
+    _answering = null;
     await _load();
     _consultLater();
     unawaited(retryMeals());
@@ -699,8 +705,9 @@ class GameController extends AsyncNotifier<GameView> {
         'today': today.toJson(),
         'last7': [
           for (var i = 7; i >= 1; i--)
-            if (_pastHealth[date.addDays(-i)] case final h?)
-              {'date': date.addDays(-i).toKey(), ...h.toJson()},
+            if (_pastHealth[date.addDays(-i)]?.toJson() case final h?
+                when h.isNotEmpty)
+              {'date': date.addDays(-i).toKey(), ...h},
         ],
       },
     };
@@ -763,17 +770,27 @@ class GameController extends AsyncNotifier<GameView> {
     ];
   }
 
-  /// Asks for a verdict on the quest just finished on [date].
+  /// Asks for a verdict on the quest just finished on [date]. Runs outside the
+  /// action queue while the AI thinks, so the Player can keep logging.
   Future<void> _judge(LocalDate date, QuestPlan quest) async {
+    final brain = ref.read(systemBrainProvider);
+    if (!brain.enabled) return;
+    final repo = _repo;
     await _warmHealth();
-    final v = await ref
-        .read(systemBrainProvider)
-        .verdict(await _context(quest));
-    if (v == null || _today.date != date) return;
-    final d = (_today.directive ?? const SystemDirective()).withVerdict(v);
-    await _saveToday(_today.copyWith(directive: d));
-    _events.add('verdict');
-    _emit();
+    if (!ref.mounted || !identical(_repo, repo)) return;
+    final ctx = await _serial(
+      () async => _today.date == date ? await _context(quest) : null,
+    );
+    if (ctx == null) return;
+    final v = await brain.verdict(ctx);
+    if (v == null || !ref.mounted || !identical(_repo, repo)) return;
+    await _serial(() async {
+      if (_today.date != date) return;
+      final d = (_today.directive ?? const SystemDirective()).withVerdict(v);
+      await _saveToday(_today.copyWith(directive: d));
+      _events.add('verdict');
+      _emit();
+    });
   }
 
   // ------------------------------------------------------------ plan logic
@@ -1173,7 +1190,7 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
     final judgedDate = _today.date;
     unawaited(
-      _serial(() => _judge(judgedDate, quest)).catchError((Object e) {
+      _judge(judgedDate, quest).catchError((Object e) {
         debugPrint('System verdict failed: $e');
       }),
     );
@@ -1955,6 +1972,9 @@ class GameController extends AsyncNotifier<GameView> {
   String? _answering;
   bool _chatRunning = false, _chatAgain = false;
 
+  /// Changes with every rebuild, so an older answer loop stops.
+  int _chatRun = 0;
+
   /// Saves the Player's message at once; the answer follows in the background.
   Future<void> sendChat(String text) async {
     final t = text.trim();
@@ -2091,21 +2111,24 @@ class GameController extends AsyncNotifier<GameView> {
     _chatAgain = true;
     if (_chatRunning) return;
     _chatRunning = true;
+    final run = _chatRun;
     try {
       await future;
       if (!ref.read(systemBrainProvider).enabled) return;
-      while (_chatAgain) {
+      while (_chatAgain && run == _chatRun) {
         _chatAgain = false;
-        while (_nextChat() != null) {
+        while (run == _chatRun && _nextChat() != null) {
           if (!await _answerNext()) return;
         }
       }
     } catch (e) {
       debugPrint('Chat failed: $e');
     } finally {
-      _chatRunning = false;
-      _answering = null;
-      if (ref.mounted) _emit();
+      if (run == _chatRun) {
+        _chatRunning = false;
+        _answering = null;
+        if (ref.mounted) _emit();
+      }
     }
   }
 
@@ -2129,8 +2152,10 @@ class GameController extends AsyncNotifier<GameView> {
     if (r == null || !ref.mounted || !identical(_repo, repo)) return false;
     await _serial(() async {
       final day = _record(date);
-      // Deleted meanwhile: drop the late answer.
-      if (day == null || !day.chat.any((m) => m.id == msg.id)) return;
+      // Deleted or answered meanwhile: drop the late answer.
+      if (day == null || !day.chat.any((m) => m.id == msg.id && m.pending)) {
+        return;
+      }
       final done = applyActions(
         day.meals,
         r.actions,

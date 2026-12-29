@@ -31,7 +31,7 @@ Map<String, dynamic> dayLine(
     d.awakeningQuest,
     d.extraQuest,
   ].any((q) => loggedKcal(q, weightKg: weight) > 0);
-  final burn = health == null && !worked
+  final burn = !(health?.moved ?? false) && !worked
       ? null
       : dayBurn(d, profile: player.profile, weightKg: weight, health: health);
   final target = targetOn(player, d);
@@ -248,7 +248,9 @@ Map<String, dynamic> lookupResult(
       _ => [
         for (final e
             in health.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
-          if (inside(e.key)) {'date': e.key.toKey(), ...e.value.toJson()},
+          if (inside(e.key))
+            if (e.value.toJson() case final h when h.isNotEmpty)
+              {'date': e.key.toKey(), ...h},
       ],
     };
   }

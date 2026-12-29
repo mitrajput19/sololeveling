@@ -186,7 +186,10 @@ class _Calories extends StatelessWidget {
           if (weight != null && health.steps > 0) ...[
             const SizedBox(height: AriseSpace.md),
             Text(
-              SystemCopy.stepsEstimate(stepKcal(health.steps, weight)),
+              SystemCopy.stepsEstimate(
+                stepKcal(health.steps, weight),
+                inApple: health.activeKcal > 0,
+              ),
               style: t.bodyLarge,
             ),
           ],

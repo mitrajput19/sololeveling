@@ -324,6 +324,7 @@ class SystemCopy {
   static const chatRetry = 'Retry';
   static const chatDelete = 'Delete';
   static const chatAte = 'I ate this';
+  static const chatAteDone = 'Eaten';
   static const chatLogged = 'Logged';
   static const chatCorrected = 'Corrected';
   static const chatDeleted = 'Removed';
@@ -331,6 +332,8 @@ class SystemCopy {
   static String optionNumbers(int kcal, int protein) =>
       '${_n(kcal)} kcal, $protein g protein';
   static String recentMeal(String text, int kcal) => '$text, ${_n(kcal)} kcal';
+  static String chatForDay(LocalDate d) =>
+      'Sent ${shortDate(d)}. Counts for that day.';
   static const chatNothingChanged =
       'I could not make that change. Nothing was logged.';
   static const chatPartly =
@@ -432,9 +435,9 @@ class SystemCopy {
   static const stepsAppleNote =
       'Active calories from Apple Health. They cover all movement, workouts '
       'included.';
-  static String stepsEstimate(int kcal) =>
-      'From your steps, about ${_n(kcal)} kcal. Already part of the number '
-      'above, not extra.';
+  static String stepsEstimate(int kcal, {required bool inApple}) =>
+      'From your steps, about ${_n(kcal)} kcal.'
+      '${inApple ? ' Already part of the number above, not extra.' : ''}';
   static String stepsAverage(int n) => 'Average ${_n(n)} steps a day';
   static String activeAverage(int n) => 'Average ${_n(n)} kcal a day, active';
   static String stepsBest(LocalDate d, int n) =>

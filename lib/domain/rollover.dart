@@ -1,4 +1,5 @@
 import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/calorie_target.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/progression.dart';
 
@@ -68,6 +69,10 @@ RolloverResult rollover({
       closed.add(
         (rec ?? DayRecord(date: d, timeZone: fallbackTz)).copyWith(
           outcome: DayOutcome.missed,
+          // An accepted target also held on a day the app was not opened.
+          targetKcal:
+              rec?.targetKcal ??
+              (player.acceptedKcal == null ? null : currentTarget(player, d)),
         ),
       );
       anyMiss = true;

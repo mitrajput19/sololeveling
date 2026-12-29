@@ -115,6 +115,44 @@ void main() {
     expect(repo.days[today], v.today);
   });
 
+  test('account switch while asking: the new account is answered', () async {
+    final other = MemoryRepository()
+      ..player = repo.player
+      ..days[today] = DayRecord(
+        date: today,
+        timeZone: 'IST',
+        chat: [
+          ChatMessage(
+            id: 'b',
+            fromPlayer: true,
+            text: 'from B',
+            at: clock.time,
+            pending: true,
+          ),
+        ],
+      );
+    await start();
+    await ctl().sendChat('from A');
+    await settle();
+    final first = brain.answers.single;
+    c.updateOverrides([
+      clockProvider.overrideWithValue(clock),
+      repositoryProvider.overrideWithValue(other),
+      libraryProvider.overrideWith((ref) async => lib),
+      systemBrainProvider.overrideWithValue(brain),
+    ]);
+    await view();
+    await settle();
+    expect((brain.contexts.last['chat'] as Map)['message'], 'from B');
+    first.complete(logs(700));
+    await settle();
+    expect((await view()).answeringChat, 'b');
+    await answer(const ChatReply(text: 'hello B'));
+    final v = await view();
+    expect(v.today.chat.last.text, 'hello B');
+    expect(v.today.meals, isEmpty);
+  });
+
   test('a question changes no meals', () async {
     await start();
     await ctl().sendChat('can I eat vada pav?');

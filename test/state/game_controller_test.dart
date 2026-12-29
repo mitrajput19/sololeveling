@@ -60,8 +60,14 @@ class FakeNotifier implements SystemNotifier {
 }
 
 class FakeBrain extends NoopSystemBrain {
-  FakeBrain(this.orders, {this.verdictText, this.appealReply, this.appealGate});
-  final Completer<void>? appealGate;
+  FakeBrain(
+    this.orders, {
+    this.verdictText,
+    this.verdictGate,
+    this.appealReply,
+    this.appealGate,
+  });
+  final Completer<void>? appealGate, verdictGate;
   final DailyOrders? orders;
   final AppealReply? appealReply;
   final appealContexts = <Map<String, dynamic>>[];
@@ -81,7 +87,10 @@ class FakeBrain extends NoopSystemBrain {
   }
 
   @override
-  Future<String?> verdict(Map<String, dynamic> c) async => verdictText;
+  Future<String?> verdict(Map<String, dynamic> c) async {
+    await verdictGate?.future;
+    return verdictText;
+  }
 
   @override
   Future<AppealReply?> appeal(
@@ -330,6 +339,34 @@ void main() {
       final before = (await view(c)).today.quest;
       await settle();
       expect((await view(c)).today.quest, before);
+    });
+
+    test('logging does not wait for the verdict', () async {
+      final gate = Completer<void>();
+      final c = make(
+        assessedRepo(),
+        FixedClock(day1),
+        null,
+        FakeBrain(
+          DailyOrders(directive: const SystemDirective(), quest: aiQuest),
+          verdictText: 'Seen.',
+          verdictGate: gate,
+        ),
+      );
+      await view(c);
+      await settle();
+      await ctl(c).startQuest(QuestKind.normal);
+      await logAll(c);
+      await ctl(c).finishQuest();
+      await settle();
+      await ctl(c)
+          .addWater(const WaterContainer('Glass', 300))
+          .timeout(const Duration(seconds: 1));
+      gate.complete();
+      await settle();
+      final v = await view(c);
+      expect(v.today.water, hasLength(1));
+      expect(v.today.directive!.verdict, 'Seen.');
     });
 
     test('verdict after finishing raises an event', () async {
