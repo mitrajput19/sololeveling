@@ -10,6 +10,7 @@ import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/wellness.dart';
+import 'package:arise/domain/system_record.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
@@ -23,7 +24,10 @@ class _FuelBrain extends NoopSystemBrain {
   @override
   bool get enabled => true;
   @override
-  Future<FuelReply?> fuel(Map<String, dynamic> context) {
+  Future<FuelReply?> fuel(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  }) {
     contexts.add(context);
     answers.add(Completer());
     return answers.last.future;

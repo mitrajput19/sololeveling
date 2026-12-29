@@ -187,6 +187,16 @@ still shows.
 - No follow-up limit. One message is answered at a time; others wait in order.
 - A message is at most 500 characters, as meals are today.
 
+**Better food suggestions (requested 2026-12-29).** Asked what to eat, the
+System gives 2 or 3 full meals, not vague tips:
+- built from foods the Player really logs, with at most one new idea
+- sized with portions to fit the calories left and close the protein gap
+- suited to the time of day and to today's training
+- each with its calories, protein and one short reason, and "I ate this", which
+  logs it with those numbers and has Undo (call)
+- not repeating what was already eaten or suggested today
+- if little is left, a small protein-first meal, never "skip it"
+
 **What the System sees:** the message, the last 20 messages of the day,
 today's meals with ids, 14 days of meals, and the shared record with
 look-ups. Message text is untrusted data,

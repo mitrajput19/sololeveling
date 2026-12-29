@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/models.dart';
+import 'package:arise/domain/system_record.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -20,6 +21,70 @@ String _reply(String text) => jsonEncode({
 });
 
 void main() {
+  group('look-ups', () {
+    final want = {
+      'lookups': [
+        {'kind': 'meals', 'from': '2026-06-01', 'to': '2026-06-02'},
+      ],
+      'outcome': 'denied',
+      'reply': 'Checking.',
+    };
+    final answer = {'outcome': 'excused', 'reply': 'Rest.'};
+    late List<String> bodies;
+    GeminiSystemBrain brain(List<Map<String, Object?>> replies) {
+      bodies = [];
+      return GeminiSystemBrain(
+        apiKey: 'k',
+        retryDelays: const [],
+        client: MockClient((req) async {
+          bodies.add(req.body);
+          return http.Response(_reply(jsonEncode(replies.removeAt(0))), 200);
+        }),
+      );
+    }
+
+    test('asked once, answered with the data', () async {
+      final asked = <RecordLookup>[];
+      final r = await brain([want, answer]).appeal(
+        const {},
+        lookup: (l) async {
+          asked.addAll(l);
+          return [
+            {'kind': 'meals', 'data': 'old poha'},
+          ];
+        },
+      );
+      expect(r!.reply, 'Rest.');
+      expect(asked.single.kind, RecordKind.meals);
+      expect(bodies, hasLength(2));
+      expect(bodies[1], contains('lookedUp'));
+      expect(bodies[1], contains('old poha'));
+    });
+
+    test('asking again is taken as the answer', () async {
+      final r = await brain([
+        want,
+        want,
+      ]).appeal(const {}, lookup: (_) async => const []);
+      expect(r!.reply, 'Checking.');
+      expect(bodies, hasLength(2));
+    });
+
+    test('a failed look-up is said to be unavailable', () async {
+      final r = await brain([
+        want,
+        answer,
+      ]).appeal(const {}, lookup: (_) async => throw Exception('offline'));
+      expect(r!.reply, 'Rest.');
+      expect(bodies[1], contains('unavailable'));
+    });
+
+    test('without a callback look-ups are not offered', () async {
+      await brain([answer]).appeal(const {});
+      expect(bodies.single, isNot(contains('lookups')));
+    });
+  });
+
   test('appeal: prompt forbids training through pain; reply parses', () async {
     late http.Request sent;
     final brain = GeminiSystemBrain(

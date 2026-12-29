@@ -13,6 +13,7 @@ import 'package:arise/ui/screens/events.dart';
 import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/system_copy.dart';
+import 'package:arise/domain/system_record.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/services/auth_service.dart';
 import 'package:arise/state/game_controller.dart';
@@ -781,9 +782,11 @@ class _AppealBrain extends NoopSystemBrain {
   @override
   bool get enabled => true;
   @override
-  Future<AppealReply?> appeal(Map<String, dynamic> c) async =>
-      const AppealReply(
-        outcome: AppealOutcome.denied,
-        reply: 'Rest. See a doctor if it persists.',
-      );
+  Future<AppealReply?> appeal(
+    Map<String, dynamic> c, {
+    SystemLookup? lookup,
+  }) async => const AppealReply(
+    outcome: AppealOutcome.denied,
+    reply: 'Rest. See a doctor if it persists.',
+  );
 }

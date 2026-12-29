@@ -8,6 +8,7 @@ import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
+import 'package:arise/domain/system_record.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/ui/screens/extra_quest_card.dart';
@@ -24,7 +25,10 @@ class _Brain extends NoopSystemBrain {
   @override
   bool get enabled => true;
   @override
-  Future<FuelReply?> fuel(Map<String, dynamic> context) async => kcal == null
+  Future<FuelReply?> fuel(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  }) async => kcal == null
       ? null
       : FuelReply(
           estimate: context.containsKey('meal')

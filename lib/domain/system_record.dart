@@ -1,0 +1,244 @@
+import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/burn.dart';
+import 'package:arise/domain/calorie_target.dart';
+import 'package:arise/domain/fuel.dart';
+import 'package:arise/domain/models.dart';
+import 'package:arise/domain/wellness.dart';
+import 'package:arise/services/health_service.dart' show HealthDay;
+
+/// Days in the summary every AI request carries, today included.
+const recordDays = 14;
+
+const maxLookups = 3;
+
+/// Longer ranges get one line per day instead of full detail.
+const _detailDays = 31;
+
+/// One day in short. What is unknown is left out, never 0.
+Map<String, dynamic> dayLine(
+  LocalDate date,
+  DayRecord? day, {
+  required PlayerState player,
+  HealthDay? health,
+  bool isToday = false,
+}) {
+  final d = day ?? DayRecord(date: date, timeZone: '');
+  final counted = d.meals.where((m) => m.counted).length;
+  final weight = weightOn(player.bodyChecks, date);
+  final worked = [
+    d.quest,
+    d.penaltyQuest,
+    d.awakeningQuest,
+    d.extraQuest,
+  ].any((q) => loggedKcal(q, weightKg: weight) > 0);
+  final burn = health == null && !worked
+      ? null
+      : dayBurn(d, profile: player.profile, weightKg: weight, health: health);
+  final target = targetOn(player, d);
+  return {
+    'date': date.toKey(),
+    'training': d.outcome?.name ?? (isToday ? 'open' : 'missed'),
+    if (counted > 0) 'eatenKcal': eatenKcal(d.meals),
+    if (counted > 0) 'proteinG': eatenProteinG(d.meals),
+    if (counted < d.meals.length) 'uncountedMeals': d.meals.length - counted,
+    'targetKcal': ?target,
+    if (burn != null) 'burnedKcal': burn.total,
+    if (health != null && health.steps > 0) 'steps': health.steps,
+    if (d.water.isNotEmpty) 'waterMl': waterTotalMl(d.water),
+    if (d.diet != null) 'diet': d.diet!.toJson(),
+    if (d.appeal != null) 'appeal': d.appeal!.outcome.name,
+  };
+}
+
+List<Map<String, dynamic>> _dayLines(
+  LocalDate from,
+  LocalDate to,
+  Map<LocalDate, DayRecord> days,
+  PlayerState player,
+  Map<LocalDate, HealthDay> health, {
+  LocalDate? today,
+}) {
+  final start = gameDay(player.createdAt);
+  return [
+    for (var d = from; d.compareTo(to) <= 0; d = d.addDays(1))
+      if (d.compareTo(start) >= 0 || days.containsKey(d))
+        dayLine(
+          d,
+          days[d],
+          player: player,
+          health: health[d],
+          isToday: d == today,
+        ),
+  ];
+}
+
+/// What every AI request sees: [base] plus food, body and a line per day.
+Map<String, dynamic> systemRecord({
+  required Map<String, dynamic> base,
+  required PlayerState player,
+  required Map<LocalDate, DayRecord> days,
+  required LocalDate today,
+  required Map<LocalDate, HealthDay> health,
+}) {
+  final target = currentTarget(player, today);
+  final weight = latestWeightKg(player.bodyChecks);
+  final profile = player.profile;
+  final suggestion = player.targetSuggestion;
+  return {
+    ...base,
+    if (profile != null) 'profile': profile.toJson(),
+    if (target != null && profile != null && weight != null)
+      'calorieTarget': {
+        'kcal': target,
+        'lowestKcal': kcalFloor(profile, weight),
+        'maintenanceKcal': maintenanceKcal(profile, weight),
+        if (suggestion != null && !suggestion.answered)
+          'waitingSuggestion': {
+            'kcal': suggestion.kcal,
+            'reason': suggestion.reason,
+          },
+      },
+    'bodyChecks': [for (final b in player.bodyChecks) b.toJson()],
+    'daily': _dayLines(
+      today.addDays(1 - recordDays),
+      today,
+      days,
+      player,
+      health,
+      today: today,
+    ),
+  };
+}
+
+/// What the System can ask for from any past date.
+enum RecordKind { training, meals, water, bodyChecks, health, appeals }
+
+class RecordLookup {
+  const RecordLookup(this.kind, this.from, this.to);
+  final RecordKind kind;
+  final LocalDate from, to;
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind.name,
+    'from': from.toKey(),
+    'to': to.toKey(),
+  };
+}
+
+/// Answers look-ups; an entry may hold `error` instead of `data`.
+typedef SystemLookup =
+    Future<List<Map<String, dynamic>>> Function(List<RecordLookup> wanted);
+
+LocalDate? _date(Object? v) {
+  if (v is! String) return null;
+  try {
+    return LocalDate.parse(v);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Reads the AI's (untrusted) look-up requests.
+List<RecordLookup> parseLookups(Object? raw) {
+  if (raw is! List) return const [];
+  final out = <RecordLookup>[];
+  for (final r in raw) {
+    if (out.length == maxLookups) break;
+    if (r is! Map) continue;
+    final kind = RecordKind.values
+        .where((k) => k.name == r['kind'])
+        .firstOrNull;
+    final a = _date(r['from']), b = _date(r['to']);
+    if (kind == null || a == null || b == null) continue;
+    out.add(
+      a.compareTo(b) <= 0 ? RecordLookup(kind, a, b) : RecordLookup(kind, b, a),
+    );
+  }
+  return out;
+}
+
+List<Map<String, dynamic>> _sets(QuestPlan? q) => [
+  for (final s in q?.sets ?? const <ExerciseSet>[])
+    {
+      'name': s.name ?? s.exerciseId,
+      'target': s.targetReps ?? s.targetSeconds,
+      if (s.done) 'logged': s.loggedReps ?? s.loggedSeconds,
+      'unit': s.targetSeconds != null && s.targetReps == null
+          ? 'seconds'
+          : 'reps',
+    },
+];
+
+Map<String, dynamic> lookupResult(
+  RecordLookup l,
+  Map<LocalDate, DayRecord> days,
+  PlayerState player, {
+  Map<LocalDate, HealthDay> health = const {},
+  LocalDate? today,
+}) {
+  bool inside(LocalDate d) =>
+      d.compareTo(l.from) >= 0 && d.compareTo(l.to) <= 0;
+  final range = [
+    for (final d in days.values)
+      if (inside(d.date)) d,
+  ]..sort((a, b) => a.date.compareTo(b.date));
+  final List<Map<String, dynamic>> data;
+  if (l.kind == RecordKind.bodyChecks) {
+    data = [
+      for (final b in player.bodyChecks)
+        if (inside(b.date)) b.toJson(),
+    ];
+  } else if (l.kind == RecordKind.appeals) {
+    data = [
+      for (final d in range)
+        if (d.appeal != null) {'date': d.date.toKey(), ...d.appeal!.toJson()},
+    ];
+  } else if (l.from.daysUntil(l.to) > _detailDays) {
+    data = _dayLines(l.from, l.to, days, player, health, today: today);
+  } else {
+    data = switch (l.kind) {
+      RecordKind.training => [
+        for (final d in range)
+          {
+            'date': d.date.toKey(),
+            'result': d.outcome?.name ?? (d.date == today ? 'open' : 'missed'),
+            'sets': _sets(d.quest),
+            if (d.penaltyQuest != null) 'penaltySets': _sets(d.penaltyQuest),
+            if (d.extraQuest != null) 'extraSets': _sets(d.extraQuest),
+          },
+      ],
+      RecordKind.meals => [
+        for (final d in range)
+          if (d.meals.isNotEmpty)
+            {
+              'date': d.date.toKey(),
+              'targetKcal': ?targetOn(player, d),
+              'meals': [
+                for (final m in d.meals)
+                  {
+                    'text': m.text,
+                    'at': m.at.toIso8601String(),
+                    if (m.estimate != null) 'kcal': m.estimate!.kcal,
+                    if (m.estimate != null) 'proteinG': m.estimate!.proteinG,
+                  },
+              ],
+            },
+      ],
+      RecordKind.water => [
+        for (final d in range)
+          if (d.water.isNotEmpty)
+            {
+              'date': d.date.toKey(),
+              'totalMl': waterTotalMl(d.water),
+              'drinks': [for (final w in d.water) w.toJson()],
+            },
+      ],
+      _ => [
+        for (final e
+            in health.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
+          if (inside(e.key)) {'date': e.key.toKey(), ...e.value.toJson()},
+      ],
+    };
+  }
+  return {...l.toJson(), 'data': data};
+}

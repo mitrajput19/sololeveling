@@ -92,6 +92,10 @@ List<ExerciseBurn> exerciseBurns(
   ];
 }
 
+/// Calories the steps alone burn above rest.
+int stepKcal(int steps, double weightKg) =>
+    (steps * _stepKcalPerKg * weightKg).round();
+
 /// A whole day's burn: everyday living, logged work and steps.
 class DayBurn {
   const DayBurn({
@@ -112,7 +116,7 @@ DayBurn? dayBurn(
   if (profile == null || weightKg == null) return null;
   final resting = restingKcal(profile, weightKg);
   final stepCount = health?.steps ?? 0;
-  final steps = (stepCount * _stepKcalPerKg * weightKg).round();
+  final steps = stepKcal(stepCount, weightKg);
   var workout = 0;
   for (final q in [
     day.quest,

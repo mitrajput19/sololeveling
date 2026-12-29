@@ -19,9 +19,11 @@ import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/day_paths.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/system_directive.dart';
+import 'package:arise/domain/system_record.dart';
 import 'package:arise/services/health_service.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/state/settings.dart';
+import 'package:arise/state/health_range.dart';
 import 'package:arise/state/providers.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -143,6 +145,7 @@ class GameController extends AsyncNotifier<GameView> {
     // A user switch must never surface the previous user's events.
     _events.clear();
     _health = null;
+    _pastHealth.clear();
     await _load();
     _consultLater();
     unawaited(retryMeals());
@@ -379,13 +382,13 @@ class GameController extends AsyncNotifier<GameView> {
   static const _consultCooldown = Duration(minutes: 10);
 
   void _consultLater({bool force = false}) => unawaited(
-    _serial(() => _consult(force: force)).catchError((Object e) {
+    _consult(force: force).catchError((Object e) {
       debugPrint('System consult failed: $e');
     }),
   );
 
   /// Manual "ask the System again" from the waiting card.
-  Future<void> retrySystem() => _serial(() => _consult(force: true));
+  Future<void> retrySystem() => _consult(force: true);
 
   /// True while today's main quest waits for the AI System (until 20:30;
   /// after that the stored rule-based quest takes over).
@@ -401,7 +404,26 @@ class GameController extends AsyncNotifier<GameView> {
   /// Asks the AI System for today's orders.
   /// Repeats on resume, at most every 10 minutes, until it answers or the
   /// 20:30 cutoff passes. The stored rule-based quest is the fallback.
+  /// Runs outside the action queue while the AI thinks, so the Player can
+  /// keep logging; one at a time.
   Future<void> _consult({bool force = false}) async {
+    final running = _consulting;
+    if (running != null) {
+      await running;
+      if (!force) return;
+    }
+    final run = _askOrders(force: force);
+    _consulting = run;
+    try {
+      await run;
+    } finally {
+      if (identical(_consulting, run)) _consulting = null;
+    }
+  }
+
+  Future<void>? _consulting;
+
+  Future<void> _askOrders({required bool force}) async {
     await future;
     final brain = ref.read(systemBrainProvider);
     if (!brain.enabled) return;
@@ -414,9 +436,21 @@ class GameController extends AsyncNotifier<GameView> {
     _lastConsult = now;
     if (_today.directive != null || pastAiCutoff(now)) return;
 
-    final date = _today.date;
-    final ctx = await _context(_today.quest);
-    final orders = await brain.dailyOrders(ctx);
+    final repo = _repo;
+    await _warmHealth();
+    final (date, ctx) = await _serial(
+      () async => (_today.date, await _context(_today.quest)),
+    );
+    final orders = await brain.dailyOrders(ctx, lookup: _lookup);
+    if (!ref.mounted || !identical(_repo, repo)) return;
+    await _serial(() => _applyOrders(date, ctx, orders));
+  }
+
+  Future<void> _applyOrders(
+    LocalDate date,
+    Map<String, dynamic> ctx,
+    DailyOrders? orders,
+  ) async {
     if (orders == null || _today.date != date || _today.directive != null) {
       _emit();
       return;
@@ -532,6 +566,7 @@ class GameController extends AsyncNotifier<GameView> {
   /// silent (nothing changes, nothing is spent). The slow AI call runs
   /// outside the action queue; state is re-validated before saving.
   Future<bool> rerollQuest() async {
+    await _warmHealth();
     final prep = await _serial(() async {
       await _sync();
       final why = _rerollBlock();
@@ -544,7 +579,7 @@ class GameController extends AsyncNotifier<GameView> {
     });
     final orders = await ref
         .read(systemBrainProvider)
-        .dailyOrders(prep.context);
+        .dailyOrders(prep.context, lookup: _lookup);
     if (orders == null) return false;
     return _serial(() async {
       await _sync();
@@ -588,51 +623,139 @@ class GameController extends AsyncNotifier<GameView> {
   LocalDate? _walkDate;
   int? _walkTarget;
 
-  Future<Map<String, dynamic>> _context(QuestPlan? quest) async => {
-    ...brainContext(
-      player: _player,
-      days: _days,
-      today: _today.date,
-      todaysQuest: quest,
-      penaltyOwed: _inPenalty,
-      lib: await _lib(),
-    ),
-    'stats': _player.stats.toJson(),
-    'titles': _player.titles.toList(),
-    if (_player.heavyDayFor == _today.date) 'heavyDay': true,
-    ...await _healthContext(),
+  Future<Map<String, dynamic>> _context(QuestPlan? quest) async => systemRecord(
+    base: {
+      ...brainContext(
+        player: _player,
+        days: _days,
+        today: _today.date,
+        todaysQuest: quest,
+        penaltyOwed: _inPenalty,
+        lib: await _lib(),
+      ),
+      'stats': _player.stats.toJson(),
+      'titles': _player.titles.toList(),
+      if (_player.heavyDayFor == _today.date) 'heavyDay': true,
+      ..._healthContext(),
+    },
+    player: _player,
+    days: _days,
+    today: _today.date,
+    health: _knownHealth(),
+  );
+
+  /// Past days already read from Health; they no longer change.
+  final Map<LocalDate, HealthDay> _pastHealth = {};
+
+  Map<LocalDate, HealthDay> _knownHealth() => {
+    ..._pastHealth,
+    if (_health != null && _healthDate == _today.date) _today.date: _health!,
   };
+
+  /// Reads today and the days of the shared record from Health. Can be slow:
+  /// call it before entering the action queue. Never throws.
+  Future<void> _warmHealth() async {
+    await future;
+    try {
+      final date = _today.date;
+      final source = ref.read(healthSourceProvider);
+      final now = await source.day(date).timeout(healthReadTimeout);
+      if (now == null) return;
+      _health = now;
+      _healthDate = date;
+      await _readPast([
+        for (var i = 1; i < recordDays; i++) date.addDays(-i),
+      ]).timeout(healthReadTimeout);
+    } catch (e) {
+      debugPrint('Health context failed: $e');
+    }
+  }
+
+  Future<void> _readPast(List<LocalDate> dates) async => _pastHealth.addAll(
+    await readHealthDays(ref.read(healthSourceProvider), [
+      for (final d in dates)
+        if (!_pastHealth.containsKey(d)) d,
+    ]),
+  );
 
   /// `{health: {today, last7}}` of summary numbers, or nothing when the
   /// source has no data (not connected, denied, Android).
-  Future<Map<String, dynamic>> _healthContext() async {
-    final source = ref.read(healthSourceProvider);
+  Map<String, dynamic> _healthContext() {
     final date = _today.date;
-    try {
-      final days = await Future.wait([
-        for (var i = 0; i <= 7; i++) source.day(date.addDays(-i)),
-      ]);
-      final today = days[0];
-      if (today == null) return const {};
-      _health = today;
-      _healthDate = date;
-      final last7 = <Map<String, dynamic>>[
-        for (var i = 7; i >= 1; i--)
-          if (days[i] != null)
-            {'date': date.addDays(-i).toKey(), ...days[i]!.toJson()},
-      ];
-      return {
-        'health': {'today': today.toJson(), 'last7': last7},
-      };
-    } catch (e) {
-      debugPrint('Health context failed: $e');
-      return const {};
-    }
+    final today = _healthDate == date ? _health : null;
+    if (today == null) return const {};
+    return {
+      'health': {
+        'today': today.toJson(),
+        'last7': [
+          for (var i = 7; i >= 1; i--)
+            if (_pastHealth[date.addDays(-i)] case final h?)
+              {'date': date.addDays(-i).toKey(), ...h.toJson()},
+        ],
+      },
+    };
+  }
+
+  /// Longest stretch of Health days one look-up reads.
+  static const _healthLookupDays = 92;
+
+  /// Answers the AI's look-ups from any past date. Must stay outside the
+  /// action queue: the caller may hold it.
+  Future<List<Map<String, dynamic>>> _lookup(List<RecordLookup> wanted) async {
+    final today = _today.date;
+    final player = _player;
+    final first = gameDay(player.createdAt);
+    LocalDate clip(LocalDate d) => d.compareTo(first) < 0
+        ? first
+        : d.compareTo(today) > 0
+        ? today
+        : d;
+    return [
+      for (final w in wanted)
+        await () async {
+          var l = RecordLookup(w.kind, clip(w.from), clip(w.to));
+          try {
+            String? note;
+            if (l.kind == RecordKind.health) {
+              if (l.from.daysUntil(l.to) >= _healthLookupDays) {
+                l = RecordLookup(
+                  l.kind,
+                  l.to.addDays(1 - _healthLookupDays),
+                  l.to,
+                );
+                note = 'Only the newest $_healthLookupDays days were read.';
+              }
+              await _readPast([
+                for (var d = l.from; d.compareTo(l.to) <= 0; d = d.addDays(1))
+                  if (d != today) d,
+              ]);
+            }
+            final days = {
+              if (l.from.compareTo(today.addDays(-60)) < 0)
+                ...await _repo.loadDays(from: l.from),
+              ..._days,
+            };
+            return {
+              ...lookupResult(
+                l,
+                days,
+                player,
+                health: _knownHealth(),
+                today: today,
+              ),
+              'note': ?note,
+            };
+          } catch (e) {
+            debugPrint('Look-up failed: $e');
+            return {...l.toJson(), 'error': 'unavailable'};
+          }
+        }(),
+    ];
   }
 
   /// Asks for a verdict on the quest just finished on [date].
   Future<void> _judge(LocalDate date, QuestPlan quest) async {
-    await future;
+    await _warmHealth();
     final v = await ref
         .read(systemBrainProvider)
         .verdict(await _context(quest));
@@ -1069,6 +1192,7 @@ class GameController extends AsyncNotifier<GameView> {
 
   Future<Appeal?> _appeal(String text) async {
     final t = text.trim();
+    await _warmHealth();
     final ctx = await _serial(() async {
       await _sync();
       _checkAppealText(t);
@@ -1085,7 +1209,9 @@ class GameController extends AsyncNotifier<GameView> {
         },
       );
     });
-    final reply = await ref.read(systemBrainProvider).appeal(ctx.context);
+    final reply = await ref
+        .read(systemBrainProvider)
+        .appeal(ctx.context, lookup: _lookup);
     if (reply == null) return null;
     return _serial(() async {
       await _sync();
@@ -1142,6 +1268,7 @@ class GameController extends AsyncNotifier<GameView> {
 
   Future<Appeal?> _appealFollowUp(String text) async {
     final t = text.trim();
+    await _warmHealth();
     final prep = await _serial(() async {
       await _sync();
       _checkAppealText(t);
@@ -1163,7 +1290,9 @@ class GameController extends AsyncNotifier<GameView> {
         },
       );
     });
-    final reply = await ref.read(systemBrainProvider).appeal(prep.context);
+    final reply = await ref
+        .read(systemBrainProvider)
+        .appeal(prep.context, lookup: _lookup);
     if (reply == null) return null;
     return _serial(() async {
       await _sync();
@@ -1676,11 +1805,12 @@ class GameController extends AsyncNotifier<GameView> {
 
   /// Asks what to eat next, without logging anything. False: no answer.
   Future<bool> suggestFood() async {
+    await _warmHealth();
     final (date, before, ctx) = await _serial(() async {
       await _sync();
-      return (_today.date, _today.meals, _fuelContext(_today));
+      return (_today.date, _today.meals, await _fuelContext(_today));
     });
-    final r = await ref.read(systemBrainProvider).fuel(ctx);
+    final r = await ref.read(systemBrainProvider).fuel(ctx, lookup: _lookup);
     if (r == null || (r.advice == null && r.swaps.isEmpty)) return false;
     return _serial(() async {
       // The meals changed while asking: this advice is out of date.
@@ -1714,7 +1844,11 @@ class GameController extends AsyncNotifier<GameView> {
 
   DayRecord? _record(LocalDate d) => d == _today.date ? _today : _days[d];
 
-  Map<String, dynamic> _fuelContext(DayRecord day, [Meal? meal]) => {
+  Future<Map<String, dynamic>> _fuelContext(
+    DayRecord day, [
+    Meal? meal,
+  ]) async => {
+    ...await _context(_today.quest),
     ...fuelContext(
       player: _player,
       days: _days,
@@ -1735,14 +1869,15 @@ class GameController extends AsyncNotifier<GameView> {
     if (!_estimating.add(id)) return true; // already being asked
     try {
       _emit();
+      await _warmHealth();
       final sent = await _serial(() async {
         final day = _record(date);
         final meal = day?.meals.where((m) => m.id == id).firstOrNull;
         if (day == null || meal == null || meal.counted) return null;
-        return (day.meals, _fuelContext(day, meal));
+        return (day.meals, await _fuelContext(day, meal));
       });
       if (sent == null) return true;
-      final r = await brain.fuel(sent.$2);
+      final r = await brain.fuel(sent.$2, lookup: _lookup);
       if (r == null) return false;
       final estimate = r.estimate;
       if (estimate == null) return true; // not food, as far as it can tell

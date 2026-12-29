@@ -7,6 +7,11 @@ import 'package:arise/services/health_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('steps alone: about 260 kcal for 10,000 at 70 kg', () {
+    expect(stepKcal(10000, 70), 259);
+    expect(stepKcal(0, 70), 0);
+  });
+
   const kg = 70.5;
   const squat = ExerciseSet(exerciseId: 'ai:squat', targetReps: 12);
   double k(ExerciseSet s, [double? w = kg]) => setKcal(s, weightKg: w);

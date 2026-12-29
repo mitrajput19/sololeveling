@@ -5,35 +5,13 @@ import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/weekly_summary.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/services/health_service.dart';
+import 'package:arise/state/health_range.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/ui/screens/day_detail_screen.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-typedef DateRange = (LocalDate, LocalDate);
-
-/// Health summaries for each day in the range; empty without access.
-final healthRangeProvider =
-    FutureProvider.family<Map<LocalDate, HealthDay>, DateRange>((
-      ref,
-      range,
-    ) async {
-      final source = ref.read(healthSourceProvider);
-      final out = <LocalDate, HealthDay>{};
-      final days = range.$1.daysUntil(range.$2);
-      for (var i = 0; i <= days; i++) {
-        final d = range.$1.addDays(i);
-        try {
-          final h = await source.day(d);
-          if (h != null) out[d] = h;
-        } catch (_) {
-          // Health is optional: a failed read is just "no data".
-        }
-      }
-      return out;
-    });
 
 LocalDate mondayOf(LocalDate d) => d.addDays(-(d.weekday - 1));
 

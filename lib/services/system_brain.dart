@@ -5,6 +5,7 @@ import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart' show Movement;
 import 'package:arise/domain/system_directive.dart';
+import 'package:arise/domain/system_record.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
@@ -14,18 +15,24 @@ abstract class SystemBrain {
   bool get enabled;
 
   /// Today's quest, penalty quest and messages.
-  Future<DailyOrders?> dailyOrders(Map<String, dynamic> context);
+  Future<DailyOrders?> dailyOrders(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  });
 
   /// A cold judgement after a finished quest.
   Future<String?> verdict(Map<String, dynamic> context);
 
   /// A ruling on the Player's appeal (context holds `appeal`, and for a
   /// follow-up `followUp`). Null: the System is silent.
-  Future<AppealReply?> appeal(Map<String, dynamic> context);
+  Future<AppealReply?> appeal(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  });
 
   /// Calories for `context['meal']` plus advice for the next meal. Without
   /// a meal: advice only.
-  Future<FuelReply?> fuel(Map<String, dynamic> context);
+  Future<FuelReply?> fuel(Map<String, dynamic> context, {SystemLookup? lookup});
 }
 
 class NoopSystemBrain implements SystemBrain {
@@ -33,13 +40,22 @@ class NoopSystemBrain implements SystemBrain {
   @override
   bool get enabled => false;
   @override
-  Future<DailyOrders?> dailyOrders(Map<String, dynamic> context) async => null;
+  Future<DailyOrders?> dailyOrders(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  }) async => null;
   @override
   Future<String?> verdict(Map<String, dynamic> context) async => null;
   @override
-  Future<AppealReply?> appeal(Map<String, dynamic> context) async => null;
+  Future<AppealReply?> appeal(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  }) async => null;
   @override
-  Future<FuelReply?> fuel(Map<String, dynamic> context) async => null;
+  Future<FuelReply?> fuel(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  }) async => null;
 }
 
 /// Stronger model for training decisions (orders). Slower
@@ -167,6 +183,11 @@ Read the Player record (JSON) and issue today's orders.
   diet orders (in brief and warnings) before adding training volume. If
   weight fell by more than 1% of bodyweight per week, say so and ease off.
   NEVER prescribe fasting, calorie numbers or crash diets.
+- daily: one line per day with eatenKcal, targetKcal, burnedKcal, steps and
+  water beside the training. Judge food and training together. If eating
+  averaged 300 or more under targetKcal, or the week was heavy, lower today's
+  volume; never raise it to burn off food. Days without eatenKcal were not
+  logged: ignore them, they are not fasting.
 - assessments: the Player's Hunter Assessment results (push-ups, goblet
   squats, burpees in 3 minutes, SEN). nextRank is the standard to reach next
   and weakestLink the test furthest from it.
@@ -277,6 +298,34 @@ final _fuelSchema = {
   'required': ['advice'],
 };
 
+const _lookupTask = '''
+OLDER DATA: the record covers the last days in detail. Only if a good answer
+needs more, fill lookups with up to 3 entries {kind, from, to} (dates
+yyyy-mm-dd); you will be asked again with the data and your other fields are
+ignored this time. Otherwise leave lookups out.
+''';
+
+const _lookedUpTask = '''
+lookedUp holds the older data you asked for. Days not listed have no data. If
+an entry has an error, say briefly that you could not see it; never guess.
+''';
+
+final _lookupsSchema = {
+  'type': 'ARRAY',
+  'items': {
+    'type': 'OBJECT',
+    'properties': {
+      'kind': {
+        'type': 'STRING',
+        'enum': [for (final k in RecordKind.values) k.name],
+      },
+      'from': {'type': 'STRING'},
+      'to': {'type': 'STRING'},
+    },
+    'required': ['kind', 'from', 'to'],
+  },
+};
+
 final _setSchema = {
   'type': 'OBJECT',
   'properties': {
@@ -358,6 +407,7 @@ class GeminiSystemBrain implements SystemBrain {
   final List<Duration> retryDelays;
 
   static const _timeout = Duration(seconds: 45);
+  static const _lookupTimeout = Duration(seconds: 25);
 
   @override
   bool get enabled => _apiKey.isNotEmpty;
@@ -464,22 +514,62 @@ class GeminiSystemBrain implements SystemBrain {
     Map<String, dynamic> context,
     Map<String, dynamic> schema, {
     double temperature = 0.8,
+    SystemLookup? lookup,
   }) async {
-    final text = await _generate(
-      '$task\nPlayer record:\n${jsonEncode(context)}',
-      schema: schema,
-      temperature: temperature,
-      smart: true,
-    );
-    if (text == null) return null;
-    final decoded = jsonDecode(text);
-    return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    Future<Map<String, dynamic>?> ask(
+      String task,
+      Map<String, dynamic> context,
+      Map<String, dynamic> schema,
+    ) async {
+      final text = await _generate(
+        '$task\nPlayer record:\n${jsonEncode(context)}',
+        schema: schema,
+        temperature: temperature,
+        smart: true,
+      );
+      if (text == null) return null;
+      final decoded = jsonDecode(text);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    }
+
+    if (lookup == null) return ask(task, context, schema);
+    final first = await ask('$task\n$_lookupTask', context, {
+      ...schema,
+      'properties': {
+        ...schema['properties'] as Map<String, dynamic>,
+        'lookups': _lookupsSchema,
+      },
+    });
+    final wanted = parseLookups(first?['lookups']);
+    if (wanted.isEmpty) return first;
+    // One round only: the second answer is final.
+    List<Map<String, dynamic>> found;
+    try {
+      found = await lookup(wanted).timeout(_lookupTimeout);
+    } catch (e) {
+      debugPrint('Look-up failed: $e');
+      found = [
+        for (final l in wanted) {...l.toJson(), 'error': 'unavailable'},
+      ];
+    }
+    return ask('$task\n$_lookedUpTask', {
+      ...context,
+      'lookedUp': found,
+    }, schema);
   }
 
   @override
-  Future<DailyOrders?> dailyOrders(Map<String, dynamic> context) async {
+  Future<DailyOrders?> dailyOrders(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  }) async {
     try {
-      final j = await _json(_ordersTask, context, _ordersSchema);
+      final j = await _json(
+        _ordersTask,
+        context,
+        _ordersSchema,
+        lookup: lookup,
+      );
       if (j == null) return null;
       return DailyOrders(
         directive: SystemDirective.fromJson(j),
@@ -495,9 +585,17 @@ class GeminiSystemBrain implements SystemBrain {
   }
 
   @override
-  Future<AppealReply?> appeal(Map<String, dynamic> context) async {
+  Future<AppealReply?> appeal(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  }) async {
     try {
-      final j = await _json(_appealTask, context, _appealSchema);
+      final j = await _json(
+        _appealTask,
+        context,
+        _appealSchema,
+        lookup: lookup,
+      );
       return j == null ? null : parseAppealReply(j);
     } catch (e) {
       debugPrint('System brain (appeal) failed: $e');
@@ -506,11 +604,20 @@ class GeminiSystemBrain implements SystemBrain {
   }
 
   @override
-  Future<FuelReply?> fuel(Map<String, dynamic> context) async {
+  Future<FuelReply?> fuel(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  }) async {
     try {
       // Low temperature: the same meal should get the same number.
       return parseFuelReply(
-        await _json(_fuelTask, context, _fuelSchema, temperature: 0.2),
+        await _json(
+          _fuelTask,
+          context,
+          _fuelSchema,
+          temperature: 0.2,
+          lookup: lookup,
+        ),
       );
     } catch (e) {
       debugPrint('System brain (fuel) failed: $e');

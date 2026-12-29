@@ -7,6 +7,7 @@ import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/state/providers.dart';
+import 'package:arise/state/health_range.dart';
 import 'package:arise/ui/screens/progress_screen.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/system_panel.dart';

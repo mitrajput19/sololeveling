@@ -17,6 +17,7 @@ import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/services/health_service.dart';
+import 'package:arise/domain/system_record.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
@@ -70,7 +71,10 @@ class FakeBrain implements SystemBrain {
   @override
   bool get enabled => true;
   @override
-  Future<DailyOrders?> dailyOrders(Map<String, dynamic> c) async {
+  Future<DailyOrders?> dailyOrders(
+    Map<String, dynamic> c, {
+    SystemLookup? lookup,
+  }) async {
     orderCalls++;
     orderContexts.add(c);
     return orders;
@@ -80,14 +84,20 @@ class FakeBrain implements SystemBrain {
   Future<String?> verdict(Map<String, dynamic> c) async => verdictText;
 
   @override
-  Future<AppealReply?> appeal(Map<String, dynamic> c) async {
+  Future<AppealReply?> appeal(
+    Map<String, dynamic> c, {
+    SystemLookup? lookup,
+  }) async {
     appealContexts.add(c);
     await appealGate?.future;
     return appealReply;
   }
 
   @override
-  Future<FuelReply?> fuel(Map<String, dynamic> c) async => null;
+  Future<FuelReply?> fuel(
+    Map<String, dynamic> c, {
+    SystemLookup? lookup,
+  }) async => null;
 }
 
 class FakeHealth implements HealthSource {
@@ -2442,7 +2452,10 @@ class _SeqBrain extends FakeBrain {
   final List<DailyOrders?> seq;
   int _i = 0;
   @override
-  Future<DailyOrders?> dailyOrders(Map<String, dynamic> c) async {
+  Future<DailyOrders?> dailyOrders(
+    Map<String, dynamic> c, {
+    SystemLookup? lookup,
+  }) async {
     orderCalls++;
     return _i < seq.length ? seq[_i++] : seq.last;
   }
