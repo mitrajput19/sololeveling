@@ -7,6 +7,8 @@ import 'package:arise/state/older_days.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/ui/quest_start.dart';
 import 'package:arise/ui/screens/training/muscle_panel.dart';
+import 'package:arise/ui/screens/training/progress_panel.dart';
+import 'package:arise/ui/screens/training/sessions_panel.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/day_bars.dart';
 import 'package:arise/ui/widgets/feature_page.dart';
@@ -45,7 +47,11 @@ class TrainingScreen extends ConsumerWidget {
           _gap,
           MusclePanel(week: week),
           _gap,
+          ProgressPanel(records: v.player.records),
+          _gap,
           _Calories(view: v),
+          _gap,
+          SessionsPanel(view: v),
         ],
       ),
     );

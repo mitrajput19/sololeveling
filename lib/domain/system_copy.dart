@@ -1,6 +1,7 @@
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/muscles.dart';
+import 'package:arise/domain/records.dart';
 import 'package:arise/domain/assessment.dart';
 
 /// A System message: bracketed title plus cold body.
@@ -376,6 +377,37 @@ class SystemCopy {
   static String trainingKcalAverage(int kcal, int days) =>
       'Average ~${_n(kcal)} kcal over $days training '
       '${days == 1 ? 'day' : 'days'}';
+  static const progressPanel = '[PROGRESS]';
+  static const sessionsPanel = '[SESSIONS]';
+  static const bestSetPanel = '[BEST SET]';
+  static const allExercises = 'All exercises';
+  static const fewerExercises = 'Show fewer';
+  static const showOlder = 'Show older';
+  static const olderLoading = 'Reading older days...';
+  static const olderFailed = 'Older days could not be read.';
+  static const noSessions = 'No sessions yet.';
+  static const oneSession = 'One session so far. The line starts at two.';
+  static String recordUnit(RecordUnit u) =>
+      u == RecordUnit.reps ? unitReps : unitSeconds;
+  static String recordLine(ExerciseRecord r) {
+    final unit = recordUnit(r.unit);
+    return '${recordRange(r.firstValue, r.lastValue, unit)}, '
+        'best ${r.bestValue}';
+  }
+
+  static String bestEver(int v, String unit) => 'Best ever: $v $unit';
+  static String exerciseSpoken(List<int> best, String unit) =>
+      'Best set of ${best.length} sessions, from ${best.first} to '
+      '${best.last} $unit, highest ${best.reduce((a, b) => a > b ? a : b)}';
+
+  /// The day, with its year unless it is this one.
+  static String datedDay(LocalDate d, LocalDate today) =>
+      d.year == today.year ? shortDate(d) : '${shortDate(d)} ${d.year}';
+  static String sessionTitle(LocalDate d, LocalDate today, QuestPlan? q) =>
+      '${datedDay(d, today)}: ${q == null ? 'Extra quest' : questName(q)}';
+  static String sessionLine(int sets, int kcal, {required bool missed}) =>
+      '${_sets(sets.toDouble())}, ~${_n(kcal)} kcal'
+      '${missed ? ', not cleared' : ''}';
   static const startAfterPenalty = 'Clear the penalty on Home first.';
   static const startWalkChosen = 'You chose the walk. Finish it on Home.';
   static const chatNothingChanged =

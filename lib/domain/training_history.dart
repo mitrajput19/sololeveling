@@ -9,16 +9,16 @@ import 'package:arise/domain/wellness.dart';
 /// One day's training, all its quests together.
 class TrainingSession {
   const TrainingSession({
-    required this.date,
-    required this.focus,
-    required this.outcome,
+    required this.day,
     required this.sets,
     required this.kcal,
   });
-  final LocalDate date;
-  final Focus? focus;
-  final DayOutcome? outcome;
+  final DayRecord day;
   final int sets, kcal;
+
+  LocalDate get date => day.date;
+  Focus? get focus => day.quest?.focus;
+  DayOutcome? get outcome => day.outcome;
 }
 
 int _finished(DayRecord d) =>
@@ -37,13 +37,7 @@ List<TrainingSession> trainingSessions(
   for (final d
       in days.values.toList()..sort((a, b) => b.date.compareTo(a.date)))
     if (_finished(d) case final sets when sets > 0)
-      TrainingSession(
-        date: d.date,
-        focus: d.quest?.focus,
-        outcome: d.outcome,
-        sets: sets,
-        kcal: _kcal(d, p),
-      ),
+      TrainingSession(day: d, sets: sets, kcal: _kcal(d, p)),
 ];
 
 /// Every session of the exercise [key], oldest first. Counts what the records

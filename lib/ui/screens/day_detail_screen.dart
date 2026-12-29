@@ -38,16 +38,19 @@ String setLine(ExerciseSet s, ExerciseLibrary? lib) {
 }
 
 class DayDetailScreen extends ConsumerWidget {
-  const DayDetailScreen({super.key, required this.date});
+  const DayDetailScreen({super.key, required this.date, this.record});
 
   final LocalDate date;
+
+  /// The day's record when it is older than the days in memory.
+  final DayRecord? record;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final v = ref.watch(gameControllerProvider).value;
     final lib = ref.watch(libraryProvider).value;
     final health = ref.watch(healthRangeProvider((date, date))).value;
-    final rec = v?.days[date];
+    final rec = v?.days[date] ?? record;
     final t = Theme.of(context).textTheme;
     final muted = t.bodyMedium?.copyWith(color: AriseColors.textSecondary);
 
