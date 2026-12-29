@@ -6,40 +6,10 @@ import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/state/settings.dart';
 import 'package:arise/ui/screens/events.dart';
-import 'package:arise/ui/screens/extra_quest_card.dart';
-import 'package:arise/ui/screens/fuel_card.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-/// Body-check prompt, water card and diet card for the Home screen.
-List<Widget> wellnessCards(BuildContext context, WidgetRef ref, GameView v) {
-  const gap = SizedBox(height: AriseSpace.lg);
-  return [
-    if (bodyCheckDue(v.player.bodyChecks, v.today.date)) ...[
-      gap,
-      BodyCheckCard(
-        today: v.today.date,
-        healthWeightKg: v.todayHealth?.weightKg,
-      ),
-    ],
-    if (v.today.movement != null && v.todayHealth != null) ...[
-      gap,
-      MovementCard(view: v),
-    ],
-    gap,
-    FuelCard(view: v),
-    if (v.today.extraQuest != null && !v.today.extraDeclined) ...[
-      gap,
-      ExtraQuestCard(view: v),
-    ],
-    gap,
-    WaterCard(view: v),
-    gap,
-    DietCard(view: v),
-  ];
-}
 
 class BodyCheckCard extends ConsumerWidget {
   const BodyCheckCard({super.key, required this.today, this.healthWeightKg});
@@ -97,8 +67,6 @@ class BodyCheckCard extends ConsumerWidget {
   }
 }
 
-String _litres(int ml) => (ml / 1000).toStringAsFixed(1);
-
 class WaterCard extends ConsumerWidget {
   const WaterCard({super.key, required this.view});
   final GameView view;
@@ -127,7 +95,7 @@ class WaterCard extends ConsumerWidget {
             children: [
               Expanded(
                 child: Text(
-                  '${_litres(logged)} / ${_litres(target)} L',
+                  SystemCopy.waterOf(logged, target),
                   style: t.headlineSmall,
                 ),
               ),
@@ -178,51 +146,6 @@ class WaterCard extends ConsumerWidget {
               ],
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Today's movement side quest with live progress from Apple Health.
-class MovementCard extends StatelessWidget {
-  const MovementCard({super.key, required this.view});
-  final GameView view;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final m = view.today.movement!;
-    final h = view.todayHealth!;
-    final bySteps = m.steps != null;
-    final goal = (bySteps ? m.steps : m.minutes) ?? 1;
-    final now = bySteps ? h.steps : h.workoutMinutes;
-    final done = view.today.movementDone;
-    return SystemPanel(
-      title: SystemCopy.movementTitle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(m.label, style: t.bodyLarge),
-          const SizedBox(height: AriseSpace.sm),
-          Text(
-            bySteps
-                ? SystemCopy.movementProgress(now, goal)
-                : SystemCopy.movementMinutes(now, goal),
-            style: t.headlineSmall,
-          ),
-          const SizedBox(height: AriseSpace.sm),
-          LinearProgressIndicator(
-            value: (now / goal).clamp(0.0, 1.0),
-            minHeight: 8,
-          ),
-          if (done) ...[
-            const SizedBox(height: AriseSpace.sm),
-            Text(
-              SystemCopy.movementDone,
-              style: t.bodyMedium?.copyWith(color: AriseColors.textSecondary),
-            ),
-          ],
         ],
       ),
     );

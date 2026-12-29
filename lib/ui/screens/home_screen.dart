@@ -7,12 +7,13 @@ import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
-import 'package:arise/ui/screens/appeal_card.dart';
+import 'package:arise/ui/screens/appeal_screen.dart';
 import 'package:arise/ui/screens/events.dart';
+import 'package:arise/ui/screens/home_tiles.dart';
 import 'package:arise/ui/screens/quest_runner_screen.dart';
 import 'package:arise/ui/screens/status_window.dart';
-import 'package:arise/ui/screens/wellness_cards.dart';
 import 'package:arise/ui/theme/tokens.dart';
+import 'package:arise/ui/widgets/feature_page.dart';
 import 'package:arise/ui/widgets/system_message.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
 import 'package:flutter/material.dart';
@@ -72,10 +73,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 if ((v.today.outcome == null &&
                         v.activeQuest?.kind != QuestKind.penalty) ||
                     v.today.outcome == DayOutcome.excused) ...[
-                  const SizedBox(height: AriseSpace.lg),
-                  AppealCard(view: v),
+                  const SizedBox(height: AriseSpace.sm),
+                  TextButton(
+                    onPressed: () => openPage(context, const AppealScreen()),
+                    child: const Text(SystemCopy.appealPage),
+                  ),
                 ],
-                ...wellnessCards(context, ref, v),
+                const SizedBox(height: AriseSpace.lg),
+                HomeTiles(view: v),
               ],
             ),
           ),

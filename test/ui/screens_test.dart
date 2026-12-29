@@ -13,7 +13,6 @@ import 'package:arise/ui/screens/events.dart';
 import 'package:arise/domain/quest_generator.dart';
 import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/system_copy.dart';
-import 'package:arise/domain/system_record.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/services/auth_service.dart';
 import 'package:arise/state/game_controller.dart';
@@ -121,38 +120,14 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  testWidgets('Speak to the System: visible, replies', (tester) async {
-    await pumpApp(tester, (p) => p, brain: _AppealBrain());
-    expect(find.text(SystemCopy.appealTitle), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'Fever and chills.');
-    await tapText(tester, SystemCopy.appealSend);
-    expect(find.text('Rest. See a doctor if it persists.'), findsOneWidget);
-    expect(find.text('Fever and chills.'), findsOneWidget);
-    expect(find.text(SystemCopy.appealFollowUpButton), findsOneWidget);
-  });
-
-  testWidgets('appeal card stays after the quest is started', (tester) async {
-    await pumpApp(tester, (p) => p, brain: _AppealBrain());
+  testWidgets('the appeal stays open after the quest is started', (
+    tester,
+  ) async {
+    await pumpApp(tester, (p) => p);
     await tapText(tester, SystemCopy.fatigued);
     Navigator.of(tester.element(find.byType(QuestRunnerScreen))).pop();
     await tester.pumpAndSettle();
-    expect(find.text(SystemCopy.appealTitle), findsOneWidget);
-  });
-
-  testWidgets('water and body check cards on Home', (tester) async {
-    await pumpApp(tester, (p) => p);
-    expect(find.text(SystemCopy.bodyCheckTitle), findsOneWidget);
-    expect(find.text('0.0 / 3.0 L'), findsOneWidget);
-    await tapText(tester, '+ Home glass');
-    expect(find.text('0.3 / 3.0 L'), findsOneWidget);
-    await tapText(tester, SystemCopy.undo);
-    expect(find.text('0.0 / 3.0 L'), findsOneWidget);
-    await tapText(tester, SystemCopy.bodyCheckButton);
-    await tester.enterText(find.byKey(const Key('waistField')), '94');
-    await tester.enterText(find.byKey(const Key('weightField')), '85');
-    await tapText(tester, SystemCopy.save);
-    expect(find.text(SystemCopy.bodyCheckTitle), findsNothing);
-    expect(find.text(SystemCopy.proteinTarget(136)), findsOneWidget);
+    expect(find.text(SystemCopy.appealPage), findsOneWidget);
   });
 
   testWidgets('penalty zone shown; Begin disabled until penalty cleared', (
@@ -776,17 +751,4 @@ void main() {
     await tester.pumpAndSettle();
     await f;
   });
-}
-
-class _AppealBrain extends NoopSystemBrain {
-  @override
-  bool get enabled => true;
-  @override
-  Future<AppealReply?> appeal(
-    Map<String, dynamic> c, {
-    SystemLookup? lookup,
-  }) async => const AppealReply(
-    outcome: AppealOutcome.denied,
-    reply: 'Rest. See a doctor if it persists.',
-  );
 }

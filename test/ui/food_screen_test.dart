@@ -156,6 +156,17 @@ void main() {
     expect(repo.days[pageToday]!.meals, hasLength(2));
   });
 
+  testWidgets('extra quest: Not today hides it', (tester) async {
+    await pumpPage(
+      tester,
+      const FoodScreen(),
+      lib: lib,
+      day: day([foodMeal('feast', 2000)], extra: extraWalk()),
+    );
+    await tapOn(tester, find.text(SystemCopy.extraSkip));
+    expect(find.text(SystemCopy.extraTitle), findsNothing);
+  });
+
   testWidgets('history names the days it used; 7 or 30', (tester) async {
     await pumpPage(
       tester,

@@ -254,8 +254,21 @@ class SystemCopy {
   static const fuelEstimating = 'Estimating...';
   static const fuelUncounted =
       'Not counted yet. Retried when the app opens, or reword it.';
-  static const fuelNoAnswer = '[SYSTEM] No answer. Try again later.';
   static const foodPage = 'Food';
+  static const tileKcal = 'kcal eaten';
+  static const tileTarget = 'New target waiting';
+  static const tileExtra = 'Extra quest waiting';
+  static const tileConnect = 'Connect';
+  static const tileHealth = 'Apple Health';
+  static const tileNoValue = '-';
+  static const tileCheckDue = 'Check due';
+  static const tileNoWeight = 'No weight yet';
+  static String kilos(double kg) => '${kg.toStringAsFixed(1)} kg';
+  static String _litres(int ml) => (ml / 1000).toStringAsFixed(1);
+  static String waterOf(int ml, int target) =>
+      '${_litres(ml)} / ${_litres(target)} L';
+  static String waterToGo(int ml) => '${_litres(ml)} L to go';
+  static String waterAdd(String container) => 'Add $container';
   static const waterPage = 'Water';
   static const bodyPage = 'Body';
   static const appealPage = "Can't train today?";
@@ -347,9 +360,6 @@ class SystemCopy {
   static String fuelTotal(int eaten, int? target) => target == null
       ? '${_n(eaten)} kcal'
       : '${_n(eaten)} / ${_n(target)} kcal';
-  static String fuelLeft(int eaten, int target) => eaten <= target
-      ? '${_n(target - eaten)} kcal left today'
-      : 'Over by ${_n(eaten - target)} kcal. Eat normally tomorrow.';
   static String fuelProtein(int g, int? target) =>
       target == null ? 'Protein: $g g' : 'Protein: $g / $target g';
   static String fuelMeal(int low, int high, int proteinG) =>
