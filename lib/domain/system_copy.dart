@@ -254,7 +254,6 @@ class SystemCopy {
   static const fuelEstimating = 'Estimating...';
   static const fuelUncounted =
       'Not counted yet. Retried when the app opens, or reword it.';
-  static const fuelSuggest = 'What should I eat?';
   static const fuelNoAnswer = '[SYSTEM] No answer. Try again later.';
   static const foodPage = 'Food';
   static const foodToday = '[FUEL]';
@@ -292,6 +291,30 @@ class SystemCopy {
       '${_n(from)} → ${_n(to)} kcal';
   static const targetAccept = 'Accept';
   static String targetKeep(int kcal) => 'Keep ${_n(kcal)}';
+  static const targetWaiting = 'A new calorie target is waiting for you.';
+  static const extraWaiting = 'An extra quest is waiting for you.';
+  static const foodChatTab = 'Chat';
+  static const foodDetailsTab = 'Details';
+  static const chatIntro =
+      'Tell me what you ate and I log it. Fix a meal the same way: "it was 2 '
+      'rotis, not 3". Or ask what to eat next.';
+  static const chatHint = 'What did you eat?';
+  static const chatSend = 'Send';
+  static const chatSuggest = 'What should I eat next?';
+  static const chatTooLong = 'Up to 500 characters.';
+  static const chatNotSent = 'Not sent yet';
+  static const chatThinking = 'The System is thinking...';
+  static const chatWaiting = 'Waiting for its turn';
+  static const chatRetry = 'Retry';
+  static const chatDelete = 'Delete';
+  static const chatAte = 'I ate this';
+  static const chatLogged = 'Logged';
+  static const chatCorrected = 'Corrected';
+  static const chatDeleted = 'Removed';
+  static const chatUndone = 'Undone';
+  static String optionNumbers(int kcal, int protein) =>
+      '${_n(kcal)} kcal, $protein g protein';
+  static String recentMeal(String text, int kcal) => '$text, ${_n(kcal)} kcal';
   static const chatNothingChanged =
       'I could not make that change. Nothing was logged.';
   static const chatPartly =

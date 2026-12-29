@@ -119,6 +119,9 @@ class GameView {
   final String? answeringChat;
 }
 
+/// A meal or message without an answer is retried for this many days.
+const mealRetryDays = 7;
+
 /// Fixed reward for the movement side quest (plus AGI 1).
 const movementXp = 20;
 
@@ -1706,7 +1709,6 @@ class GameController extends AsyncNotifier<GameView> {
   // ---------------------------------------------------------------- fuel
 
   /// How many past days keep retrying meals that are not counted yet.
-  static const _mealRetryDays = 7;
 
   final Set<String> _estimating = {};
   int _mealSeq = 0;
@@ -1858,7 +1860,7 @@ class GameController extends AsyncNotifier<GameView> {
     try {
       await future;
       final pending = [
-        for (var i = _mealRetryDays; i >= 0; i--)
+        for (var i = mealRetryDays; i >= 0; i--)
           for (final m
               in _record(_today.date.addDays(-i))?.meals ?? const <Meal>[])
             if (!m.counted) (_today.date.addDays(-i), m.id),
@@ -2071,7 +2073,7 @@ class GameController extends AsyncNotifier<GameView> {
 
   /// Days whose messages may still be waiting, oldest first.
   Iterable<DayRecord> _chatDays() => [
-    for (var i = _mealRetryDays; i >= 0; i--) ?_record(_today.date.addDays(-i)),
+    for (var i = mealRetryDays; i >= 0; i--) ?_record(_today.date.addDays(-i)),
   ];
 
   (LocalDate, ChatMessage)? _nextChat() {
@@ -2110,6 +2112,9 @@ class GameController extends AsyncNotifier<GameView> {
   /// False when the AI gave no answer.
   Future<bool> _answerNext() async {
     final repo = _repo;
+    // Shown as being answered from the start, not as "Not sent yet".
+    _answering = _nextChat()?.$2.id;
+    _emit();
     await _warmHealth();
     final sent = await _serial(() async {
       final next = _nextChat();
