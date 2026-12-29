@@ -1,4 +1,5 @@
 import 'package:arise/domain/burn.dart';
+import 'package:arise/domain/calorie_target.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
@@ -56,11 +57,7 @@ class _FuelCardState extends ConsumerState<FuelCard> {
     final v = widget.view;
     final day = v.today;
     final weight = latestWeightKg(v.player.bodyChecks);
-    final target = kcalTarget(
-      profile: v.player.profile,
-      weightKg: weight,
-      today: day.date,
-    );
+    final target = targetOn(v.player, day);
     final eaten = eatenKcal(day.meals);
     final burn = dayBurn(
       day,

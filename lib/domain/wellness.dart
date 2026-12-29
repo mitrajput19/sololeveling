@@ -61,6 +61,12 @@ double? latestWeightKg(List<BodyCheck> checks) {
   return last.weightKg;
 }
 
+/// Weight known on [date]: the latest check on or before it.
+double? weightOn(List<BodyCheck> checks, LocalDate date) => latestWeightKg([
+  for (final c in checks)
+    if (c.date.compareTo(date) <= 0) c,
+]);
+
 /// The day's diet check-in: three yes/no items.
 class DietCheck {
   const DietCheck({

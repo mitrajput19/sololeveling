@@ -63,7 +63,7 @@ int kcalFloor(BodyProfile p, double weightKg) =>
     _round50(restingKcal(p, weightKg));
 
 /// Usual steps plus workout, and the deficit until / after the goal date.
-const _activityKcal = 400, _pushDeficit = 650, _steadyDeficit = 500;
+const usualActivityKcal = 400, _pushDeficit = 650, _steadyDeficit = 500;
 
 /// The fixed daily calorie target, or null while height or weight is unknown.
 int? kcalTarget({
@@ -76,7 +76,7 @@ int? kcalTarget({
       ? _pushDeficit
       : _steadyDeficit;
   final t = _round50(
-    restingKcal(profile, weightKg) * 1.2 + _activityKcal - deficit,
+    restingKcal(profile, weightKg) * 1.2 + usualActivityKcal - deficit,
   );
   final floor = kcalFloor(profile, weightKg);
   return t < floor ? floor : t;

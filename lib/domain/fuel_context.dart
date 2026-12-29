@@ -1,4 +1,5 @@
 import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/calorie_target.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/wellness.dart';
@@ -17,11 +18,7 @@ Map<String, dynamic> fuelContext({
   bool extraAllowed = false,
 }) {
   final weight = latestWeightKg(player.bodyChecks);
-  final target = kcalTarget(
-    profile: player.profile,
-    weightKg: weight,
-    today: day.date,
-  );
+  final target = targetOn(player, day);
   final eaten = eatenKcal(day.meals);
   String two(int n) => n.toString().padLeft(2, '0');
   return {

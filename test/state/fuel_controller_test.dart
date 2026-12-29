@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:arise/core/clock.dart';
 import 'package:arise/core/local_date.dart';
 import 'package:arise/data/memory_repository.dart';
+import 'package:arise/domain/calorie_target.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/fuel.dart';
@@ -352,6 +353,63 @@ void main() {
         (await view(c)).today.extraQuest!.sets.single.exerciseId,
         'brisk_walk',
       );
+    });
+  });
+
+  group('calorie target', () {
+    const profile = BodyProfile(heightCm: 172.7, age: 25, sex: Sex.male);
+    PlayerState seeded() => PlayerState.initial(clock.time).copyWith(
+      profile: profile,
+      bodyChecks: const [
+        BodyCheck(date: LocalDate(2026, 12, 21), waistCm: 95, weightKg: 70.5),
+      ],
+    );
+
+    test('loading, a profile and a body check stamp today only', () async {
+      final yesterday = today.addDays(-1);
+      repo.player = seeded();
+      repo.days[yesterday] = DayRecord(
+        date: yesterday,
+        timeZone: 'IST',
+        outcome: DayOutcome.excused,
+        targetKcal: 1234,
+      );
+      final c = make();
+      expect((await view(c)).today.targetKcal, 1750);
+      expect((await stored(today)).targetKcal, 1750);
+      await ctl(c).addBodyCheck(94, 80);
+      expect((await stored(today)).targetKcal, 1850);
+      await ctl(
+        c,
+      ).setProfile(const BodyProfile(heightCm: 172.7, age: 45, sex: Sex.male));
+      expect((await stored(today)).targetKcal, 1750);
+      expect((await stored(yesterday)).targetKcal, 1234);
+    });
+
+    test('accepting applies today; keeping changes nothing', () async {
+      const s = TargetSuggestion(
+        from: 1750,
+        kcal: 1700,
+        reason: 'Flat.',
+        date: today,
+      );
+      repo.player = seeded().copyWith(targetSuggestion: s);
+      var c = make();
+      await view(c);
+      await ctl(c).answerTarget(false);
+      expect(repo.player!.targetSuggestion!.answered, isTrue);
+      expect(repo.player!.acceptedKcal, isNull);
+      expect((await view(c)).today.targetKcal, 1750);
+      // Answered once: a late second tap does nothing.
+      await ctl(c).answerTarget(true);
+      expect(repo.player!.acceptedKcal, isNull);
+
+      repo.player = seeded().copyWith(targetSuggestion: s);
+      c = make();
+      await view(c);
+      await ctl(c).answerTarget(true);
+      expect(repo.player!.acceptedKcal, 1700);
+      expect((await stored(today)).targetKcal, 1700);
     });
   });
 

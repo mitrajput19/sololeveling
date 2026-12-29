@@ -4,6 +4,7 @@ import 'package:arise/core/local_date.dart';
 import 'package:arise/data/game_repository.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/extra_quest.dart';
+import 'package:arise/domain/calorie_target.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/fuel_context.dart';
 import 'package:arise/domain/ladder.dart';
@@ -358,9 +359,13 @@ class GameController extends AsyncNotifier<GameView> {
         rec.penaltyQuest == null) {
       rec = rec.copyWith(penaltyQuest: _build(QuestKind.penalty, lib, today));
     }
-    await _saveToday(rec);
+    await _saveToday(_stamped(rec, p));
     await _reschedule();
   }
+
+  /// Writes the calorie target into the day it belongs to.
+  static DayRecord _stamped(DayRecord rec, PlayerState p) =>
+      rec.copyWith(targetKcal: currentTarget(p, rec.date));
 
   /// Reloads when the game day has moved on since the last load.
   Future<void> _sync() async {
@@ -1461,8 +1466,7 @@ class GameController extends AsyncNotifier<GameView> {
       check,
     ]..sort((a, b) => a.date.compareTo(b.date));
     final p = _player.copyWith(bodyChecks: checks);
-    await _repo.savePlayer(p);
-    _player = p;
+    await _commit(_player, p, _stamped(_today, p));
     _emit();
   }
 
@@ -1536,8 +1540,21 @@ class GameController extends AsyncNotifier<GameView> {
     if (!profile.valid) throw ArgumentError.value(profile, 'profile');
     await _sync();
     final p = _player.copyWith(profile: profile);
-    await _repo.savePlayer(p);
-    _player = p;
+    await _commit(_player, p, _stamped(_today, p));
+    _emit();
+  });
+
+  /// The Player's answer to the System's target suggestion. Accepting applies
+  /// from today; a suggestion is answered once.
+  Future<void> answerTarget(bool accept) => _serial(() async {
+    await _sync();
+    final s = _player.targetSuggestion;
+    if (s == null || s.answered) return;
+    final p = _player.copyWith(
+      acceptedKcal: accept ? s.kcal : null,
+      targetSuggestion: s.asAnswered(),
+    );
+    await _commit(_player, p, _stamped(_today, p));
     _emit();
   });
 
@@ -1594,14 +1611,7 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   }
 
-  int _overTarget(DayRecord day) => kcalOver(
-    day.meals,
-    kcalTarget(
-      profile: _player.profile,
-      weightKg: latestWeightKg(_player.bodyChecks),
-      today: day.date,
-    ),
-  );
+  int _overTarget(DayRecord day) => kcalOver(day.meals, targetOn(_player, day));
 
   /// Takes back an offer nobody touched once the day is no longer over.
   DayRecord _withdrawExtra(DayRecord day) =>

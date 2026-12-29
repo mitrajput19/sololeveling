@@ -1,6 +1,7 @@
 import 'package:arise/domain/ai_system.dart';
 import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/assessment.dart';
+import 'package:arise/domain/calorie_target.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
@@ -491,6 +492,7 @@ class DayRecord {
     this.extraQuest,
     this.extraDeclined = false,
     this.extraRewarded = false,
+    this.targetKcal,
   });
 
   factory DayRecord.fromJson(Map<String, dynamic> j) => DayRecord(
@@ -561,6 +563,7 @@ class DayRecord {
         : null,
     extraDeclined: (j['extraDeclined'] as bool?) ?? false,
     extraRewarded: (j['extraRewarded'] as bool?) ?? false,
+    targetKcal: (j['targetKcal'] as num?)?.toInt(),
   );
 
   final LocalDate date;
@@ -617,6 +620,9 @@ class DayRecord {
   final QuestPlan? extraQuest;
   final bool extraDeclined, extraRewarded;
 
+  /// The calorie target this day was given (null: unknown, or an old day).
+  final int? targetKcal;
+
   DayRecord copyWith({
     LocalDate? date,
     Object? outcome = _unset,
@@ -646,7 +652,11 @@ class DayRecord {
     Object? extraQuest = _unset,
     bool? extraDeclined,
     bool? extraRewarded,
+    Object? targetKcal = _unset,
   }) => DayRecord(
+    targetKcal: identical(targetKcal, _unset)
+        ? this.targetKcal
+        : targetKcal as int?,
     extraQuest: identical(extraQuest, _unset)
         ? this.extraQuest
         : extraQuest as QuestPlan?,
@@ -723,6 +733,7 @@ class DayRecord {
     if (extraQuest != null) 'extraQuest': extraQuest!.toJson(),
     if (extraDeclined) 'extraDeclined': true,
     if (extraRewarded) 'extraRewarded': true,
+    if (targetKcal != null) 'targetKcal': targetKcal,
   };
 
   @override
@@ -735,6 +746,7 @@ class DayRecord {
       other.extraQuest == extraQuest &&
       other.extraDeclined == extraDeclined &&
       other.extraRewarded == extraRewarded &&
+      other.targetKcal == targetKcal &&
       other.date == date &&
       other.outcome == outcome &&
       other.quest == quest &&
@@ -766,6 +778,7 @@ class DayRecord {
     extraQuest,
     extraDeclined,
     extraRewarded,
+    targetKcal,
     diet,
     Object.hashAll(water),
     dietRewarded,
@@ -853,6 +866,8 @@ class PlayerState {
     this.heavyDayFor,
     this.heavyPlans = const [],
     this.profile,
+    this.acceptedKcal,
+    this.targetSuggestion,
   });
 
   factory PlayerState.initial(DateTime createdAt) => PlayerState(
@@ -923,6 +938,12 @@ class PlayerState {
     profile: j['profile'] is Map
         ? BodyProfile.fromJson(Map<String, dynamic>.from(j['profile'] as Map))
         : null,
+    acceptedKcal: (j['acceptedKcal'] as num?)?.toInt(),
+    targetSuggestion: j['targetSuggestion'] is Map
+        ? TargetSuggestion.fromJson(
+            Map<String, dynamic>.from(j['targetSuggestion'] as Map),
+          )
+        : null,
   );
 
   /// Version written by this build; older players are migrated on load.
@@ -963,6 +984,12 @@ class PlayerState {
   /// Height, age and sex for the calorie target (null: not set).
   final BodyProfile? profile;
 
+  /// The calorie target the Player accepted (null: the formula).
+  final int? acceptedKcal;
+
+  /// The System's latest suggestion, answered or not.
+  final TargetSuggestion? targetSuggestion;
+
   PlayerState copyWith({
     int? totalXp,
     Stats? stats,
@@ -984,7 +1011,13 @@ class PlayerState {
     Object? heavyDayFor = _unset,
     List<LocalDate>? heavyPlans,
     BodyProfile? profile,
+    int? acceptedKcal,
+    Object? targetSuggestion = _unset,
   }) => PlayerState(
+    acceptedKcal: acceptedKcal ?? this.acceptedKcal,
+    targetSuggestion: identical(targetSuggestion, _unset)
+        ? this.targetSuggestion
+        : targetSuggestion as TargetSuggestion?,
     profile: profile ?? this.profile,
     heavyDayFor: identical(heavyDayFor, _unset)
         ? this.heavyDayFor
@@ -1033,6 +1066,9 @@ class PlayerState {
     if (heavyPlans.isNotEmpty)
       'heavyPlans': [for (final d in heavyPlans) d.toKey()],
     if (profile != null) 'profile': profile!.toJson(),
+    if (acceptedKcal != null) 'acceptedKcal': acceptedKcal,
+    if (targetSuggestion != null)
+      'targetSuggestion': targetSuggestion!.toJson(),
   };
 
   @override
@@ -1058,6 +1094,8 @@ class PlayerState {
       other.heavyDayFor == heavyDayFor &&
       _listEq(other.heavyPlans, heavyPlans) &&
       other.profile == profile &&
+      other.acceptedKcal == acceptedKcal &&
+      other.targetSuggestion == targetSuggestion &&
       _mapEq(other.records, records);
 
   @override
@@ -1083,6 +1121,8 @@ class PlayerState {
     heavyDayFor,
     Object.hashAll(heavyPlans),
     profile,
+    acceptedKcal,
+    targetSuggestion,
     Object.hashAllUnordered(
       records.entries.map((e) => Object.hash(e.key, e.value)),
     ),
