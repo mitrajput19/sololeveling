@@ -80,7 +80,7 @@ class _MuscleRowState extends State<_MuscleRow> {
                         const Icon(
                           Icons.check,
                           size: 18,
-                          color: AriseColors.accent,
+                          color: AriseColors.textPrimary,
                         ),
                         const SizedBox(width: AriseSpace.xs),
                       ],
@@ -94,7 +94,8 @@ class _MuscleRowState extends State<_MuscleRow> {
                   LinearProgressIndicator(
                     value: (sets / w.goal).clamp(0.0, 1.0),
                     minHeight: 6,
-                    backgroundColor: AriseColors.panelFill,
+                    backgroundColor: AriseColors.background,
+                    color: AriseColors.textPrimary,
                   ),
                 ],
               ),

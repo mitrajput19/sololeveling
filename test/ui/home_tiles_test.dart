@@ -1,6 +1,7 @@
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/calorie_target.dart';
 import 'package:arise/domain/exercise_library.dart';
+import 'package:arise/domain/exercise_tag.dart';
 import 'package:arise/domain/extra_quest.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
@@ -12,13 +13,15 @@ import 'package:arise/ui/screens/body_screen.dart';
 import 'package:arise/ui/screens/food/food_screen.dart';
 import 'package:arise/ui/screens/home_screen.dart';
 import 'package:arise/ui/screens/steps_screen.dart';
+import 'package:arise/ui/screens/training/training_screen.dart';
 import 'package:arise/ui/screens/water_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Focus;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'food_screen_test.dart' show foodMeal;
 import 'page_harness.dart';
+import 'training_screen_test.dart' show trainedDay;
 
 void main() {
   late ExerciseLibrary lib;
@@ -39,6 +42,7 @@ void main() {
       );
   const food = Key('tile-food'), steps = Key('tile-steps');
   const water = Key('tile-water'), body = Key('tile-body');
+  const training = Key('tile-training');
   Finder inTile(Key k, String text) =>
       find.descendant(of: find.byKey(k), matching: find.text(text));
 
@@ -70,6 +74,7 @@ void main() {
     (steps, StepsScreen),
     (water, WaterScreen),
     (body, BodyScreen),
+    (training, TrainingScreen),
   ]) {
     testWidgets('$key opens $page', (t) async {
       await pumpPage(t, const HomeScreen(), lib: lib, health: health());
@@ -77,6 +82,45 @@ void main() {
       expect(find.byType(page), findsOneWidget);
     });
   }
+
+  testWidgets('training: full width above the others, spoken', (t) async {
+    final handle = t.ensureSemantics();
+    await pumpPage(t, const HomeScreen(), lib: lib, health: health());
+    expect(inTile(training, SystemCopy.tileNothing), findsOneWidget);
+    final top = t.getRect(find.byKey(training));
+    final left = t.getRect(find.byKey(food));
+    final right = t.getRect(find.byKey(steps));
+    expect(top.bottom, lessThan(left.top));
+    expect(top.width, right.right - left.left);
+    expect(left.top, right.top);
+    expect(
+      find.bySemanticsLabel(RegExp('^Training: Nothing trained in 7 days')),
+      findsOneWidget,
+    );
+    handle.dispose();
+  });
+
+  testWidgets('training: what is furthest behind, or all on goal', (t) async {
+    List<(String, ExerciseTag?, int)> sets(int back) => [
+      for (final m in Muscle.values)
+        (m.name, ExerciseTag.muscles(m), m == Muscle.back ? back : 6),
+    ];
+    await pumpPage(
+      t,
+      const HomeScreen(),
+      lib: lib,
+      past: [trainedDay(1, sets(4))],
+    );
+    expect(inTile(training, 'Back 4 / 6'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await pumpPage(
+      t,
+      const HomeScreen(),
+      lib: lib,
+      past: [trainedDay(1, sets(6))],
+    );
+    expect(inTile(training, SystemCopy.tileAllGoal), findsOneWidget);
+  });
 
   testWidgets('steps: Connect without access; absent where unsupported', (
     t,

@@ -1,17 +1,21 @@
 import 'package:arise/domain/calorie_target.dart';
+import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart' show isClearedOutcome;
+import 'package:arise/domain/muscles.dart';
 import 'package:arise/domain/step_history.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/health_range.dart';
+import 'package:arise/state/older_days.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/state/settings.dart';
 import 'package:arise/ui/screens/body_screen.dart';
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/food/food_screen.dart';
 import 'package:arise/ui/screens/steps_screen.dart';
+import 'package:arise/ui/screens/training/training_screen.dart';
 import 'package:arise/ui/screens/water_screen.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/feature_page.dart';
@@ -37,8 +41,9 @@ class HomeTiles extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _training(ref.watch(libraryProvider).value),
         for (var i = 0; i < tiles.length; i += perRow) ...[
-          if (i > 0) gap,
+          gap,
           if (perRow == 1 || i + 1 == tiles.length)
             tiles[i]
           else
@@ -54,6 +59,22 @@ class HomeTiles extends ConsumerWidget {
             ),
         ],
       ],
+    );
+  }
+
+  Widget _training(ExerciseLibrary? lib) {
+    final week = lib == null
+        ? null
+        : muscleWeek(allDays(view), view.today.date, view.player.rank, lib);
+    return _Tile(
+      key: const Key('tile-training'),
+      icon: Icons.fitness_center,
+      label: SystemCopy.trainingPage,
+      value: week == null
+          ? SystemCopy.tileNoValue
+          : SystemCopy.tileMuscles(week),
+      detail: week == null ? '' : SystemCopy.tileMusclesNote(week),
+      page: const TrainingScreen(),
     );
   }
 

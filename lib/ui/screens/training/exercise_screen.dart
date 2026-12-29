@@ -76,7 +76,7 @@ class ExerciseScreen extends ConsumerWidget {
                             painter: LinesPainter([
                               (
                                 [for (final b in best) b.toDouble()],
-                                AriseColors.accent,
+                                AriseColors.textPrimary,
                               ),
                             ]),
                           ),

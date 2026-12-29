@@ -377,6 +377,19 @@ class SystemCopy {
   static String trainingKcalAverage(int kcal, int days) =>
       'Average ~${_n(kcal)} kcal over $days training '
       '${days == 1 ? 'day' : 'days'}';
+  static const tileNothing = 'Nothing trained in 7 days';
+  static const tileAllGoal = 'All muscles on goal';
+  static String tileMuscles(MuscleWeek w) {
+    final m = w.furthestBehind;
+    if (w.isEmpty) return tileNothing;
+    if (m == null) return tileAllGoal;
+    return '${muscleName(m)} ${setCount(w.sets[m]!)} / ${w.goal}';
+  }
+
+  static String tileMusclesNote(MuscleWeek w) =>
+      w.isEmpty || w.furthestBehind == null
+      ? 'Goal: ${w.goal} sets per muscle a week'
+      : 'Furthest behind, sets in 7 days';
   static const progressPanel = '[PROGRESS]';
   static const sessionsPanel = '[SESSIONS]';
   static const bestSetPanel = '[BEST SET]';
