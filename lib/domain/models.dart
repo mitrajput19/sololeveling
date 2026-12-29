@@ -3,6 +3,7 @@ import 'package:arise/domain/appeals.dart';
 import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/calorie_target.dart';
 import 'package:arise/domain/chat.dart';
+import 'package:arise/domain/exercise_tag.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_directive.dart';
@@ -147,6 +148,7 @@ class ExerciseSet {
     this.restTakenSeconds,
     this.morning = false,
     this.kcal,
+    this.tag,
   });
 
   factory ExerciseSet.fromJson(Map<String, dynamic> j) => ExerciseSet(
@@ -164,6 +166,7 @@ class ExerciseSet {
     restTakenSeconds: j['restTakenSeconds'] as int?,
     morning: (j['morning'] as bool?) ?? false,
     kcal: (j['kcal'] as num?)?.toInt(),
+    tag: parseTag(j['tag']),
   );
 
   static DateTime? _dt(Object? v) => v is String ? DateTime.tryParse(v) : null;
@@ -189,6 +192,9 @@ class ExerciseSet {
 
   /// The AI's calories for this set at its target (null: we estimate).
   final int? kcal;
+
+  /// What it trains, as the AI named it (null: found by its name).
+  final ExerciseTag? tag;
 
   /// Seconds between start and finish, when both were recorded.
   int? get durationSeconds => startedAt == null || finishedAt == null
@@ -223,6 +229,7 @@ class ExerciseSet {
         : null,
     name: name,
     cue: cue,
+    tag: exerciseId == null || exerciseId == this.exerciseId ? tag : null,
     exerciseId: exerciseId ?? this.exerciseId,
     targetReps: identical(targetReps, _unset)
         ? this.targetReps
@@ -266,6 +273,7 @@ class ExerciseSet {
     if (restTakenSeconds != null) 'restTakenSeconds': restTakenSeconds,
     if (morning) 'morning': true,
     if (kcal != null) 'kcal': kcal,
+    if (tag != null) 'tag': tag!.toJson(),
   };
 
   @override
@@ -284,6 +292,7 @@ class ExerciseSet {
       other.restSeconds == restSeconds &&
       other.restTakenSeconds == restTakenSeconds &&
       other.morning == morning &&
+      other.tag == tag &&
       other.kcal == kcal;
 
   @override
@@ -302,6 +311,7 @@ class ExerciseSet {
     finishedAt,
     restSeconds,
     restTakenSeconds,
+    tag,
   );
 }
 
