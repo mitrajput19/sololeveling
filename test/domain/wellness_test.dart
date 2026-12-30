@@ -97,4 +97,19 @@ void main() {
       expect(PlayerState.fromJson(p.toJson()), p);
     });
   });
+
+  test('water pace: even from 07:00 to 22:00, 150 ml of slack', () {
+    int? behind(int logged, int h, [int m = 0]) => waterBehindMl(
+      loggedMl: logged,
+      targetMl: 3000,
+      at: DateTime(2026, 12, 30, h, m),
+    );
+    expect(behind(0, 6, 59), isNull);
+    expect(behind(1500, 14, 30), 0);
+    expect(behind(1350, 14, 30), 0);
+    expect(behind(1349, 14, 30), 151);
+    expect(behind(0, 14, 30), 1500);
+    expect(behind(2000, 23), 1000);
+    expect(behind(3400, 23), 0);
+  });
 }

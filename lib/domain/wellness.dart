@@ -200,6 +200,21 @@ double waterDayFraction(DateTime at) {
   return ((h - 7) / 15).clamp(0.0, 1.0);
 }
 
+/// Being this far behind still counts as on pace.
+const waterPaceSlackMl = 150;
+
+/// How far [loggedMl] is behind an even day of drinking; 0 when on pace, null
+/// before the drinking day starts.
+int? waterBehindMl({
+  required int loggedMl,
+  required int targetMl,
+  required DateTime at,
+}) {
+  if (at.hour < 7) return null;
+  final gap = (targetMl * waterDayFraction(at)).round() - loggedMl;
+  return gap <= waterPaceSlackMl ? 0 : gap;
+}
+
 /// Reminder times on [today] still ahead of [now] where the Player would be
 /// behind pace, judged on what is logged at scheduling time.
 List<DateTime> waterReminderTimes({
