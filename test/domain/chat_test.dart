@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/chat.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_record.dart';
+import 'package:arise/domain/wellness.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -214,5 +217,92 @@ void main() {
       PlayerState.initial(DateTime(2026)),
     );
     expect('${found['data']}', contains('Eat dal.'));
+  });
+
+  test('entries and offers survive JSON; old messages load', () {
+    final m = ChatMessage(
+      id: 'a',
+      fromPlayer: false,
+      text: 'x',
+      at: at(13),
+      page: ChatPage.body,
+      entries: [
+        ChatEntry.drink(WaterEntry(container: 'Glass', ml: 250, at: at(13))),
+        const ChatEntry.weight(70.2, replaced: 70.9).asUndone(),
+      ],
+      offers: const [
+        ChatOffer(
+          kind: OfferKind.target,
+          kcal: 1800,
+          note: 'Flat for 3 weeks.',
+        ),
+        ChatOffer(
+          kind: OfferKind.openPage,
+          page: ChatPage.body,
+          state: OfferState.dismissed,
+        ),
+      ],
+    );
+    final json = jsonDecode(jsonEncode(m.toJson())) as Map<String, dynamic>;
+    expect(ChatMessage.fromJson(json), m);
+    final old = ChatMessage(id: 'b', fromPlayer: true, text: 'dal', at: at(8));
+    for (final k in ['page', 'entries', 'offers']) {
+      expect(old.toJson(), isNot(contains(k)));
+    }
+    // Written by a newer app: unknown kinds are left out, not a crash.
+    (json['offers'] as List).add({'kind': 'later'});
+    (json['entries'] as List).add({'later': 1});
+    json['page'] = 'later';
+    final read = ChatMessage.fromJson(json);
+    expect(read.offers, m.offers);
+    expect(read.entries, m.entries);
+    expect(read.page, isNull);
+  });
+
+  test('reply: drinks, weight and offers are checked', () {
+    final r = parseChatReply({
+      'text': 'ok',
+      'drinks': [
+        {'ml': 750, 'container': 'Office bottle'},
+        {'ml': 20},
+        {'ml': 'x'},
+        5,
+      ],
+      'weightKg': 702,
+      'offers': [
+        {'kind': 'nope'},
+        {'kind': 'target'},
+        {'kind': 'openPage'},
+        {'kind': 'newOrders', 'note': 'n' * 300},
+        {'kind': 'newOrders'},
+        {'kind': 'shorter'},
+        {'kind': 'heavyTomorrow'},
+      ],
+    })!;
+    expect(r.drinks, [(container: 'Office bottle', ml: 750)]);
+    expect(r.weightKg, isNull);
+    expect(r.dropped, 4); // three drinks, one weight
+    expect(r.offers.map((o) => o.kind), [
+      OfferKind.newOrders,
+      OfferKind.shorter,
+    ]);
+    expect(r.offers.first.note, hasLength(maxOfferNote));
+    expect(r.droppedOffers, 5);
+  });
+
+  test('reply with only a drink, a weight or a card is usable', () {
+    final drink = parseChatReply({
+      'drinks': [
+        {'ml': 250},
+      ],
+    });
+    expect(drink!.drinks.single.ml, 250);
+    expect(parseChatReply({'weightKg': 70.24})!.weightKg, 70.2);
+    final card = parseChatReply({
+      'offers': [
+        {'kind': 'openPage', 'page': 'body'},
+      ],
+    });
+    expect(card!.offers.single.page, ChatPage.body);
   });
 }

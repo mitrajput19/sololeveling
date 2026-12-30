@@ -1,10 +1,14 @@
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
+import 'package:arise/domain/wellness.dart';
 
 const maxChatText = 500, maxChatReply = 600;
 const maxChatStored = 100, chatContextMessages = 20;
 const _maxActions = 10, _maxOptions = 3;
+const minDrinkMl = 50, maxDrinkMl = 2000;
+const maxOffers = 2, maxOfferNote = 200;
+const _maxDrinks = 5;
 const _recentCount = 5, _recentDays = 14;
 
 /// What a reply did to the day's meals.
@@ -101,6 +105,136 @@ class MealOption {
   int get hashCode => Object.hash(text, kcal, proteinG, why);
 }
 
+/// Where the chat was opened from, and what a card can open.
+enum ChatPage {
+  home,
+  stats,
+  progress,
+  training,
+  food,
+  water,
+  body,
+  steps,
+  appeal;
+
+  /// Pages of their own; the tabs are not opened from the chat.
+  bool get canOpen => index >= training.index;
+}
+
+/// A drink or a weight the System logged from the Player's words.
+class ChatEntry {
+  const ChatEntry.drink(WaterEntry this.drink)
+    : weightKg = null,
+      replaced = null,
+      undone = false;
+  const ChatEntry.weight(double this.weightKg, {this.replaced})
+    : drink = null,
+      undone = false;
+  const ChatEntry._(this.drink, this.weightKg, this.replaced, this.undone);
+
+  /// Null for a kind this version does not know.
+  static ChatEntry? fromJson(Map<String, dynamic> j) {
+    final drink = j['drink'], weight = j['weightKg'];
+    if (drink is! Map && weight is! num) return null;
+    return ChatEntry._(
+      drink is Map
+          ? WaterEntry.fromJson(Map<String, dynamic>.from(drink))
+          : null,
+      drink is Map ? null : (weight as num).toDouble(),
+      (j['replaced'] as num?)?.toDouble(),
+      (j['undone'] as bool?) ?? false,
+    );
+  }
+
+  /// One of the two is set.
+  final WaterEntry? drink;
+  final double? weightKg;
+
+  /// The weigh-in of that day before this one.
+  final double? replaced;
+  final bool undone;
+
+  ChatEntry asUndone() => ChatEntry._(drink, weightKg, replaced, true);
+
+  Map<String, dynamic> toJson() => {
+    if (drink != null) 'drink': drink!.toJson(),
+    if (weightKg != null) 'weightKg': weightKg,
+    if (replaced != null) 'replaced': replaced,
+    if (undone) 'undone': true,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatEntry &&
+      other.drink == drink &&
+      other.weightKg == weightKg &&
+      other.replaced == replaced &&
+      other.undone == undone;
+
+  @override
+  int get hashCode => Object.hash(drink, weightKg, replaced, undone);
+}
+
+/// What the System may offer. Each is one of the app's own buttons.
+enum OfferKind { newOrders, shorter, heavyTomorrow, target, openPage }
+
+enum OfferState { open, taken, dismissed }
+
+/// A card: nothing happens until the Player taps it.
+class ChatOffer {
+  const ChatOffer({
+    required this.kind,
+    this.note = '',
+    this.kcal,
+    this.page,
+    this.state = OfferState.open,
+  });
+
+  /// Null for a kind this version does not know.
+  static ChatOffer? fromJson(Map<String, dynamic> j) {
+    final kind = OfferKind.values.asNameMap()[j['kind']];
+    if (kind == null) return null;
+    return ChatOffer(
+      kind: kind,
+      note: (j['note'] as String?) ?? '',
+      kcal: (j['kcal'] as num?)?.toInt(),
+      page: ChatPage.values.asNameMap()[j['page']],
+      state: OfferState.values.asNameMap()[j['state']] ?? OfferState.open,
+    );
+  }
+
+  final OfferKind kind;
+
+  /// The wish for new orders, or the reason for a target.
+  final String note;
+  final int? kcal;
+  final ChatPage? page;
+  final OfferState state;
+
+  ChatOffer withState(OfferState s) =>
+      ChatOffer(kind: kind, note: note, kcal: kcal, page: page, state: s);
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind.name,
+    if (note.isNotEmpty) 'note': note,
+    if (kcal != null) 'kcal': kcal,
+    if (page != null) 'page': page!.name,
+    if (state != OfferState.open) 'state': state.name,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatOffer &&
+      other.kind == kind &&
+      other.note == note &&
+      other.kcal == kcal &&
+      other.page == page &&
+      other.state == state;
+
+  @override
+  int get hashCode => Object.hash(kind, note, kcal, page, state);
+}
+
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -112,6 +246,9 @@ class ChatMessage {
     this.changes = const [],
     this.options = const [],
     this.swaps = const [],
+    this.page,
+    this.entries = const [],
+    this.offers = const [],
   });
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) {
@@ -129,6 +266,9 @@ class ChatMessage {
       changes: list(j['changes'], MealChange.fromJson),
       options: list(j['options'], MealOption.fromJson),
       swaps: list(j['swaps'], FoodSwap.fromJson),
+      page: ChatPage.values.asNameMap()[j['page']],
+      entries: list(j['entries'], ChatEntry.fromJson).nonNulls.toList(),
+      offers: list(j['offers'], ChatOffer.fromJson).nonNulls.toList(),
     );
   }
 
@@ -142,18 +282,30 @@ class ChatMessage {
   final List<MealOption> options;
   final List<FoodSwap> swaps;
 
-  ChatMessage copyWith({bool? pending, List<MealChange>? changes}) =>
-      ChatMessage(
-        id: id,
-        topic: topic,
-        fromPlayer: fromPlayer,
-        text: text,
-        at: at,
-        pending: pending ?? this.pending,
-        changes: changes ?? this.changes,
-        options: options,
-        swaps: swaps,
-      );
+  /// Where the Player was when writing it.
+  final ChatPage? page;
+  final List<ChatEntry> entries;
+  final List<ChatOffer> offers;
+
+  ChatMessage copyWith({
+    bool? pending,
+    List<MealChange>? changes,
+    List<ChatEntry>? entries,
+    List<ChatOffer>? offers,
+  }) => ChatMessage(
+    id: id,
+    topic: topic,
+    fromPlayer: fromPlayer,
+    text: text,
+    at: at,
+    pending: pending ?? this.pending,
+    changes: changes ?? this.changes,
+    options: options,
+    swaps: swaps,
+    page: page,
+    entries: entries ?? this.entries,
+    offers: offers ?? this.offers,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -165,6 +317,9 @@ class ChatMessage {
     if (changes.isNotEmpty) 'changes': [for (final c in changes) c.toJson()],
     if (options.isNotEmpty) 'options': [for (final o in options) o.toJson()],
     if (swaps.isNotEmpty) 'swaps': [for (final s in swaps) s.toJson()],
+    if (page != null) 'page': page!.name,
+    if (entries.isNotEmpty) 'entries': [for (final e in entries) e.toJson()],
+    if (offers.isNotEmpty) 'offers': [for (final o in offers) o.toJson()],
   };
 
   @override
@@ -178,7 +333,10 @@ class ChatMessage {
       other.pending == pending &&
       _eq(other.changes, changes) &&
       _eq(other.options, options) &&
-      _eq(other.swaps, swaps);
+      _eq(other.swaps, swaps) &&
+      other.page == page &&
+      _eq(other.entries, entries) &&
+      _eq(other.offers, offers);
 
   @override
   int get hashCode => Object.hash(
@@ -191,6 +349,9 @@ class ChatMessage {
     Object.hashAll(changes),
     Object.hashAll(options),
     Object.hashAll(swaps),
+    page,
+    Object.hashAll(entries),
+    Object.hashAll(offers),
   );
 }
 
@@ -220,6 +381,10 @@ class ChatReply {
     this.options = const [],
     this.swaps = const [],
     this.extra,
+    this.drinks = const [],
+    this.weightKg,
+    this.offers = const [],
+    this.droppedOffers = 0,
   });
   final String text;
   final List<ChatAction> actions;
@@ -231,6 +396,10 @@ class ChatReply {
 
   /// Raw extra-quest JSON, checked by `parseExtraQuest`.
   final Object? extra;
+  final List<({String container, int ml})> drinks;
+  final double? weightKg;
+  final List<ChatOffer> offers;
+  final int droppedOffers;
 }
 
 String _cut(Object? v, int max) {
@@ -255,6 +424,27 @@ ChatAction? _action(Object? raw) {
   return usable
       ? ChatAction(kind: kind!, mealId: id, text: text, estimate: estimate)
       : null;
+}
+
+ChatOffer? _offer(Object? raw) {
+  if (raw is! Map) return null;
+  final kind = OfferKind.values.asNameMap()[raw['kind']];
+  final page = ChatPage.values.asNameMap()[raw['page']];
+  final kcal = switch (raw['kcal']) {
+    final num k when k.isFinite && k > 0 => k.round(),
+    _ => null,
+  };
+  if (kind == null ||
+      (kind == OfferKind.target && kcal == null) ||
+      (kind == OfferKind.openPage && !(page?.canOpen ?? false))) {
+    return null;
+  }
+  return ChatOffer(
+    kind: kind,
+    note: _cut(raw['note'], maxOfferNote),
+    kcal: kind == OfferKind.target ? kcal : null,
+    page: kind == OfferKind.openPage ? page : null,
+  );
 }
 
 /// Reads untrusted AI output; null when it holds nothing usable.
@@ -286,7 +476,47 @@ ChatReply? parseChatReply(Object? raw) {
               ),
   ].take(_maxOptions).toList();
   final swaps = parseSwaps(raw['swaps']);
+  final drinks = <({String container, int ml})>[];
+  if (raw['drinks'] case final List list) {
+    for (final d in list) {
+      final ml = d is Map ? d['ml'] : null;
+      if (ml is num &&
+          ml >= minDrinkMl &&
+          ml <= maxDrinkMl &&
+          drinks.length < _maxDrinks) {
+        final name = _cut((d as Map)['container'], 40);
+        drinks.add((container: name, ml: ml.round()));
+      } else {
+        dropped++;
+      }
+    }
+  }
+  double? weight;
+  if (raw['weightKg'] case final Object w) {
+    if (w is num && w >= minWeightKg && w <= maxWeightKg) {
+      weight = (w * 10).round() / 10;
+    } else {
+      dropped++;
+    }
+  }
+  final offers = <ChatOffer>[];
+  var droppedOffers = 0;
+  if (raw['offers'] case final List list) {
+    for (final o in list) {
+      final offer = _offer(o);
+      if (offer == null ||
+          offers.length >= maxOffers ||
+          offers.any((x) => x.kind == offer.kind)) {
+        droppedOffers++;
+      } else {
+        offers.add(offer);
+      }
+    }
+  }
   if (text.isEmpty &&
+      drinks.isEmpty &&
+      weight == null &&
+      offers.isEmpty &&
       actions.isEmpty &&
       dropped == 0 &&
       options.isEmpty &&
@@ -300,6 +530,10 @@ ChatReply? parseChatReply(Object? raw) {
     options: options,
     swaps: swaps,
     extra: raw['extra'],
+    drinks: drinks,
+    weightKg: weight,
+    offers: offers,
+    droppedOffers: droppedOffers,
   );
 }
 
