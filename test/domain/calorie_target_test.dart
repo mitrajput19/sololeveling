@@ -1,5 +1,6 @@
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/calorie_target.dart';
+import 'package:arise/domain/day_paths.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/wellness.dart';
@@ -76,5 +77,11 @@ void main() {
     const d = DayRecord(date: today, timeZone: 'IST', targetKcal: 1900);
     expect(DayRecord.fromJson(d.toJson()), d);
     expect(d.copyWith(targetKcal: null).targetKcal, isNull);
+  });
+
+  test('chat targets open 7 days after one was accepted', () {
+    expect(chatTargetOpen(null, today), isTrue);
+    expect(chatTargetOpen(today.addDays(-6), today), isFalse);
+    expect(chatTargetOpen(today.addDays(-7), today), isTrue);
   });
 }

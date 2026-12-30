@@ -443,6 +443,7 @@ class SystemCopy {
   static const chatDrink = 'Drink';
   static const chatWeightOnCheckDay =
       'You already did the body check that day, so I kept its weight.';
+  static const chatOfferClosed = 'That change is not possible right now.';
   static const chatPartly =
       'Not everything could be changed. Check the list below.';
   static const fuelSwapsLabel = 'Lighter or higher-protein options';
@@ -702,6 +703,7 @@ class SystemCopy {
 
   /// Controller StateError messages mapped to the System voice.
   static const _errors = {
+    'That offer is closed': '[SYSTEM] That offer is closed. Ask again.',
     'Log at least one set before finishing':
         '[SYSTEM] Log at least one set before reporting completion.',
     'Penalty Zone: clear the penalty quest first':

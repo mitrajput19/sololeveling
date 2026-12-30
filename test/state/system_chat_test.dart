@@ -4,11 +4,15 @@ import 'dart:io';
 import 'package:arise/core/clock.dart';
 import 'package:arise/core/local_date.dart';
 import 'package:arise/data/memory_repository.dart';
+import 'package:arise/domain/ai_system.dart';
+import 'package:arise/domain/assessment.dart';
+import 'package:arise/domain/calorie_target.dart';
 import 'package:arise/domain/chat.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_copy.dart';
+import 'package:arise/domain/system_directive.dart';
 import 'package:arise/domain/system_record.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/services/system_brain.dart';
@@ -21,8 +25,44 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _Brain extends NoopSystemBrain {
   final contexts = <Map<String, dynamic>>[];
   final answers = <Completer<ChatReply?>>[];
+  final orderContexts = <Map<String, dynamic>>[];
+  bool silent = false;
+
+  /// What the weekly body check suggests.
+  ({int kcal, String reason})? weekly;
+  int weeklyAsked = 0;
+
   @override
   bool get enabled => true;
+  @override
+  Future<DailyOrders?> dailyOrders(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  }) async {
+    if (silent) return null;
+    orderContexts.add(context);
+    final tag = 'v${orderContexts.length}';
+    return DailyOrders(
+      directive: const SystemDirective(),
+      quest: {
+        'sets': [
+          for (final n in ['Push-Up', 'Squat', 'Row', 'Dip'])
+            for (var i = 0; i < 3; i++) {'name': '$n $tag', 'reps': 10},
+        ],
+        'minutes': 20,
+      },
+    );
+  }
+
+  @override
+  Future<({int kcal, String reason})?> suggestTarget(
+    Map<String, dynamic> context, {
+    SystemLookup? lookup,
+  }) async {
+    weeklyAsked++;
+    return weekly;
+  }
+
   @override
   Future<ChatReply?> chat(
     Map<String, dynamic> context, {
@@ -71,6 +111,10 @@ ChatReply drinks(List<int> ml, {double? kg, int dropped = 0}) => ChatReply(
   weightKg: kg,
   dropped: dropped,
 );
+ChatReply offers(List<ChatOffer> list) =>
+    ChatReply(text: 'Your call.', offers: list);
+ChatReply offer(OfferKind k, {String note = '', int? kcal}) =>
+    offers([ChatOffer(kind: k, note: note, kcal: kcal)]);
 ChatReply weight(double kg) => ChatReply(text: 'Noted.', weightKg: kg);
 
 void main() {
@@ -92,6 +136,18 @@ void main() {
     repo = _Repo()
       ..player = PlayerState.initial(clock.time).copyWith(
         profile: const BodyProfile(heightCm: 172.7, age: 25, sex: Sex.male),
+        lastClosedDate: today.addDays(-1),
+        assessments: [
+          AssessmentResult(
+            date: today.addDays(-1),
+            pushUps: 10,
+            gobletSquats: 10,
+            burpees3min: 10,
+            sen: 0,
+            rankAfter: Rank.e,
+            passed: true,
+          ),
+        ],
         bodyChecks: [
           BodyCheck(date: today.addDays(-3), waistCm: 94, weightKg: 70.5),
         ],
@@ -307,6 +363,214 @@ void main() {
       expect(v.player.weighIns, isEmpty);
       expect(v.today.chat.single.pending, isTrue);
       expect(v.answeringChat, isNull);
+    });
+  });
+
+  group('cards', () {
+    final evening = DateTime(2026, 12, 28, 18);
+    int? target(GameView v) => currentTarget(v.player, v.today.date);
+
+    test('an offer changes nothing until it is taken', () async {
+      await start();
+      final before = await view();
+      final m = await say('my knee hurts', offer(OfferKind.newOrders));
+      final v = await view();
+      expect(m.offers.single.state, OfferState.open);
+      expect(v.today.quest, before.today.quest);
+      expect(v.today.rerolls, 0);
+      expect(v.player, before.player);
+    });
+
+    test('not possible now: dropped, and the reply says so', () async {
+      await start(); // 13:00
+      final m = await say('tired', offer(OfferKind.shorter));
+      expect(m.offers, isEmpty);
+      expect(m.text, 'Your call. ${SystemCopy.chatOfferClosed}');
+    });
+
+    test('new orders carry the wish and count as one of the two', () async {
+      await start();
+      await ctl().startQuest(QuestKind.normal);
+      await ctl().logSet(0, reps: 10);
+      final m = await say(
+        'x',
+        offer(OfferKind.newOrders, note: 'No jumps, knee hurts.'),
+      );
+      expect(await ctl().takeOffer(m.id, 0), isTrue);
+      final v = await view();
+      expect(
+        brain.orderContexts.last['playerRequest'],
+        'No jumps, knee hurts.',
+      );
+      expect(brain.orderContexts.first, isNot(contains('playerRequest')));
+      expect(v.today.rerolls, 1);
+      expect(v.today.quest!.sets.first.done, isTrue);
+      expect(v.today.quest!.sets.last.name, endsWith('v2'));
+      expect(v.today.chat.last.offers.single.state, OfferState.taken);
+    });
+
+    test('silent System: card stays open, nothing is spent', () async {
+      await start();
+      final m = await say('x', offer(OfferKind.newOrders));
+      brain.silent = true;
+      expect(await ctl().takeOffer(m.id, 0), isFalse);
+      final v = await view();
+      expect(v.today.rerolls, 0);
+      expect(v.today.chat.last.offers.single.state, OfferState.open);
+    });
+
+    test('shorter is the tired path; heavy plans tomorrow', () async {
+      clock.time = evening;
+      await start();
+      final m = await say(
+        'x',
+        offers(const [
+          ChatOffer(kind: OfferKind.shorter),
+          ChatOffer(kind: OfferKind.heavyTomorrow),
+        ]),
+      );
+      expect(m.offers, hasLength(2));
+      await ctl().takeOffer(m.id, 1);
+      expect((await view()).player.heavyDayFor, today.addDays(1));
+      expect((await view()).today.path, isNot(DayPath.tired));
+      await ctl().takeOffer(m.id, 0);
+      final v = await view();
+      expect(v.today.path, DayPath.tired);
+      expect(
+        v.today.chat.last.offers.map((o) => o.state),
+        everyElement(OfferState.taken),
+      );
+    });
+
+    test('tapped twice at once: runs once', () async {
+      await start();
+      final m = await say('x', offer(OfferKind.newOrders));
+      await Future.wait([ctl().takeOffer(m.id, 0), ctl().takeOffer(m.id, 0)]);
+      expect((await view()).today.rerolls, 1);
+      await expectLater(ctl().takeOffer(m.id, 0), throwsStateError);
+      expect((await view()).today.rerolls, 1);
+    });
+
+    test('limit used up meanwhile: refused, nothing changes', () async {
+      await start();
+      final m = await say('x', offer(OfferKind.newOrders));
+      await ctl().rerollQuest();
+      await ctl().rerollQuest();
+      final quest = (await view()).today.quest;
+      await expectLater(ctl().takeOffer(m.id, 0), throwsStateError);
+      final v = await view();
+      expect(v.today.quest, quest);
+      expect(v.today.chat.last.offers.single.state, OfferState.open);
+    });
+
+    test('Not now closes a card', () async {
+      await start();
+      final m = await say('x', offer(OfferKind.newOrders));
+      await ctl().dismissOffer(m.id, 0);
+      expect(
+        (await view()).today.chat.last.offers.single.state,
+        OfferState.dismissed,
+      );
+      await expectLater(ctl().takeOffer(m.id, 0), throwsStateError);
+    });
+
+    test('a target: at most 150, on tap, then none for 7 days', () async {
+      await start();
+      final now = target(await view())!;
+      final m = await say(
+        'flat',
+        offer(OfferKind.target, kcal: now + 1000, note: 'Flat.'),
+      );
+      expect(m.offers.single.kcal, greaterThan(now));
+      expect(m.offers.single.kcal, lessThanOrEqualTo(now + maxTargetStep));
+      var v = await view();
+      expect(target(v), now);
+      expect(v.player.targetSuggestion!.fromChat, isTrue);
+      expect(v.player.targetSuggestion!.reason, 'Flat.');
+      await ctl().takeOffer(m.id, 0);
+      v = await view();
+      expect(target(v), m.offers.single.kcal);
+      expect(v.player.targetAcceptedOn, today);
+      expect(v.today.chat.last.offers.single.state, OfferState.taken);
+      expect(PlayerState.fromJson(v.player.toJson()), v.player);
+      final again = await say(
+        'more',
+        offer(OfferKind.target, kcal: now, note: 'x'),
+      );
+      expect(again.offers, isEmpty);
+      expect((await view()).player.targetSuggestion!.answered, isTrue);
+    });
+
+    test('Not now on a target keeps the target', () async {
+      await start();
+      final now = target(await view())!;
+      final m = await say('x', offer(OfferKind.target, kcal: now + 100));
+      await ctl().dismissOffer(m.id, 0);
+      final v = await view();
+      expect(target(v), now);
+      expect(v.player.targetSuggestion!.answered, isTrue);
+      expect(v.player.targetAcceptedOn, isNull);
+    });
+
+    test('a target answered on the Food page closes the card', () async {
+      await start();
+      final now = target(await view())!;
+      final m = await say('x', offer(OfferKind.target, kcal: now + 100));
+      await ctl().answerTarget(false);
+      await expectLater(ctl().takeOffer(m.id, 0), throwsStateError);
+      expect(target(await view()), now);
+    });
+
+    test('a chat target is not taken for the maintenance offer', () async {
+      await start();
+      final now = target(await view())!;
+      await ctl().addBodyCheck(94, 70.5, bellyVisible: false);
+      await ctl().answerTarget(false);
+      final m = await say('x', offer(OfferKind.target, kcal: now + 100));
+      await ctl().takeOffer(m.id, 0);
+      final before = (await view()).player;
+      await ctl().removeBodyCheck(today);
+      final after = (await view()).player;
+      expect(after.targetSuggestion, before.targetSuggestion);
+      expect(after.acceptedKcal, before.acceptedKcal);
+    });
+
+    test('a declined chat target leaves the weekly one alone', () async {
+      repo.player = repo.player!.copyWith(
+        bodyChecks: [
+          BodyCheck(date: today.addDays(-7), waistCm: 94, weightKg: 70.5),
+        ],
+      );
+      await start();
+      final now = target(await view())!;
+      final m = await say('x', offer(OfferKind.target, kcal: now + 100));
+      await ctl().dismissOffer(m.id, 0);
+      brain.weekly = (kcal: now + 100, reason: 'Weekly.');
+      await ctl().addBodyCheck(94, 70.5);
+      await settle();
+      expect(brain.weeklyAsked, 1);
+      expect((await view()).player.targetSuggestion!.reason, 'Weekly.');
+    });
+
+    test('answered after the day ended: no cards', () async {
+      clock.time = DateTime(2026, 12, 28, 19);
+      await start();
+      await ctl().sendChat('x');
+      await settle();
+      await answer(null);
+      clock.time = DateTime(2026, 12, 29, 7);
+      await ctl().refresh();
+      await settle();
+      await answer(offer(OfferKind.newOrders));
+      expect(repo.days[today]!.chat.last.offers, isEmpty);
+    });
+
+    test("yesterday's card cannot be taken", () async {
+      await start();
+      final m = await say('x', offer(OfferKind.newOrders));
+      clock.time = DateTime(2026, 12, 29, 7);
+      await expectLater(ctl().takeOffer(m.id, 0), throwsStateError);
+      expect((await view()).today.rerolls, 0);
     });
   });
 }

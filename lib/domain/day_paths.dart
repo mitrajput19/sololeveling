@@ -64,6 +64,11 @@ bool planAheadWindowOpen(DateTime now) => now.hour >= 18 || now.hour < 1;
 /// Plan-aheads allowed per rolling 7 days.
 const int maxHeavyPerWeek = 2;
 
+/// The chat may offer a calorie target again a week after one was accepted,
+/// so it cannot creep one step at a time.
+bool chatTargetOpen(LocalDate? acceptedOn, LocalDate today) =>
+    acceptedOn == null || acceptedOn.daysUntil(today) >= 7;
+
 /// Default late-walk target when the System sets none.
 const int defaultWalkSteps = 4000;
 const int defaultWalkMinutes = 40;

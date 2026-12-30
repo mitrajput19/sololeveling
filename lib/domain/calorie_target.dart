@@ -45,6 +45,7 @@ class TargetSuggestion {
     required this.reason,
     required this.date,
     this.answered = false,
+    this.fromChat = false,
   });
 
   factory TargetSuggestion.fromJson(Map<String, dynamic> j) => TargetSuggestion(
@@ -53,14 +54,18 @@ class TargetSuggestion {
     reason: j['reason'] as String,
     date: LocalDate.parse(j['date'] as String),
     answered: (j['answered'] as bool?) ?? false,
+    fromChat: (j['fromChat'] as bool?) ?? false,
   );
 
   final int from, kcal;
   final String reason;
 
-  /// The body check it follows.
+  /// The body check it follows, or the day it was offered in the chat.
   final LocalDate date;
   final bool answered;
+
+  /// Offered in the chat: it rests on no body check.
+  final bool fromChat;
 
   TargetSuggestion asAnswered() => TargetSuggestion(
     from: from,
@@ -68,6 +73,7 @@ class TargetSuggestion {
     reason: reason,
     date: date,
     answered: true,
+    fromChat: fromChat,
   );
 
   Map<String, dynamic> toJson() => {
@@ -76,6 +82,7 @@ class TargetSuggestion {
     'reason': reason,
     'date': date.toKey(),
     if (answered) 'answered': true,
+    if (fromChat) 'fromChat': true,
   };
 
   @override
@@ -85,10 +92,11 @@ class TargetSuggestion {
       other.kcal == kcal &&
       other.reason == reason &&
       other.date == date &&
-      other.answered == answered;
+      other.answered == answered &&
+      other.fromChat == fromChat;
 
   @override
-  int get hashCode => Object.hash(from, kcal, reason, date, answered);
+  int get hashCode => Object.hash(from, kcal, reason, date, answered, fromChat);
 }
 
 /// Offers eating at maintenance, once the Player has reached the goal. The one
@@ -133,6 +141,7 @@ TargetSuggestion? boundSuggestion({
   required String reason,
   required PlayerState player,
   required LocalDate today,
+  bool fromChat = false,
 }) {
   final now = currentTarget(player, today);
   if (now == null) return null;
@@ -144,5 +153,11 @@ TargetSuggestion? boundSuggestion({
       );
   return kcal == now
       ? null
-      : TargetSuggestion(from: now, kcal: kcal, reason: reason, date: today);
+      : TargetSuggestion(
+          from: now,
+          kcal: kcal,
+          reason: reason,
+          date: today,
+          fromChat: fromChat,
+        );
 }

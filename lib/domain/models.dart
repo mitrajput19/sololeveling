@@ -893,6 +893,7 @@ class PlayerState {
     this.heavyPlans = const [],
     this.profile,
     this.acceptedKcal,
+    this.targetAcceptedOn,
     this.targetSuggestion,
   });
 
@@ -971,6 +972,7 @@ class PlayerState {
         ? BodyProfile.fromJson(Map<String, dynamic>.from(j['profile'] as Map))
         : null,
     acceptedKcal: (j['acceptedKcal'] as num?)?.toInt(),
+    targetAcceptedOn: _date(j['targetAcceptedOn']),
     targetSuggestion: j['targetSuggestion'] is Map
         ? TargetSuggestion.fromJson(
             Map<String, dynamic>.from(j['targetSuggestion'] as Map),
@@ -1022,6 +1024,9 @@ class PlayerState {
   /// The calorie target the Player accepted (null: the formula).
   final int? acceptedKcal;
 
+  /// When a target was last accepted.
+  final LocalDate? targetAcceptedOn;
+
   /// The System's latest suggestion, answered or not.
   final TargetSuggestion? targetSuggestion;
 
@@ -1048,9 +1053,11 @@ class PlayerState {
     List<LocalDate>? heavyPlans,
     BodyProfile? profile,
     int? acceptedKcal,
+    LocalDate? targetAcceptedOn,
     Object? targetSuggestion = _unset,
   }) => PlayerState(
     acceptedKcal: acceptedKcal ?? this.acceptedKcal,
+    targetAcceptedOn: targetAcceptedOn ?? this.targetAcceptedOn,
     targetSuggestion: identical(targetSuggestion, _unset)
         ? this.targetSuggestion
         : targetSuggestion as TargetSuggestion?,
@@ -1105,6 +1112,7 @@ class PlayerState {
       'heavyPlans': [for (final d in heavyPlans) d.toKey()],
     if (profile != null) 'profile': profile!.toJson(),
     if (acceptedKcal != null) 'acceptedKcal': acceptedKcal,
+    if (targetAcceptedOn != null) 'targetAcceptedOn': targetAcceptedOn!.toKey(),
     if (targetSuggestion != null)
       'targetSuggestion': targetSuggestion!.toJson(),
   };
@@ -1134,6 +1142,7 @@ class PlayerState {
       _listEq(other.heavyPlans, heavyPlans) &&
       other.profile == profile &&
       other.acceptedKcal == acceptedKcal &&
+      other.targetAcceptedOn == targetAcceptedOn &&
       other.targetSuggestion == targetSuggestion &&
       _mapEq(other.records, records);
 
@@ -1162,6 +1171,7 @@ class PlayerState {
     Object.hashAll(heavyPlans),
     profile,
     acceptedKcal,
+    targetAcceptedOn,
     targetSuggestion,
     Object.hashAllUnordered(
       records.entries.map((e) => Object.hash(e.key, e.value)),

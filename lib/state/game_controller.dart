@@ -590,7 +590,8 @@ class GameController extends AsyncNotifier<GameView> {
   /// sets already done staying in front. Returns false when the System is
   /// silent (nothing changes, nothing is spent). The slow AI call runs
   /// outside the action queue; state is re-validated before saving.
-  Future<bool> rerollQuest() async {
+  /// [note] is what the Player asks for in them.
+  Future<bool> rerollQuest({String? note}) async {
     await _warmHealth();
     final prep = await _serial(() async {
       await _sync();
@@ -599,7 +600,10 @@ class GameController extends AsyncNotifier<GameView> {
       return (
         date: _today.date,
         rerolls: _today.rerolls,
-        context: await _context(_today.quest),
+        context: {
+          ...await _context(_today.quest),
+          if (note != null && note.isNotEmpty) 'playerRequest': note,
+        },
       );
     });
     final orders = await ref
@@ -1462,24 +1466,28 @@ class GameController extends AsyncNotifier<GameView> {
   /// next day's orders are built short (morning block + evening block).
   Future<void> planHeavyDay() => _serial(_planHeavyDay);
 
-  Future<void> _planHeavyDay() async {
-    await _sync();
-    if (!planAheadWindowOpen(_now())) {
-      throw StateError('Planning ahead opens at 18:00');
-    }
+  /// Why planning tomorrow as heavy is refused now, or null.
+  String? _heavyBlock() {
+    if (!planAheadWindowOpen(_now())) return 'Planning ahead opens at 18:00';
     final tomorrow = _today.date.addDays(1);
-    if (_inPenalty) throw StateError('Penalty Zone: clear the penalty first');
+    if (_inPenalty) return 'Penalty Zone: clear the penalty first';
     if (_player.todayStatus != TodayStatus.returnOfHunter &&
         nextAssessmentDue(_player.assessments, tomorrow).compareTo(tomorrow) <=
             0) {
-      throw StateError('Tomorrow is a Hunter Assessment day');
+      return 'Tomorrow is a Hunter Assessment day';
     }
-    if (_player.heavyDayFor == tomorrow) {
-      throw StateError('Tomorrow is already planned');
-    }
+    if (_player.heavyDayFor == tomorrow) return 'Tomorrow is already planned';
     if (heavyPlansInLast7(_player.heavyPlans, tomorrow) >= maxHeavyPerWeek) {
-      throw StateError('Plan-ahead used up: 2 per 7 days');
+      return 'Plan-ahead used up: 2 per 7 days';
     }
+    return null;
+  }
+
+  Future<void> _planHeavyDay() async {
+    await _sync();
+    final why = _heavyBlock();
+    if (why != null) throw StateError(why);
+    final tomorrow = _today.date.addDays(1);
     final plans = [
       for (final d in _player.heavyPlans)
         if (d.compareTo(tomorrow.addDays(-6)) >= 0) d,
@@ -1515,31 +1523,33 @@ class GameController extends AsyncNotifier<GameView> {
   /// with walk and appeal-reduced days. Never on assessment days.
   Future<void> useTired() => _serial(_useTired);
 
-  Future<void> _useTired() async {
-    await _sync();
-    final now = _now();
+  /// Why the short version is refused now, or null.
+  String? _tiredBlock() {
     final rec = _today;
     final quest = rec.quest;
-    if (quest == null) throw StateError('No quest to reduce');
-    if (rec.outcome != null) throw StateError('Today is already cleared');
+    if (quest == null) return 'No quest to reduce';
+    if (rec.outcome != null) return 'Today is already cleared';
     if (quest.kind == QuestKind.assessment) {
-      throw StateError('The Hunter Assessment cannot be reduced');
+      return 'The Hunter Assessment cannot be reduced';
     }
-    if (_inPenalty) throw StateError('Penalty Zone: clear the penalty first');
-    if (!tiredWindowOpen(now)) throw StateError('Tired opens at 17:00');
+    if (_inPenalty) return 'Penalty Zone: clear the penalty first';
+    if (!tiredWindowOpen(_now())) return 'Tired opens at 17:00';
     if (rec.path != null && rec.path != DayPath.full) {
-      throw StateError('Today already uses a reduced path');
+      return 'Today already uses a reduced path';
     }
     if (!reducedAvailable(_days, rec.date)) {
-      throw StateError('Reduced days used up: 2 per 7 days');
+      return 'Reduced days used up: 2 per 7 days';
     }
-    final kept = [
-      for (final s in quest.sets)
-        if (s.done) s,
-    ];
-    if (kept.length == quest.sets.length) {
-      throw StateError('Nothing left to reduce');
-    }
+    if (quest.sets.every((s) => s.done)) return 'Nothing left to reduce';
+    return null;
+  }
+
+  Future<void> _useTired() async {
+    await _sync();
+    final why = _tiredBlock();
+    if (why != null) throw StateError(why);
+    final rec = _today;
+    final quest = rec.quest!;
     final reduced = await _reducedQuest(null, rec, range: tiredMinutes);
     // The slow part is over: re-check nothing moved while it ran.
     if (_today.outcome != null || _today.date != rec.date) {
@@ -1675,10 +1685,13 @@ class GameController extends AsyncNotifier<GameView> {
     final others = checks.where((b) => b.date != check.date).toList();
     final old = _player.targetSuggestion;
     final answered = old != null && old.answered && old.date == check.date;
+    // Nor is a target accepted in the chat moved again the same day.
+    final settled =
+        answered && (!old.fromChat || _player.acceptedKcal == old.kcal);
     final reached = bellyVisible == false;
     final ask =
         !reached &&
-        !answered &&
+        !settled &&
         others.isNotEmpty &&
         bodyCheckDue(others, check.date);
     // A "no" corrected the same day, or a later "yes", takes its offer back.
@@ -1691,7 +1704,7 @@ class GameController extends AsyncNotifier<GameView> {
       bodyChecks: checks,
       targetSuggestion: ask || corrected ? null : old,
     );
-    if (reached && !answered) {
+    if (reached && (!answered || old.fromChat)) {
       p = p.copyWith(
         targetSuggestion: maintenanceSuggestion(
           p,
@@ -1710,6 +1723,7 @@ class GameController extends AsyncNotifier<GameView> {
   /// Whether [s] was the maintenance offer after a "no".
   bool _fromNo(TargetSuggestion? s) =>
       s != null &&
+      !s.fromChat &&
       _player.bodyChecks.any(
         (b) => b.date == s.date && b.bellyVisible == false,
       );
@@ -1735,7 +1749,8 @@ class GameController extends AsyncNotifier<GameView> {
     final s = _player.targetSuggestion;
     var p = _player.copyWith(
       bodyChecks: left,
-      targetSuggestion: s != null && !s.answered && s.date == date ? null : s,
+      targetSuggestion:
+          s != null && !s.answered && !s.fromChat && s.date == date ? null : s,
     );
     if (s != null && s.answered && s.date == date && _fromNo(s)) {
       p = _offerWayBack(p, s);
@@ -1785,6 +1800,8 @@ class GameController extends AsyncNotifier<GameView> {
       await _serial(() async {
         // Corrected meanwhile: that check asks for itself.
         if (!_player.bodyChecks.contains(check)) return;
+        // Changed in the chat meanwhile: one step a day is enough.
+        if (_player.targetAcceptedOn == check.date) return;
         final s = boundSuggestion(
           proposed: r.kcal,
           reason: r.reason,
@@ -1890,13 +1907,22 @@ class GameController extends AsyncNotifier<GameView> {
     await _sync();
     final s = _player.targetSuggestion;
     if (s == null || s.answered) return;
+    await _saveAnswer(s, accept, _today);
+  });
+
+  Future<void> _saveAnswer(
+    TargetSuggestion s,
+    bool accept,
+    DayRecord day,
+  ) async {
     final p = _player.copyWith(
       acceptedKcal: accept ? s.kcal : null,
+      targetAcceptedOn: accept ? _today.date : null,
       targetSuggestion: s.asAnswered(),
     );
-    await _commit(_player, p, _stamped(_today, p));
+    await _commit(_player, p, _stamped(day, p));
     _emit();
-  });
+  }
 
   static String _mealText(String raw) {
     final t = raw.trim();
@@ -2283,6 +2309,110 @@ class GameController extends AsyncNotifier<GameView> {
             ),
   ];
 
+  /// What the System may offer for [date] now, under the same limits as the
+  /// app's own buttons.
+  Set<OfferKind> _openOffers(LocalDate date) => date != _today.date
+      ? const {}
+      : {
+          if (!_awaitingSystem && _rerollBlock() == null) OfferKind.newOrders,
+          if (_tiredBlock() == null) OfferKind.shorter,
+          if (_heavyBlock() == null) OfferKind.heavyTomorrow,
+          if (chatTargetOpen(_player.targetAcceptedOn, date) &&
+              currentTarget(_player, date) != null)
+            OfferKind.target,
+          OfferKind.openPage,
+        };
+
+  final Set<String> _taking = {};
+
+  /// An open card of today, or a [StateError].
+  ChatOffer _openOffer(String messageId, int offer) {
+    final o = _today.chat
+        .where((m) => m.id == messageId)
+        .firstOrNull
+        ?.offers[offer];
+    if (o == null || o.state != OfferState.open) {
+      throw StateError('That offer is closed');
+    }
+    return o;
+  }
+
+  DayRecord _withOffer(String messageId, int offer, OfferState state) =>
+      _today.copyWith(
+        chat: [
+          for (final m in _today.chat)
+            m.id != messageId
+                ? m
+                : m.copyWith(
+                    offers: [
+                      for (final (i, o) in m.offers.indexed)
+                        i == offer ? o.withState(state) : o,
+                    ],
+                  ),
+        ],
+      );
+
+  /// The suggestion behind a target card, while it still waits.
+  TargetSuggestion? _suggestionOf(ChatOffer o) {
+    final s = _player.targetSuggestion;
+    return s != null && s.fromChat && !s.answered && s.kcal == o.kcal
+        ? s
+        : null;
+  }
+
+  /// Does what a card offers, as the app's own button would. False when the
+  /// System was silent and nothing changed. A second tap while the first is
+  /// at work does nothing.
+  Future<bool> takeOffer(String messageId, int offer) async {
+    final key = '$messageId/$offer';
+    if (!_taking.add(key)) return true;
+    try {
+      final o = await _serial(() async {
+        await _sync();
+        final o = _openOffer(messageId, offer);
+        if (o.kind != OfferKind.target) return o;
+        final s = _suggestionOf(o);
+        if (s == null) throw StateError('That offer is closed');
+        await _saveAnswer(
+          s,
+          true,
+          _withOffer(messageId, offer, OfferState.taken),
+        );
+        return o;
+      });
+      switch (o.kind) {
+        case OfferKind.target:
+        case OfferKind.openPage: // the page is opened by the card
+          return true;
+        case OfferKind.newOrders:
+          if (!await rerollQuest(note: o.note)) return false;
+        case OfferKind.shorter:
+          await useTired();
+        case OfferKind.heavyTomorrow:
+          await planHeavyDay();
+      }
+      await _serial(() async {
+        if (!_today.chat.any((m) => m.id == messageId)) return;
+        await _saveToday(_withOffer(messageId, offer, OfferState.taken));
+        _emit();
+      });
+      return true;
+    } finally {
+      _taking.remove(key);
+    }
+  }
+
+  /// "Not now" on a card.
+  Future<void> dismissOffer(String messageId, int offer) => _serial(() async {
+    await _sync();
+    final o = _openOffer(messageId, offer);
+    final day = _withOffer(messageId, offer, OfferState.dismissed);
+    final s = o.kind == OfferKind.target ? _suggestionOf(o) : null;
+    if (s != null) return _saveAnswer(s, false, day);
+    await _saveToday(day);
+    _emit();
+  });
+
   /// Days whose messages may still be waiting, oldest first.
   Iterable<DayRecord> _chatDays() => [
     for (var i = mealRetryDays; i >= 0; i--) ?_record(_today.date.addDays(-i)),
@@ -2384,10 +2514,38 @@ class GameController extends AsyncNotifier<GameView> {
           : kg != null && checked
           ? SystemCopy.chatWeightOnCheckDay
           : r.text;
+      final open = _openOffers(date);
+      TargetSuggestion? suggestion;
+      final offers = <ChatOffer>[];
+      for (final o in r.offers) {
+        if (!open.contains(o.kind)) continue;
+        if (o.kind != OfferKind.target) {
+          offers.add(o);
+          continue;
+        }
+        suggestion = boundSuggestion(
+          proposed: o.kcal!,
+          reason: o.note,
+          player: _player,
+          today: date,
+          fromChat: true,
+        );
+        if (suggestion == null) continue;
+        offers.add(
+          ChatOffer(kind: o.kind, note: o.note, kcal: suggestion.kcal),
+        );
+      }
+      final closed =
+          offers.length < r.offers.length ||
+          (r.droppedOffers > 0 && offers.isEmpty);
       final reply = ChatMessage(
         id: _newMealId(),
         fromPlayer: false,
-        text: text,
+        text: [
+          if (text.isNotEmpty) text,
+          if (closed) SystemCopy.chatOfferClosed,
+        ].join(' '),
+        offers: offers,
         at: _now(),
         changes: done.changes,
         entries: entries,
@@ -2409,6 +2567,7 @@ class GameController extends AsyncNotifier<GameView> {
       if (kg != null && !checked) {
         p = p.copyWith(weighIns: _weighInsWith(date, kg));
       }
+      if (suggestion != null) p = p.copyWith(targetSuggestion: suggestion);
       identical(p, _player)
           ? await _saveDay(rec)
           : await _commit(_player, p, rec);
