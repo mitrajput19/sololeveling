@@ -71,7 +71,13 @@ void main() {
         ),
       );
       await tapOn(t, ask);
-      expect(t.widget<ChatScreen>(find.byType(ChatScreen)).from, from);
+      final chat = t.widget<ChatScreen>(find.byType(ChatScreen));
+      expect(chat.from, from);
+      expect(chat.about, switch (name) {
+        'day' => pageToday.toKey(),
+        'exercise' => 'Row',
+        _ => null,
+      });
       expect(ask, findsNothing);
       await t.pageBack();
       await t.pumpAndSettle();

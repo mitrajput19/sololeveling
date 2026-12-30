@@ -8,10 +8,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// The conversation with the System, on a page of its own.
 class ChatScreen extends ConsumerStatefulWidget {
-  const ChatScreen({super.key, required this.from});
+  const ChatScreen({super.key, required this.from, this.about});
 
   /// The page it was opened from.
   final ChatPage from;
+
+  /// The day or exercise that page showed.
+  final String? about;
 
   @override
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
@@ -21,14 +24,18 @@ class ChatScreen extends ConsumerStatefulWidget {
 ModalRoute<void>? _openRoute;
 
 /// Opens the chat, or goes back to it when this page was opened from it.
-Future<void> openChat(BuildContext context, ChatPage from) async {
+Future<void> openChat(
+  BuildContext context,
+  ChatPage from, [
+  String? about,
+]) async {
   final open = _openRoute;
   final nav = Navigator.of(context);
   if (open != null && open.isActive && open.navigator == nav) {
     nav.popUntil((r) => r == open);
     return;
   }
-  await openPage(context, ChatScreen(from: from));
+  await openPage(context, ChatScreen(from: from, about: about));
 }
 
 class _ChatScreenState extends ConsumerState<ChatScreen> {
@@ -56,7 +63,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       title: SystemCopy.chatPage,
       child: v == null
           ? const Center(child: CircularProgressIndicator())
-          : SystemChat(view: v, draft: _draft, page: widget.from),
+          : SystemChat(
+              view: v,
+              draft: _draft,
+              page: widget.from,
+              about: widget.about,
+            ),
     );
   }
 }

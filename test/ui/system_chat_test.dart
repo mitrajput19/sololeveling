@@ -179,7 +179,12 @@ void main() {
     );
     expect(find.text('No jumps'), findsOneWidget);
     expect(find.text('2 of 2 left today.'), findsOneWidget);
-    expect(find.text('Half XP. 2 of 2 left this week.'), findsOneWidget);
+    expect(
+      find.text(
+        'Push-ups, squats and high knees. Half XP. 2 of 2 left this week.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('2 of 2 left this week.'), findsOneWidget);
     expect(find.text(SystemCopy.offerNotNow), findsNWidgets(3));
     await tapOn(t, find.text('Open Body'));
@@ -214,6 +219,29 @@ void main() {
     expect(repo.days[pageToday]!.rerolls, 1);
     expect(find.text(SystemCopy.offerTaken), findsOneWidget);
     expect(take, findsNothing);
+  });
+
+  testWidgets('a silent System is said even after leaving the chat', (t) async {
+    final brain = _Brain();
+    await open(
+      t,
+      brain: brain,
+      page: const BodyScreen(),
+      chat: [
+        reply(offers: const [ChatOffer(kind: OfferKind.newOrders)]),
+      ],
+    );
+    await tapOn(t, find.byTooltip(SystemCopy.askSystem));
+    brain
+      ..gate = Completer()
+      ..silent = true;
+    await t.tap(find.text(SystemCopy.offerTake(OfferKind.newOrders)));
+    await t.pump();
+    await t.pageBack();
+    await t.pumpAndSettle();
+    brain.gate!.complete();
+    await t.pumpAndSettle();
+    expect(find.text(SystemCopy.rerollSilent), findsOneWidget);
   });
 
   testWidgets('target: numbers and reason; Not now closes it', (t) async {

@@ -46,6 +46,7 @@ class ExerciseScreen extends ConsumerWidget {
     final best = [for (final s in list) s.best];
     return FeaturePage(
       title: r.name,
+      about: r.name,
       ask: ChatPage.training,
       child: ListView(
         padding: const EdgeInsets.all(AriseSpace.lg),

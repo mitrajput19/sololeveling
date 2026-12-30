@@ -88,12 +88,17 @@ Future<void> askNewOrders(
   WidgetRef ref,
   Future<bool> Function() ask,
 ) => ref.read(questGuardProvider.notifier).run(asking: true, () async {
-  var fresh = false;
-  final ok = await runAction(context, () async => fresh = await ask());
-  if (ok && !fresh && context.mounted) {
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(const SnackBar(content: Text(SystemCopy.rerollSilent)));
+  // Taken now: the Player may leave the page while the System thinks.
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  String? problem;
+  try {
+    if (!await ask()) problem = SystemCopy.rerollSilent;
+  } catch (e) {
+    debugPrint('New orders failed: $e');
+    problem = SystemCopy.errorMessage(e);
+  }
+  if (problem != null && (messenger?.mounted ?? false)) {
+    messenger!.showSnackBar(SnackBar(content: Text(problem)));
   }
 });
 

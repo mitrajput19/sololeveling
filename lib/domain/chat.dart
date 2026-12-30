@@ -247,6 +247,7 @@ class ChatMessage {
     this.options = const [],
     this.swaps = const [],
     this.page,
+    this.about,
     this.entries = const [],
     this.offers = const [],
   });
@@ -267,6 +268,7 @@ class ChatMessage {
       options: list(j['options'], MealOption.fromJson),
       swaps: list(j['swaps'], FoodSwap.fromJson),
       page: ChatPage.values.asNameMap()[j['page']],
+      about: j['about'] as String?,
       entries: list(j['entries'], ChatEntry.fromJson).nonNulls.toList(),
       offers: list(j['offers'], ChatOffer.fromJson).nonNulls.toList(),
     );
@@ -284,6 +286,9 @@ class ChatMessage {
 
   /// Where the Player was when writing it.
   final ChatPage? page;
+
+  /// The day or exercise that page showed.
+  final String? about;
   final List<ChatEntry> entries;
   final List<ChatOffer> offers;
 
@@ -303,6 +308,7 @@ class ChatMessage {
     options: options,
     swaps: swaps,
     page: page,
+    about: about,
     entries: entries ?? this.entries,
     offers: offers ?? this.offers,
   );
@@ -318,6 +324,7 @@ class ChatMessage {
     if (options.isNotEmpty) 'options': [for (final o in options) o.toJson()],
     if (swaps.isNotEmpty) 'swaps': [for (final s in swaps) s.toJson()],
     if (page != null) 'page': page!.name,
+    if (about != null) 'about': about,
     if (entries.isNotEmpty) 'entries': [for (final e in entries) e.toJson()],
     if (offers.isNotEmpty) 'offers': [for (final o in offers) o.toJson()],
   };
@@ -335,6 +342,7 @@ class ChatMessage {
       _eq(other.options, options) &&
       _eq(other.swaps, swaps) &&
       other.page == page &&
+      other.about == about &&
       _eq(other.entries, entries) &&
       _eq(other.offers, offers);
 
@@ -350,6 +358,7 @@ class ChatMessage {
     Object.hashAll(options),
     Object.hashAll(swaps),
     page,
+    about,
     Object.hashAll(entries),
     Object.hashAll(offers),
   );

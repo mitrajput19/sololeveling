@@ -16,6 +16,7 @@ class FeaturePage extends ConsumerStatefulWidget {
     required this.title,
     required this.child,
     this.ask,
+    this.about,
   });
 
   final String title;
@@ -23,6 +24,9 @@ class FeaturePage extends ConsumerStatefulWidget {
 
   /// Which page the chat is asked from; null: no button.
   final ChatPage? ask;
+
+  /// What this page shows, for the System.
+  final String? about;
 
   @override
   ConsumerState<FeaturePage> createState() => _FeaturePageState();
@@ -46,7 +50,10 @@ class _FeaturePageState extends ConsumerState<FeaturePage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
-        actions: [if (widget.ask != null) AskButton(from: widget.ask!)],
+        actions: [
+          if (widget.ask != null)
+            AskButton(from: widget.ask!, about: widget.about),
+        ],
       ),
       body: SafeArea(child: widget.child),
     );
@@ -55,8 +62,11 @@ class _FeaturePageState extends ConsumerState<FeaturePage> {
 
 /// Opens the chat with the System; nothing when the AI is off.
 class AskButton extends ConsumerWidget {
-  const AskButton({super.key, required this.from});
+  const AskButton({super.key, required this.from, this.about});
   final ChatPage from;
+
+  /// The day or exercise shown.
+  final String? about;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
@@ -64,7 +74,7 @@ class AskButton extends ConsumerWidget {
       ? const SizedBox.shrink()
       : IconButton(
           tooltip: SystemCopy.askSystem,
-          onPressed: () => openChat(context, from),
+          onPressed: () => openChat(context, from, about),
           icon: const Icon(Icons.forum_outlined),
         );
 }

@@ -191,7 +191,7 @@ class DayDetailScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(date.toKey()),
-        actions: const [AskButton(from: ChatPage.progress)],
+        actions: [AskButton(from: ChatPage.progress, about: date.toKey())],
       ),
       body: SafeArea(
         child: ListView(

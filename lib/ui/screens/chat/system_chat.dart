@@ -23,6 +23,7 @@ class SystemChat extends ConsumerStatefulWidget {
     required this.view,
     required this.draft,
     required this.page,
+    this.about,
   });
   final GameView view;
 
@@ -31,6 +32,9 @@ class SystemChat extends ConsumerStatefulWidget {
 
   /// Where the Player is, for the starters and for the System.
   final ChatPage page;
+
+  /// The day or exercise that page showed.
+  final String? about;
 
   @override
   ConsumerState<SystemChat> createState() => _SystemChatState();
@@ -143,8 +147,12 @@ class _SystemChatState extends ConsumerState<SystemChat> {
           ),
           if (box.maxHeight >=
               _roomForQuick * MediaQuery.textScalerOf(context).scale(1))
-            _Quick(view: view, page: widget.page),
-          _Composer(draft: widget.draft, page: widget.page),
+            _Quick(view: view, page: widget.page, about: widget.about),
+          _Composer(
+            draft: widget.draft,
+            page: widget.page,
+            about: widget.about,
+          ),
         ],
       ),
     );
@@ -343,7 +351,8 @@ class _SystemReply extends ConsumerWidget {
 
 /// One-tap questions and meals.
 class _Quick extends ConsumerWidget {
-  const _Quick({required this.view, required this.page});
+  const _Quick({required this.view, required this.page, this.about});
+  final String? about;
   final ChatPage page;
   final GameView view;
 
@@ -366,7 +375,7 @@ class _Quick extends ConsumerWidget {
       child: Row(
         children: [
           for (final q in SystemCopy.chatStarters(page))
-            button(q, () => ctl.sendChat(q, page: page)),
+            button(q, () => ctl.sendChat(q, page: page, about: about)),
           if (page == ChatPage.food)
             for (final m in recentMeals(view.days, view.today.date))
               button(
@@ -380,7 +389,8 @@ class _Quick extends ConsumerWidget {
 }
 
 class _Composer extends ConsumerStatefulWidget {
-  const _Composer({required this.draft, required this.page});
+  const _Composer({required this.draft, required this.page, this.about});
+  final String? about;
   final ChatPage page;
   final TextEditingController draft;
 
@@ -406,7 +416,7 @@ class _ComposerState extends ConsumerState<_Composer> {
     final ctl = ref.read(gameControllerProvider.notifier);
     final saved = await runAction(
       context,
-      () => ctl.sendChat(typed, page: widget.page),
+      () => ctl.sendChat(typed, page: widget.page, about: widget.about),
     );
     if (!mounted) return;
     // Words typed while it was being saved stay.

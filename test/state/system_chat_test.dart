@@ -28,7 +28,7 @@ class _Brain extends NoopSystemBrain {
   final contexts = <Map<String, dynamic>>[];
   final answers = <Completer<ChatReply?>>[];
   final orderContexts = <Map<String, dynamic>>[];
-  bool silent = false;
+  bool silent = false, thin = false;
 
   /// What the weekly body check suggests.
   ({int kcal, String reason})? weekly;
@@ -48,7 +48,7 @@ class _Brain extends NoopSystemBrain {
       directive: const SystemDirective(),
       quest: {
         'sets': [
-          for (final n in ['Push-Up', 'Squat', 'Row', 'Dip'])
+          for (final n in thin ? ['Row'] : ['Push-Up', 'Squat', 'Row', 'Dip'])
             for (var i = 0; i < 3; i++) {'name': '$n $tag', 'reps': 10},
         ],
         'minutes': 20,
@@ -594,7 +594,7 @@ void main() {
       final ctx = brain.contexts.last;
       expect(ctx['page'], 'body');
       expect(ctx['todaysWater'], [
-        {'container': 'Office bottle', 'ml': 750},
+        {'container': 'Office bottle', 'ml': 750, 'at': '18:00'},
       ]);
       expect(ctx['todaysWeightKg'], 70.4);
       expect(ctx['containers'], [
@@ -605,7 +605,10 @@ void main() {
         {'kind': 'shorter', 'left': 2},
         {'kind': 'heavyTomorrow', 'left': 2},
         {'kind': 'target'},
-        {'kind': 'openPage'},
+        {
+          'kind': 'openPage',
+          'pages': ['training', 'food', 'water', 'body', 'steps', 'appeal'],
+        },
       ]);
       final history = '${(ctx['chat'] as Map)['history']}';
       expect(history, contains('drink: Office bottle, 750 ml'));
@@ -630,6 +633,118 @@ void main() {
       await ctl().sendChat('hi');
       await settle();
       expect(jsonEncode(brain.contexts.last), isNot(contains('hunter@')));
+    });
+  });
+
+  group('review', () {
+    test('no short version after orders with a wish', () async {
+      clock.time = DateTime(2026, 12, 28, 18);
+      await start();
+      final m = await say('x', offer(OfferKind.newOrders, note: 'Knee hurts'));
+      await ctl().takeOffer(m.id, 0);
+      final next = await say('tired', offer(OfferKind.shorter));
+      expect(next.offers, isEmpty);
+      expect('${brain.contexts.last['possible']}', isNot(contains('shorter')));
+    });
+
+    test('a thin quest for a wish is refused, not padded', () async {
+      await start();
+      final before = (await view()).today.quest;
+      brain.thin = true;
+      expect(await ctl().rerollQuest(note: 'Knee hurts'), isFalse);
+      expect((await view()).today.quest, before);
+      expect((await view()).today.rerolls, 0);
+      expect(await ctl().rerollQuest(), isTrue); // without a wish: padded
+    });
+
+    test('logged drinks are sent with their time', () async {
+      await start();
+      await say('bottle', drinks([750]));
+      await say('bottle', drinks([750]));
+      expect(brain.contexts.last['todaysWater'], [
+        {'container': 'Office bottle', 'ml': 750, 'at': '13:00'},
+      ]);
+      expect(water(await view()), [750, 750]);
+    });
+
+    test('day ended with the app left open: no cards, no target', () async {
+      clock.time = DateTime(2026, 12, 29, 0, 59);
+      await start();
+      final now = currentTarget(repo.player!, today)!;
+      await ctl().sendChat('x');
+      await settle();
+      clock.time = DateTime(2026, 12, 29, 1, 1);
+      await answer(offer(OfferKind.target, kcal: now + 100));
+      expect((await view()).today.date, today.addDays(1));
+      expect(repo.days[today]!.chat.last.offers, isEmpty);
+      expect(repo.player!.targetSuggestion, isNull);
+    });
+
+    test('a weight entered after the message was written stays', () async {
+      await start();
+      await ctl().sendChat('70.2');
+      await settle();
+      await answer(null);
+      clock.time = DateTime(2026, 12, 28, 14);
+      await ctl().addWeighIn(70.4);
+      unawaited(ctl().retryChat());
+      await settle();
+      await answer(weight(70.2));
+      final v = await view();
+      expect(v.player.weighIns.single.weightKg, 70.4);
+      expect(v.today.chat.last.text, SystemCopy.chatWeightNewer);
+      expect(v.today.chat.last.entries, isEmpty);
+    });
+
+    test('what the page shows is sent along', () async {
+      await start();
+      await ctl().sendChat(
+        'why?',
+        page: ChatPage.progress,
+        about: '2026-12-20',
+      );
+      await settle();
+      expect(brain.contexts.last['about'], '2026-12-20');
+      expect(
+        ChatMessage.fromJson(repo.days[today]!.chat.last.toJson()).about,
+        '2026-12-20',
+      );
+    });
+
+    test('the appeal is offered only while it is open', () async {
+      final appeal = offers(const [
+        ChatOffer(kind: OfferKind.openPage, page: ChatPage.appeal),
+      ]);
+      await start();
+      expect((await say('x', appeal)).offers, hasLength(1));
+      expect('${brain.contexts.last['possible']}', contains('appeal'));
+      repo.days[today] = repo.days[today]!.copyWith(
+        outcome: DayOutcome.cleared,
+      );
+      c.dispose();
+      await start();
+      expect((await say('x', appeal)).offers, isEmpty);
+      expect('${brain.contexts.last['possible']}', isNot(contains('appeal')));
+    });
+
+    test('goal reached: no lower target, a higher one is fine', () async {
+      repo.player = repo.player!.copyWith(
+        bodyChecks: [
+          BodyCheck(
+            date: today.addDays(-3),
+            waistCm: 80,
+            weightKg: 70.5,
+            bellyVisible: false,
+          ),
+        ],
+        acceptedKcal: 2000,
+      );
+      await start();
+      final low = await say('x', offer(OfferKind.target, kcal: 1900));
+      expect(low.offers, isEmpty);
+      expect((await view()).player.targetSuggestion, isNull);
+      final high = await say('x', offer(OfferKind.target, kcal: 2100));
+      expect(high.offers.single.kcal, 2100);
     });
   });
 }

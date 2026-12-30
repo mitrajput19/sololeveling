@@ -83,6 +83,11 @@ void main() {
       'never through pain',
       'see a doctor',
       'Only the appeal can excuse a day',
+      'Never offer it with pain',
+      'is a new drink',
+      'log only the difference',
+      '50 to 2,000 ml',
+      'bellyVisible is false',
     ]) {
       expect(sent.body, contains(rule), reason: rule);
     }

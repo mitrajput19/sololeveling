@@ -51,17 +51,25 @@ class BodyCheck {
 /// A weight on its own, on any day. Never changes the calorie target; only
 /// the weekly check does.
 class WeighIn {
-  const WeighIn({required this.date, required this.weightKg});
+  const WeighIn({required this.date, required this.weightKg, this.at});
 
   factory WeighIn.fromJson(Map<String, dynamic> j) => WeighIn(
     date: LocalDate.parse(j['date'] as String),
     weightKg: (j['weightKg'] as num).toDouble(),
+    at: DateTime.tryParse('${j['at']}'),
   );
 
   final LocalDate date;
   final double weightKg;
 
-  Map<String, dynamic> toJson() => {'date': date.toKey(), 'weightKg': weightKg};
+  /// When it was measured, if known. Not part of equality.
+  final DateTime? at;
+
+  Map<String, dynamic> toJson() => {
+    'date': date.toKey(),
+    'weightKg': weightKg,
+    if (at != null) 'at': at!.toIso8601String(),
+  };
 
   @override
   bool operator ==(Object other) =>

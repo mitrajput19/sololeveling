@@ -520,10 +520,15 @@ class GameController extends AsyncNotifier<GameView> {
   /// The AI's main quest for a day built as [base]. A normal or Return day
   /// whose orders hold fewer than [minDayExercises] distinct exercises is
   /// padded with floor-level sets from other ladders rather than refused.
-  Future<QuestPlan?> _aiMainQuest(Object? raw, QuestPlan base) async {
+  /// Not with [pad] false: a wish could be about what the padding brings back.
+  Future<QuestPlan?> _aiMainQuest(
+    Object? raw,
+    QuestPlan base, {
+    bool pad = true,
+  }) async {
     final xp = rewardXp(base.kind, streak: _player.streak);
     final q = parseAiQuest(raw, kind: base.kind, focus: base.focus, baseXp: xp);
-    if (q != null) return q;
+    if (q != null || !pad) return q;
     if (base.kind != QuestKind.normal &&
         base.kind != QuestKind.returnOfHunter) {
       return null;
@@ -618,7 +623,11 @@ class GameController extends AsyncNotifier<GameView> {
       final why = _rerollBlock();
       if (why != null) throw StateError(why);
       final base = _today.quest!;
-      final fresh = await _aiMainQuest(orders.quest, base);
+      final fresh = await _aiMainQuest(
+        orders.quest,
+        base,
+        pad: note == null || note.isEmpty,
+      );
       if (fresh == null) return false;
       _walkDate = prep.date;
       _walkTarget = orders.walkSteps;
@@ -1763,7 +1772,7 @@ class GameController extends AsyncNotifier<GameView> {
   Future<void> addWeighIn(double weightKg) => _serial(() async {
     _checkWeight(weightKg);
     await _sync();
-    await _saveWeighIns(_weighInsWith(_today.date, weightKg));
+    await _saveWeighIns(_weighInsWith(_today.date, weightKg, _now()));
   });
 
   Future<void> removeWeighIn(LocalDate date) => _serial(() async {
@@ -1772,10 +1781,14 @@ class GameController extends AsyncNotifier<GameView> {
   });
 
   /// The weigh-ins with that of [date] replaced; null removes it.
-  List<WeighIn> _weighInsWith(LocalDate date, double? weightKg) => [
+  List<WeighIn> _weighInsWith(
+    LocalDate date,
+    double? weightKg, [
+    DateTime? at,
+  ]) => [
     for (final w in _player.weighIns)
       if (w.date != date) w,
-    if (weightKg != null) WeighIn(date: date, weightKg: weightKg),
+    if (weightKg != null) WeighIn(date: date, weightKg: weightKg, at: at),
   ]..sort((a, b) => a.date.compareTo(b.date));
 
   Future<void> _saveWeighIns(List<WeighIn> list) async {
@@ -2145,7 +2158,7 @@ class GameController extends AsyncNotifier<GameView> {
   int _chatRun = 0;
 
   /// Saves the Player's message at once; the answer follows in the background.
-  Future<void> sendChat(String text, {ChatPage? page}) async {
+  Future<void> sendChat(String text, {ChatPage? page, String? about}) async {
     final t = text.trim();
     if (t.isEmpty || t.length > maxChatText) {
       throw ArgumentError.value(text, 'text', 'must be 1-$maxChatText');
@@ -2161,6 +2174,7 @@ class GameController extends AsyncNotifier<GameView> {
           at: _now(),
           pending: true,
           page: page,
+          about: about,
         ),
       );
     });
@@ -2315,13 +2329,42 @@ class GameController extends AsyncNotifier<GameView> {
       ? const {}
       : {
           if (!_awaitingSystem && _rerollBlock() == null) OfferKind.newOrders,
-          if (_tiredBlock() == null) OfferKind.shorter,
+          // Its fixed circuit would undo orders adapted to a wish.
+          if (_tiredBlock() == null && !_adapted) OfferKind.shorter,
           if (_heavyBlock() == null) OfferKind.heavyTomorrow,
           if (chatTargetOpen(_player.targetAcceptedOn, date) &&
               currentTarget(_player, date) != null)
             OfferKind.target,
           OfferKind.openPage,
         };
+
+  /// The last answer to "Is belly fat still visible?" was no.
+  bool get _goalReached =>
+      _player.bodyChecks
+          .where((b) => b.bellyVisible != null)
+          .lastOrNull
+          ?.bellyVisible ==
+      false;
+
+  bool get _adapted => _today.chat.any(
+    (m) => m.offers.any(
+      (o) =>
+          o.kind == OfferKind.newOrders &&
+          o.state == OfferState.taken &&
+          o.note.isNotEmpty,
+    ),
+  );
+
+  /// Pages a card may open; the appeal only while it can be made.
+  List<ChatPage> _openPages() => [
+    for (final p in ChatPage.values)
+      if (p.canOpen &&
+          (p != ChatPage.appeal ||
+              (_today.appeal == null &&
+                  _today.outcome == null &&
+                  !(_inPenalty && _today.startedAt != null))))
+        p,
+  ];
 
   /// How often [kind] can still be used in its own period; null: no count.
   static int? offersLeft(
@@ -2494,6 +2537,8 @@ class GameController extends AsyncNotifier<GameView> {
     final r = await ref.read(systemBrainProvider).chat(ctx, lookup: _lookup);
     if (r == null || !ref.mounted || !identical(_repo, repo)) return false;
     await _serial(() async {
+      // The day may have ended while the app stayed open.
+      await _sync();
       final day = _record(date);
       // Deleted or answered meanwhile: drop the late answer.
       if (day == null || !day.chat.any((m) => m.id == msg.id && m.pending)) {
@@ -2516,9 +2561,14 @@ class GameController extends AsyncNotifier<GameView> {
       final kg = r.weightKg;
       // A body check outranks a weigh-in of the same day.
       final checked = _player.bodyChecks.any((b) => b.date == date);
+      // One entered while the message waited is newer.
+      final newer = _player.weighIns.any(
+        (w) => w.date == date && (w.at?.isAfter(msg.at) ?? false),
+      );
+      final weigh = kg != null && !checked && !newer;
       final entries = [
         for (final d in drinks) ChatEntry.drink(d),
-        if (kg != null && !checked)
+        if (weigh)
           ChatEntry.weight(
             kg,
             replaced: _player.weighIns
@@ -2534,27 +2584,30 @@ class GameController extends AsyncNotifier<GameView> {
                 : SystemCopy.chatPartly
           : kg != null && checked
           ? SystemCopy.chatWeightOnCheckDay
+          : kg != null && newer
+          ? SystemCopy.chatWeightNewer
           : r.text;
       final open = _openOffers(date);
       TargetSuggestion? suggestion;
       final offers = <ChatOffer>[];
       for (final o in r.offers) {
         if (!open.contains(o.kind)) continue;
+        if (o.page != null && !_openPages().contains(o.page)) continue;
         if (o.kind != OfferKind.target) {
           offers.add(o);
           continue;
         }
-        suggestion = boundSuggestion(
+        final s = boundSuggestion(
           proposed: o.kcal!,
           reason: o.note,
           player: _player,
           today: date,
           fromChat: true,
         );
-        if (suggestion == null) continue;
-        offers.add(
-          ChatOffer(kind: o.kind, note: o.note, kcal: suggestion.kcal),
-        );
+        // At the goal there is nothing left to cut.
+        if (s == null || (s.kcal < s.from && _goalReached)) continue;
+        suggestion = s;
+        offers.add(ChatOffer(kind: o.kind, note: o.note, kcal: s.kcal));
       }
       final closed =
           offers.length < r.offers.length ||
@@ -2585,8 +2638,8 @@ class GameController extends AsyncNotifier<GameView> {
         _player,
         drinks,
       );
-      if (kg != null && !checked) {
-        p = p.copyWith(weighIns: _weighInsWith(date, kg));
+      if (weigh) {
+        p = p.copyWith(weighIns: _weighInsWith(date, kg, msg.at));
       }
       if (suggestion != null) p = p.copyWith(targetSuggestion: suggestion);
       identical(p, _player)
@@ -2614,8 +2667,14 @@ class GameController extends AsyncNotifier<GameView> {
           {'id': m.id, 'text': m.text, 'kcal': ?m.estimate?.kcal},
       ],
       'page': ?msg.page?.name,
+      'about': ?msg.about,
       'todaysWater': [
-        for (final w in day.water) {'container': w.container, 'ml': w.ml},
+        for (final w in day.water)
+          {
+            'container': w.container,
+            'ml': w.ml,
+            'at': w.at.toIso8601String().substring(11, 16),
+          },
       ],
       'todaysWeightKg': ?_player.weighIns
           .where((w) => w.date == date)
@@ -2624,7 +2683,12 @@ class GameController extends AsyncNotifier<GameView> {
       'containers': [for (final c in containers) c.toJson()],
       'possible': [
         for (final k in _openOffers(date))
-          {'kind': k.name, 'left': ?offersLeft(k, _today, _days, _player)},
+          {
+            'kind': k.name,
+            'left': ?offersLeft(k, _today, _days, _player),
+            if (k == OfferKind.openPage)
+              'pages': [for (final p in _openPages()) p.name],
+          },
       ],
       'chat': {
         'message': msg.text,

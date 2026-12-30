@@ -442,6 +442,8 @@ class SystemCopy {
   static const chatNothingChanged =
       'I could not make that change. Nothing was logged.';
   static const chatDrink = 'Drink';
+  static const chatWeightNewer =
+      'You entered a newer weight since, so I kept that one.';
   static const chatWeightOnCheckDay =
       'You already did the body check that day, so I kept its weight.';
   static const chatOfferClosed = 'That change is not possible right now.';
@@ -500,7 +502,8 @@ class SystemCopy {
       p == ChatPage.appeal ? 'Open the appeal' : 'Open ${pageName(p)}';
   static String? offerCost(OfferKind k, int? left) => switch (k) {
     OfferKind.newOrders => '$left of 2 left today.',
-    OfferKind.shorter => 'Half XP. $left of 2 left this week.',
+    OfferKind.shorter =>
+      'Push-ups, squats and high knees. Half XP. $left of 2 left this week.',
     OfferKind.heavyTomorrow => '$left of 2 left this week.',
     _ => null,
   };
