@@ -221,8 +221,10 @@ WaterContainer nearestContainer(List<WaterContainer> all, int ml) =>
 /// Reminder times (hours) for the water nudges.
 const waterReminderHours = [10, 13, 16, 19];
 
-/// Fraction of the 07:00-22:00 drinking day elapsed at [at].
+/// Fraction of the 07:00-22:00 drinking day elapsed at [at]. Before 01:00 it
+/// is still the day before, so all of it.
 double waterDayFraction(DateTime at) {
+  if (at.hour < 1) return 1;
   final h = at.hour + at.minute / 60;
   return ((h - 7) / 15).clamp(0.0, 1.0);
 }
@@ -237,7 +239,7 @@ int? waterBehindMl({
   required int targetMl,
   required DateTime at,
 }) {
-  if (at.hour < 7) return null;
+  if (at.hour >= 1 && at.hour < 7) return null;
   final gap = (targetMl * waterDayFraction(at)).round() - loggedMl;
   return gap <= waterPaceSlackMl ? 0 : gap;
 }
@@ -254,7 +256,9 @@ List<DateTime> waterReminderTimes({
   for (final h in waterReminderHours) {
     final at = DateTime(today.year, today.month, today.day, h);
     if (!at.isAfter(now)) continue;
-    if (loggedMl >= targetMl * waterDayFraction(at)) continue;
+    final behind =
+        waterBehindMl(loggedMl: loggedMl, targetMl: targetMl, at: at) ?? 0;
+    if (behind == 0) continue;
     out.add(at);
   }
   return out;

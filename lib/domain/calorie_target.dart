@@ -107,6 +107,25 @@ TargetSuggestion? maintenanceSuggestion(
       : TargetSuggestion(from: now, kcal: keep, reason: reason, date: today);
 }
 
+/// Offers the target from before [accepted], after the answer it rested on was
+/// taken back. Null when that is the target already, or without one.
+TargetSuggestion? wayBack(
+  PlayerState p,
+  LocalDate today,
+  TargetSuggestion accepted,
+  String reason,
+) {
+  final now = currentTarget(p, today);
+  return now == null || now == accepted.from
+      ? null
+      : TargetSuggestion(
+          from: now,
+          kcal: accepted.from,
+          reason: reason,
+          date: today,
+        );
+}
+
 /// The AI's [proposed] target pulled inside the limits; null when that is no
 /// change, or without a target to change.
 TargetSuggestion? boundSuggestion({

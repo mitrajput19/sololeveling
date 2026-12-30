@@ -15,6 +15,7 @@ typedef _Row = ({
   String text,
   String source,
   Future<void> Function()? remove,
+  bool latestCheck,
 });
 
 /// Everything that was entered, newest first, so a mistake can be removed.
@@ -41,7 +42,11 @@ class _EntriesPanelState extends ConsumerState<EntriesPanel> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text(SystemCopy.removeEntryTitle),
-        content: Text(row.text),
+        content: Text(
+          row.latestCheck
+              ? '${row.text}\n\n${SystemCopy.latestCheckUsed}'
+              : row.text,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -63,6 +68,7 @@ class _EntriesPanelState extends ConsumerState<EntriesPanel> {
     final muted = t.bodyMedium?.copyWith(color: AriseColors.textSecondary);
     final ctl = ref.read(gameControllerProvider.notifier);
     String day(LocalDate d) => SystemCopy.datedDay(d, widget.today);
+    final latest = widget.player.bodyChecks.lastOrNull;
     final rows = <_Row>[
       for (final c in widget.player.bodyChecks)
         (
@@ -70,6 +76,7 @@ class _EntriesPanelState extends ConsumerState<EntriesPanel> {
           text: SystemCopy.checkEntry(day(c.date), c),
           source: SystemCopy.fromCheck,
           remove: () => ctl.removeBodyCheck(c.date),
+          latestCheck: c == latest,
         ),
       for (final w in widget.player.weighIns)
         (
@@ -77,6 +84,7 @@ class _EntriesPanelState extends ConsumerState<EntriesPanel> {
           text: SystemCopy.weightEntry(day(w.date), w.weightKg),
           source: SystemCopy.fromWeighIn,
           remove: () => ctl.removeWeighIn(w.date),
+          latestCheck: false,
         ),
       for (final e in widget.health.entries)
         (
@@ -84,6 +92,7 @@ class _EntriesPanelState extends ConsumerState<EntriesPanel> {
           text: SystemCopy.weightEntry(day(e.key), e.value),
           source: SystemCopy.fromHealth,
           remove: null,
+          latestCheck: false,
         ),
     ]..sort((a, b) => b.date.compareTo(a.date));
     return SystemPanel(

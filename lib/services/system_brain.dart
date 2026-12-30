@@ -444,6 +444,7 @@ calorie target (calorieTarget.kcal) should change. The Player must accept it.
 - Faster than 1% a week: raise it. Waist and weight both flat across the last
   2 checks: lower it, but only if the logged days show the target was kept. If
   eating was above the target, the target is not the problem: leave out kcal.
+- bellyVisible false: the goal is reached. Hold the weight; do not lower kcal.
 - Days in daily without eatenKcal were not logged. Ignore them, they are not
   fasting. If too few days were logged to judge, leave out kcal.
 - kcal: at most 150 from the current target, between lowestKcal and

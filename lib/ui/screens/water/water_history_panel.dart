@@ -31,8 +31,11 @@ class _WaterHistoryPanelState extends State<WaterHistoryPanel> {
     final days = waterDays(widget.days, widget.player, widget.today, _count);
     final s = waterSummary(days);
     final average = s.averageMl;
-    final summary = average == null
+    final any = days.any((d) => d.ml != null);
+    final summary = !any
         ? SystemCopy.waterNoHistory
+        : average == null
+        ? SystemCopy.waterNoAverage
         : SystemCopy.waterAverage(average, s.onTarget, s.logged);
     return SystemPanel(
       title: SystemCopy.historyPanel,
@@ -44,7 +47,7 @@ class _WaterHistoryPanelState extends State<WaterHistoryPanel> {
             onChanged: (d) => setState(() => _count = d),
           ),
           const SizedBox(height: AriseSpace.lg),
-          if (average != null) ...[
+          if (any) ...[
             DayBars(
               unit: 'ml',
               noValue: SystemCopy.waterNotLogged,
@@ -54,6 +57,13 @@ class _WaterHistoryPanelState extends State<WaterHistoryPanel> {
             const SizedBox(height: AriseSpace.lg),
           ],
           Text(summary, style: Theme.of(context).textTheme.bodyLarge),
+          if (average != null)
+            Text(
+              SystemCopy.waterAverageNote,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: AriseColors.textSecondary,
+              ),
+            ),
         ],
       ),
     );

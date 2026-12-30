@@ -202,6 +202,8 @@ class ForecastPanel extends StatelessWidget {
                     ? SystemCopy.forecastNeeds
                     : weekly.abs() < holdingPerWeek
                     ? SystemCopy.noForecastHolding
+                    : weekly < 0
+                    ? SystemCopy.forecastWeighIn
                     : SystemCopy.noForecastUp,
                 style: t.bodyLarge,
               ),
@@ -250,7 +252,13 @@ class TrendChart extends StatelessWidget {
           const SizedBox(height: AriseSpace.xs),
           CustomPaint(
             size: const Size(double.infinity, 140),
-            painter: _TrendPainter(points, line, lo, hi),
+            // The average may start above or below the days shown.
+            painter: _TrendPainter(
+              points,
+              line,
+              line.values.fold(lo, math.min),
+              line.values.fold(hi, math.max),
+            ),
           ),
           const SizedBox(height: AriseSpace.xs),
           Wrap(

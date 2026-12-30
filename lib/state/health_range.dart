@@ -39,21 +39,14 @@ final healthAccessProvider = FutureProvider<bool>(
 const healthWeightDays = 90;
 
 /// Weights of the last [healthWeightDays] days up to the given one, from
-/// Apple Health; empty without access.
+/// Apple Health; empty without access. A failed read keeps the last value.
 final healthWeightsProvider =
-    FutureProvider.family<Map<LocalDate, double>, LocalDate>((
-      ref,
-      today,
-    ) async {
-      try {
-        return await ref
-            .read(healthSourceProvider)
-            .weights(today.addDays(1 - healthWeightDays), today);
-      } catch (e) {
-        debugPrint('Health weights failed: $e');
-        return const {};
-      }
-    });
+    FutureProvider.family<Map<LocalDate, double>, LocalDate>(
+      (ref, today) => ref
+          .read(healthSourceProvider)
+          .weights(today.addDays(1 - healthWeightDays), today),
+      retry: (_, _) => null,
+    );
 
 /// Health summaries for each day in the range; empty without access.
 final healthRangeProvider =

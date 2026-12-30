@@ -9,8 +9,10 @@ import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_record.dart';
 import 'package:arise/domain/wellness.dart';
+import 'package:arise/services/health_service.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/game_controller.dart';
+import 'package:arise/state/health_range.dart';
 import 'package:arise/state/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +31,13 @@ class _Brain extends NoopSystemBrain {
   }
 }
 
+class _Health extends NoHealthSource {
+  Map<LocalDate, double>? kg = const {};
+  @override
+  Future<Map<LocalDate, double>> weights(LocalDate from, LocalDate to) async =>
+      kg ?? (throw StateError('health'));
+}
+
 void main() {
   const today = LocalDate(2026, 12, 28);
   const profile = BodyProfile(heightCm: 172.7, age: 25, sex: Sex.male);
@@ -42,6 +51,7 @@ void main() {
   late MemoryRepository repo;
   late FixedClock clock;
   late _Brain brain;
+  late _Health health;
   late ProviderContainer c;
   Future<void> open({
     List<BodyCheck>? checks,
@@ -50,6 +60,7 @@ void main() {
   }) async {
     clock = FixedClock(DateTime(2026, 12, 28, 13));
     brain = _Brain();
+    health = _Health();
     repo = MemoryRepository()
       ..player = PlayerState.initial(DateTime(2026, 12, 1, 12)).copyWith(
         lastClosedDate: today.addDays(-1),
@@ -66,6 +77,7 @@ void main() {
         repositoryProvider.overrideWithValue(repo),
         libraryProvider.overrideWith((ref) async => lib),
         systemBrainProvider.overrideWithValue(brain),
+        healthSourceProvider.overrideWithValue(health),
       ],
     );
     addTearDown(c.dispose);
@@ -211,5 +223,76 @@ void main() {
         expect(view().player.bodyChecks.last.bellyVisible, answer);
       }
     });
+  });
+
+  test(
+    'past 01:00 a removal shows the new day even with nothing to take',
+    () async {
+      await open();
+      await ctl().addWater(const WaterContainer('Home glass', 300));
+      await settle();
+      final drink = view().today.water.single;
+      clock.time = DateTime(2026, 12, 29, 1, 5);
+      await ctl().removeWater(drink);
+      expect(view().today.date, today.addDays(1));
+      clock.time = DateTime(2026, 12, 30, 1, 5);
+      await settle();
+      await ctl().removeWeighIn(today);
+      expect(view().today.date, today.addDays(2));
+      clock.time = DateTime(2026, 12, 31, 1, 5);
+      await settle();
+      await ctl().removeBodyCheck(today);
+      expect(view().today.date, today.addDays(3));
+    },
+  );
+
+  test('a later yes takes an open offer from a no back', () async {
+    await open(
+      checks: [BodyCheck(date: today.addDays(-2), waistCm: 90, weightKg: 70)],
+    );
+    await ctl().addBodyCheck(85, 70, bellyVisible: false);
+    clock.time = DateTime(2026, 12, 31, 13);
+    await ctl().addBodyCheck(85, 70);
+    expect(view().player.targetSuggestion, isNotNull);
+    await ctl().addBodyCheck(85, 70, bellyVisible: true);
+    expect(view().player.targetSuggestion, isNull);
+  });
+
+  test(
+    'an accepted no, corrected or removed: the way back is offered',
+    () async {
+      for (final remove in [true, false]) {
+        await open();
+        final before = currentTarget(view().player, today)!;
+        await ctl().addBodyCheck(85, 71, bellyVisible: false);
+        await ctl().answerTarget(true);
+        final keep = currentTarget(view().player, today)!;
+        expect(keep, greaterThan(before));
+        await (remove
+            ? ctl().removeBodyCheck(today)
+            : ctl().addBodyCheck(85, 71, bellyVisible: true));
+        final s = view().player.targetSuggestion!;
+        expect((s.from, s.kcal, s.answered), (keep, before, false));
+        expect(currentTarget(view().player, today), keep);
+        await ctl().answerTarget(true);
+        expect(currentTarget(view().player, today), before);
+      }
+    },
+  );
+
+  test('Health weights: new on resume, kept when a read fails', () async {
+    await open();
+    health.kg = {today: 70};
+    final p = healthWeightsProvider(today);
+    c.listen(p, (_, _) {});
+    expect(await c.read(p.future), {today: 70});
+    health.kg = {today: 69};
+    await ctl().refresh();
+    await settle();
+    expect(c.read(p).value, {today: 69});
+    health.kg = null;
+    await ctl().refresh();
+    await settle();
+    expect(c.read(p).value, {today: 69});
   });
 }

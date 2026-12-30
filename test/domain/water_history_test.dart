@@ -43,7 +43,8 @@ void main() {
     expect(list[4].ml, isNull);
     expect(list[3].ml, isNull);
     expect(list[1], (date: today.addDays(-5), ml: 3000, target: 3000));
-    expect(waterSummary(list), (averageMl: 2833, onTarget: 2, logged: 3));
+    // Today is not over, so it is left out.
+    expect(waterSummary(list), (averageMl: 3500, onTarget: 2, logged: 2));
   });
 
   test('nothing logged at all', () {

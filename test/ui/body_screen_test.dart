@@ -57,7 +57,10 @@ void main() {
       (steady(-0.4), 'Down 0.4 kg a week.'),
       (steady(0), 'Holding.'),
       (steady(0.3), 'Up 0.3 kg a week.'),
-      (steady(0).take(1).toList(), '3 more weigh-ins for a trend.'),
+      (
+        steady(0).take(1).toList(),
+        '3 more weigh-ins over 14 more days for a trend.',
+      ),
       (steady(0).skip(20).toList(), '7 more days for a trend.'),
       (<WeighIn>[], SystemCopy.bodyFirst),
     ]) {
@@ -237,5 +240,43 @@ void main() {
     expect(t.takeException(), isNull);
     await tapOn(t, find.text(SystemCopy.bodyCheckButton));
     expect(t.takeException(), isNull);
+  });
+
+  WeighIn at(int back, double kg) =>
+      WeighIn(date: pageToday.addDays(-back), weightKg: kg);
+
+  testWidgets('going down, but nothing this week: asks to weigh in', (t) async {
+    await page(t, own: [at(24, 71.6), at(18, 71), at(13, 70.5), at(8, 70)]);
+    expect(find.text('Down 0.7 kg a week.'), findsOneWidget);
+    expect(find.text(SystemCopy.forecastWeighIn), findsOneWidget);
+    expect(find.text(SystemCopy.noForecastUp), findsNothing);
+  });
+
+  testWidgets('a waist forecast is not denied by the weight line', (t) async {
+    final waist = [check(14, 93, 70), check(7, 92, 70), check(0, 91, 70)];
+    await page(t, checks: waist);
+    expect(find.text('~86 cm'), findsOneWidget);
+    expect(find.text(SystemCopy.forecastNeeds), findsOneWidget);
+    expect(SystemCopy.forecastNeeds, contains('weight'));
+    expect(SystemCopy.noForecastUp, contains('No weight forecast'));
+    expect(SystemCopy.noForecastHolding, contains('No weight forecast'));
+  });
+
+  testWidgets('only old weights: never "no weight yet"', (t) async {
+    await page(t, own: [at(35, 70), at(30, 70)]);
+    expect(find.text(SystemCopy.bodyFirst), findsNothing);
+    expect(
+      find.text('4 more weigh-ins over 14 more days for a trend.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('removing the latest check says what uses it', (t) async {
+    await page(t, checks: [check(9, 93, 71), check(2, 92, 70)]);
+    await tapOn(t, find.byIcon(Icons.close).first);
+    expect(find.textContaining(SystemCopy.latestCheckUsed), findsOneWidget);
+    await tapOn(t, find.text(SystemCopy.cancel));
+    await tapOn(t, find.byIcon(Icons.close).last);
+    expect(find.textContaining(SystemCopy.latestCheckUsed), findsNothing);
   });
 }

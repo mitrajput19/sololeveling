@@ -30,14 +30,16 @@ List<WaterDay> waterDays(
     }(),
 ];
 
-/// Over the days with something logged.
+/// Over the days with something logged. The last one is today, which is not
+/// over, so it is left out.
 ({int? averageMl, int onTarget, int logged}) waterSummary(List<WaterDay> days) {
-  final known = [for (final d in days) ?d.ml];
+  final past = days.take(days.length - 1);
+  final known = [for (final d in past) ?d.ml];
   return (
     averageMl: known.isEmpty
         ? null
         : (known.reduce((a, b) => a + b) / known.length).round(),
-    onTarget: days.where((d) => d.ml != null && d.ml! >= d.target).length,
+    onTarget: past.where((d) => d.ml != null && d.ml! >= d.target).length,
     logged: known.length,
   );
 }

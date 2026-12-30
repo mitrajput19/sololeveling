@@ -106,4 +106,21 @@ void main() {
     expect(behind(2000, 23), 1000);
     expect(behind(3400, 23), 0);
   });
+
+  test('until 01:00 the drinking day is over, not new', () {
+    final late = DateTime(2026, 12, 31, 0, 10);
+    expect(waterDayFraction(late), 1);
+    expect(waterBehindMl(loggedMl: 1000, targetMl: 3000, at: late), 2000);
+  });
+
+  test('no reminder while the page says on pace', () {
+    // At 13:00 1,200 ml of 3,000 is even; 1,100 is within the slack.
+    final times = waterReminderTimes(
+      today: const LocalDate(2026, 12, 30),
+      now: DateTime(2026, 12, 30, 12),
+      loggedMl: 1100,
+      targetMl: 3000,
+    );
+    expect(times.map((t) => t.hour), [16, 19]);
+  });
 }

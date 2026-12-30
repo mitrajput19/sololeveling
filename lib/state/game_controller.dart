@@ -155,6 +155,7 @@ class GameController extends AsyncNotifier<GameView> {
     _events.clear();
     _health = null;
     _pastHealth.clear();
+    _healthWeights = const {};
     // Calls made for the previous user no longer hold up this one.
     _consulting = null;
     _lastConsult = null;
@@ -187,6 +188,7 @@ class GameController extends AsyncNotifier<GameView> {
         await _load();
         _emit();
       });
+      ref.invalidate(healthWeightsProvider);
       try {
         await refreshHealth();
       } catch (e) {
@@ -1679,14 +1681,12 @@ class GameController extends AsyncNotifier<GameView> {
         !answered &&
         others.isNotEmpty &&
         bodyCheckDue(others, check.date);
-    // A "no" corrected the same day takes its offer back.
+    // A "no" corrected the same day, or a later "yes", takes its offer back.
+    final fromNo = _fromNo(old);
     final corrected =
-        old != null &&
-        !old.answered &&
-        old.date == check.date &&
-        _player.bodyChecks.any(
-          (b) => b.date == check.date && b.bellyVisible == false,
-        );
+        fromNo &&
+        !old!.answered &&
+        (old.date == check.date || bellyVisible == true);
     var p = _player.copyWith(
       bodyChecks: checks,
       targetSuggestion: ask || corrected ? null : old,
@@ -1699,10 +1699,26 @@ class GameController extends AsyncNotifier<GameView> {
           SystemCopy.maintenanceReason,
         ),
       );
+    } else if (!reached && answered && fromNo) {
+      p = _offerWayBack(p, old);
     }
     await _commit(_player, p, _stamped(_today, p));
     _emit();
     if (ask) unawaited(_suggestTarget(check));
+  }
+
+  /// Whether [s] was the maintenance offer after a "no".
+  bool _fromNo(TargetSuggestion? s) =>
+      s != null &&
+      _player.bodyChecks.any(
+        (b) => b.date == s.date && b.bellyVisible == false,
+      );
+
+  /// When [old] was accepted and is still in force, offers what was before.
+  PlayerState _offerWayBack(PlayerState p, TargetSuggestion old) {
+    if (p.acceptedKcal != old.kcal) return p;
+    final back = wayBack(p, _today.date, old, SystemCopy.wayBackReason);
+    return back == null ? p : p.copyWith(targetSuggestion: back);
   }
 
   /// Removes the check of [date]. Targets stored on past days stay.
@@ -1712,12 +1728,18 @@ class GameController extends AsyncNotifier<GameView> {
       for (final b in _player.bodyChecks)
         if (b.date != date) b,
     ];
-    if (left.length == _player.bodyChecks.length) return;
+    if (left.length == _player.bodyChecks.length) {
+      _emit(); // the day may have changed
+      return;
+    }
     final s = _player.targetSuggestion;
-    final p = _player.copyWith(
+    var p = _player.copyWith(
       bodyChecks: left,
       targetSuggestion: s != null && !s.answered && s.date == date ? null : s,
     );
+    if (s != null && s.answered && s.date == date && _fromNo(s)) {
+      p = _offerWayBack(p, s);
+    }
     await _commit(_player, p, _stamped(_today, p));
     _emit();
   });
@@ -1745,10 +1767,11 @@ class GameController extends AsyncNotifier<GameView> {
     final p = _player.copyWith(
       weighIns: list..sort((a, b) => a.date.compareTo(b.date)),
     );
-    if (p == _player) return;
-    await _repo.savePlayer(p);
-    _player = p;
-    _emit();
+    if (p != _player) {
+      await _repo.savePlayer(p);
+      _player = p;
+    }
+    _emit(); // even unchanged: the day may have
   }
 
   /// Asks for a new calorie target after [check]. Never throws.
@@ -1828,7 +1851,10 @@ class GameController extends AsyncNotifier<GameView> {
   Future<void> removeWater(WaterEntry entry) => _serial(() async {
     await _sync();
     final i = _today.water.indexOf(entry);
-    if (i < 0) return;
+    if (i < 0) {
+      _emit(); // the day may have changed
+      return;
+    }
     await _saveToday(_today.copyWith(water: [..._today.water]..removeAt(i)));
     _emit();
     await _rescheduleWater();

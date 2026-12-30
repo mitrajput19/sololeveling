@@ -61,7 +61,8 @@ abstract class HealthSource {
   Future<HealthDay?> day(LocalDate d);
 
   /// The latest weight (kg) of each day from [from] to [to]; empty without
-  /// access or on a failed or slow read.
+  /// access. Throws on a failed or slow read, so that it is not mistaken for
+  /// having none.
   Future<Map<LocalDate, double>> weights(LocalDate from, LocalDate to);
 
   /// Total steps from [from] to [to] (merged across sources), or null
@@ -166,26 +167,21 @@ class AppleHealthSource implements HealthSource {
   @override
   Future<Map<LocalDate, double>> weights(LocalDate from, LocalDate to) async {
     if (!Platform.isIOS) return const {};
-    try {
-      if (!await hasAccess()) return const {};
-      await _configure();
-      final points = await _health
-          .getHealthDataFromTypes(
-            types: [HealthDataType.WEIGHT],
-            startTime: from.toDateTime(),
-            endTime: to.addDays(2).toDateTime(),
-          )
-          .timeout(healthReadTimeout);
-      final all = dailyWeights(points);
-      return {
-        for (final e in all.entries)
-          if (e.key.compareTo(from) >= 0 && e.key.compareTo(to) <= 0)
-            e.key: e.value,
-      };
-    } catch (e) {
-      debugPrint('Health weights failed: $e');
-      return const {};
-    }
+    if (!await hasAccess()) return const {};
+    await _configure();
+    final points = await _health
+        .getHealthDataFromTypes(
+          types: [HealthDataType.WEIGHT],
+          startTime: from.toDateTime(),
+          endTime: to.addDays(2).toDateTime(),
+        )
+        .timeout(healthReadTimeout);
+    final all = dailyWeights(points);
+    return {
+      for (final e in all.entries)
+        if (e.key.compareTo(from) >= 0 && e.key.compareTo(to) <= 0)
+          e.key: e.value,
+    };
   }
 
   @override

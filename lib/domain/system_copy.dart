@@ -402,6 +402,8 @@ class SystemCopy {
       : 'Furthest behind, sets in 7 days';
   static const maintenanceReason =
       'You reached your goal. This holds your weight where it is.';
+  static const wayBackReason =
+      'You changed your answer. This was your target before it.';
   static const progressPanel = '[PROGRESS]';
   static const sessionsPanel = '[SESSIONS]';
   static const bestSetPanel = '[BEST SET]';
@@ -512,11 +514,14 @@ class SystemCopy {
       'Weigh in on any day you like. Four weights over two weeks show a trend.';
   static const waistFirst = 'Your weekly body check adds your waist.';
   static const ifContinues = 'If this continues.';
-  static const forecastNeeds = 'A forecast appears once there is a trend.';
+  static const forecastNeeds =
+      'A weight forecast appears once there is a trend.';
   static const noForecastHolding =
-      'Your weight is holding, so there is nothing to forecast.';
-  static const noForecastUp =
-      'Your weight is going up, so there is no forecast.';
+      'No weight forecast: your weight is holding.';
+  static const noForecastUp = 'No weight forecast: your weight is going up.';
+  static const forecastWeighIn = 'Weigh in again to see a weight forecast.';
+  static const latestCheckUsed =
+      'Your calorie, protein and water targets use this check.';
   static const tooFast =
       'This is faster than needed. Eat up to your calorie target.';
   static const fromCheck = 'Body check';
@@ -539,7 +544,13 @@ class SystemCopy {
   static String bodyLine(BodyTrend t) {
     final v = t.weeklyKg;
     if (v != null) return _weekly(v, 'kg');
-    if (t.weightsMissing == 4) return bodyFirst;
+    if (!t.hasWeights) return bodyFirst;
+    if (t.weightsMissing > 0 && t.daysMissing > 0) {
+      return '${t.weightsMissing} more '
+          '${t.weightsMissing == 1 ? 'weigh-in' : 'weigh-ins'} over '
+          '${t.daysMissing} more ${t.daysMissing == 1 ? 'day' : 'days'} '
+          'for a trend.';
+    }
     return t.weightsMissing > 0
         ? _more(t.weightsMissing, 'weigh-in', 'weigh-ins')
         : _more(t.daysMissing, 'day', 'days');
@@ -591,6 +602,9 @@ class SystemCopy {
   static const waterPaceMark =
       'The gold mark is where an even day would be now.';
   static const waterNoDrinks = 'Nothing logged today.';
+  static const waterNoAverage = 'An average appears after the first full day.';
+  static const waterAverageNote =
+      'Leaves out today and days with nothing logged.';
   static const waterNoHistory = 'Nothing logged in these days.';
   static const waterNotLogged = 'not logged';
   static String waterRemove(String container, String time) =>

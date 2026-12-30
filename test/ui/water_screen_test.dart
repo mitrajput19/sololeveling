@@ -150,4 +150,16 @@ void main() {
     );
     expect(t.takeException(), isNull);
   });
+
+  testWidgets('only today logged: its bar, and no average yet', (t) async {
+    await page(
+      t,
+      days: [
+        drinks(0, [(9, 'Jug', 300)]),
+      ],
+    );
+    expect(find.byType(DayBars), findsOneWidget);
+    expect(find.text(SystemCopy.waterNoAverage), findsOneWidget);
+    expect(find.text(SystemCopy.waterNoHistory), findsNothing);
+  });
 }

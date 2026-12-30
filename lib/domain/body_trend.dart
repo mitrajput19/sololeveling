@@ -78,7 +78,11 @@ class BodyTrend {
     required this.daysMissing,
     required this.checksMissing,
     required this.daysLeft,
+    required this.hasWeights,
   });
+
+  /// Whether any weight is known, however old.
+  final bool hasWeights;
 
   /// Over the last 7 days.
   final double? averageKg;
@@ -113,11 +117,8 @@ BodyTrend bodyTrend(
       ? null
       : from + weekly / 7 * daysLeft;
 
-  final kg = _recent(
-    mergedWeights(p, health).map((d, w) => MapEntry(d, w.kg)),
-    today,
-    _trendDays,
-  );
+  final all = mergedWeights(p, health);
+  final kg = _recent(all.map((d, w) => MapEntry(d, w.kg)), today, _trendDays);
   final average = averageOn(kg, today);
   final weightsMissing = math.max(0, _minWeights - kg.length);
   final daysMissing = math.max(0, _minSpanDays - _span(kg));
@@ -146,5 +147,6 @@ BodyTrend bodyTrend(
     daysMissing: daysMissing,
     checksMissing: checksMissing,
     daysLeft: daysLeft,
+    hasWeights: all.isNotEmpty,
   );
 }
