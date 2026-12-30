@@ -1613,23 +1613,36 @@ class GameController extends AsyncNotifier<GameView> {
   // ------------------------------------------------- body, diet and water
 
   /// Records this week's waist and weight (replaces a check from today).
-  Future<void> addBodyCheck(double waistCm, double weightKg) =>
-      _serial(() => _addBodyCheck(waistCm, weightKg));
+  /// [bellyVisible] answers "Is belly fat still visible?"; null: skipped.
+  Future<void> addBodyCheck(
+    double waistCm,
+    double weightKg, {
+    bool? bellyVisible,
+  }) => _serial(() => _addBodyCheck(waistCm, weightKg, bellyVisible));
 
-  Future<void> _addBodyCheck(double waistCm, double weightKg) async {
-    if (!waistCm.isFinite || waistCm < minWaistCm || waistCm > maxWaistCm) {
-      throw ArgumentError.value(waistCm, 'waistCm', 'must be 40-200 cm');
-    }
+  static void _checkWeight(double weightKg) {
     if (!weightKg.isFinite ||
         weightKg < minWeightKg ||
         weightKg > maxWeightKg) {
       throw ArgumentError.value(weightKg, 'weightKg', 'must be 30-300 kg');
     }
+  }
+
+  Future<void> _addBodyCheck(
+    double waistCm,
+    double weightKg,
+    bool? bellyVisible,
+  ) async {
+    if (!waistCm.isFinite || waistCm < minWaistCm || waistCm > maxWaistCm) {
+      throw ArgumentError.value(waistCm, 'waistCm', 'must be 40-200 cm');
+    }
+    _checkWeight(weightKg);
     await _sync();
     final check = BodyCheck(
       date: _today.date,
       waistCm: waistCm,
       weightKg: weightKg,
+      bellyVisible: bellyVisible,
     );
     final checks = [
       for (final b in _player.bodyChecks)
@@ -1640,17 +1653,83 @@ class GameController extends AsyncNotifier<GameView> {
     // answered today is not made again; an open one is out of date.
     final others = checks.where((b) => b.date != check.date).toList();
     final old = _player.targetSuggestion;
+    final answered = old != null && old.answered && old.date == check.date;
+    final reached = bellyVisible == false;
     final ask =
+        !reached &&
+        !answered &&
         others.isNotEmpty &&
-        bodyCheckDue(others, check.date) &&
-        !(old != null && old.answered && old.date == check.date);
-    final p = _player.copyWith(
+        bodyCheckDue(others, check.date);
+    // A "no" corrected the same day takes its offer back.
+    final corrected =
+        old != null &&
+        !old.answered &&
+        old.date == check.date &&
+        _player.bodyChecks.any(
+          (b) => b.date == check.date && b.bellyVisible == false,
+        );
+    var p = _player.copyWith(
       bodyChecks: checks,
-      targetSuggestion: ask ? null : old,
+      targetSuggestion: ask || corrected ? null : old,
     );
+    if (reached && !answered) {
+      p = p.copyWith(
+        targetSuggestion: maintenanceSuggestion(
+          p,
+          check.date,
+          SystemCopy.maintenanceReason,
+        ),
+      );
+    }
     await _commit(_player, p, _stamped(_today, p));
     _emit();
     if (ask) unawaited(_suggestTarget(check));
+  }
+
+  /// Removes the check of [date]. Targets stored on past days stay.
+  Future<void> removeBodyCheck(LocalDate date) => _serial(() async {
+    await _sync();
+    final left = [
+      for (final b in _player.bodyChecks)
+        if (b.date != date) b,
+    ];
+    if (left.length == _player.bodyChecks.length) return;
+    final s = _player.targetSuggestion;
+    final p = _player.copyWith(
+      bodyChecks: left,
+      targetSuggestion: s != null && !s.answered && s.date == date ? null : s,
+    );
+    await _commit(_player, p, _stamped(_today, p));
+    _emit();
+  });
+
+  /// Saves today's weight, replacing one from today.
+  Future<void> addWeighIn(double weightKg) => _serial(() async {
+    _checkWeight(weightKg);
+    await _sync();
+    await _saveWeighIns([
+      for (final w in _player.weighIns)
+        if (w.date != _today.date) w,
+      WeighIn(date: _today.date, weightKg: weightKg),
+    ]);
+  });
+
+  Future<void> removeWeighIn(LocalDate date) => _serial(() async {
+    await _sync();
+    await _saveWeighIns([
+      for (final w in _player.weighIns)
+        if (w.date != date) w,
+    ]);
+  });
+
+  Future<void> _saveWeighIns(List<WeighIn> list) async {
+    final p = _player.copyWith(
+      weighIns: list..sort((a, b) => a.date.compareTo(b.date)),
+    );
+    if (p == _player) return;
+    await _repo.savePlayer(p);
+    _player = p;
+    _emit();
   }
 
   /// Asks for a new calorie target after [check]. Never throws.
@@ -1724,6 +1803,17 @@ class GameController extends AsyncNotifier<GameView> {
     await _rescheduleWater();
     _emit();
   }
+
+  /// Removes one drink of today (a reward already paid stays). One that is
+  /// gone, or of a day now over, is left alone.
+  Future<void> removeWater(WaterEntry entry) => _serial(() async {
+    await _sync();
+    final i = _today.water.indexOf(entry);
+    if (i < 0) return;
+    await _saveToday(_today.copyWith(water: [..._today.water]..removeAt(i)));
+    _emit();
+    await _rescheduleWater();
+  });
 
   /// Removes the last water entry of today (a reward already paid stays).
   Future<void> undoWater() => _serial(() => _undoWater());

@@ -395,6 +395,8 @@ class SystemCopy {
       w.isEmpty || w.furthestBehind == null
       ? 'Goal: ${w.goal} sets per muscle a week'
       : 'Furthest behind, sets in 7 days';
+  static const maintenanceReason =
+      'You reached your goal. This holds your weight where it is.';
   static const progressPanel = '[PROGRESS]';
   static const sessionsPanel = '[SESSIONS]';
   static const bestSetPanel = '[BEST SET]';

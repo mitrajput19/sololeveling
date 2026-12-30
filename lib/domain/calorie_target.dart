@@ -91,6 +91,22 @@ class TargetSuggestion {
   int get hashCode => Object.hash(from, kcal, reason, date, answered);
 }
 
+/// Offers eating at maintenance, once the Player has reached the goal. The one
+/// suggestion that may move more than [maxTargetStep]. Null when that is the
+/// target already, or without one.
+TargetSuggestion? maintenanceSuggestion(
+  PlayerState p,
+  LocalDate today,
+  String reason,
+) {
+  final now = currentTarget(p, today);
+  if (now == null) return null;
+  final keep = maintenanceKcal(p.profile!, latestWeightKg(p.bodyChecks)!);
+  return keep == now
+      ? null
+      : TargetSuggestion(from: now, kcal: keep, reason: reason, date: today);
+}
+
 /// The AI's [proposed] target pulled inside the limits; null when that is no
 /// change, or without a target to change.
 TargetSuggestion? boundSuggestion({
