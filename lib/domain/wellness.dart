@@ -12,22 +12,28 @@ class BodyCheck {
     required this.date,
     required this.waistCm,
     required this.weightKg,
+    this.bellyVisible,
   });
 
   factory BodyCheck.fromJson(Map<String, dynamic> j) => BodyCheck(
     date: LocalDate.parse(j['date'] as String),
     waistCm: (j['waistCm'] as num).toDouble(),
     weightKg: (j['weightKg'] as num).toDouble(),
+    bellyVisible: j['bellyVisible'] as bool?,
   );
 
   final LocalDate date;
   final double waistCm;
   final double weightKg;
 
+  /// The Player's answer to "Is belly fat still visible?", if given.
+  final bool? bellyVisible;
+
   Map<String, dynamic> toJson() => {
     'date': date.toKey(),
     'waistCm': waistCm,
     'weightKg': weightKg,
+    if (bellyVisible != null) 'bellyVisible': bellyVisible,
   };
 
   @override
@@ -35,10 +41,34 @@ class BodyCheck {
       other is BodyCheck &&
       other.date == date &&
       other.waistCm == waistCm &&
-      other.weightKg == weightKg;
+      other.weightKg == weightKg &&
+      other.bellyVisible == bellyVisible;
 
   @override
-  int get hashCode => Object.hash(date, waistCm, weightKg);
+  int get hashCode => Object.hash(date, waistCm, weightKg, bellyVisible);
+}
+
+/// A weight on its own, on any day. Never changes the calorie target; only
+/// the weekly check does.
+class WeighIn {
+  const WeighIn({required this.date, required this.weightKg});
+
+  factory WeighIn.fromJson(Map<String, dynamic> j) => WeighIn(
+    date: LocalDate.parse(j['date'] as String),
+    weightKg: (j['weightKg'] as num).toDouble(),
+  );
+
+  final LocalDate date;
+  final double weightKg;
+
+  Map<String, dynamic> toJson() => {'date': date.toKey(), 'weightKg': weightKg};
+
+  @override
+  bool operator ==(Object other) =>
+      other is WeighIn && other.date == date && other.weightKg == weightKg;
+
+  @override
+  int get hashCode => Object.hash(date, weightKg);
 }
 
 /// True when no check exists or the latest is a week old.

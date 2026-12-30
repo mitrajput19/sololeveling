@@ -887,6 +887,7 @@ class PlayerState {
     this.records = const {},
     this.schemaVersion = 1,
     this.bodyChecks = const [],
+    this.weighIns = const [],
     this.assessments = const [],
     this.heavyDayFor,
     this.heavyPlans = const [],
@@ -947,6 +948,12 @@ class PlayerState {
               BodyCheck.fromJson(Map<String, dynamic>.from(e as Map)),
           ]
         : const [],
+    weighIns: j['weighIns'] is List
+        ? [
+            for (final e in j['weighIns'] as List)
+              WeighIn.fromJson(Map<String, dynamic>.from(e as Map)),
+          ]
+        : const [],
     assessments: j['assessments'] is List
         ? [
             for (final e in j['assessments'] as List)
@@ -997,6 +1004,9 @@ class PlayerState {
   /// Weekly waist/weight checks, oldest first.
   final List<BodyCheck> bodyChecks;
 
+  /// Weights between the checks, one per day, oldest first.
+  final List<WeighIn> weighIns;
+
   /// Hunter Assessment results, oldest first.
   final List<AssessmentResult> assessments;
 
@@ -1032,6 +1042,7 @@ class PlayerState {
     Map<String, ExerciseRecord>? records,
     int? schemaVersion,
     List<BodyCheck>? bodyChecks,
+    List<WeighIn>? weighIns,
     List<AssessmentResult>? assessments,
     Object? heavyDayFor = _unset,
     List<LocalDate>? heavyPlans,
@@ -1050,6 +1061,7 @@ class PlayerState {
     heavyPlans: heavyPlans ?? this.heavyPlans,
     assessments: assessments ?? this.assessments,
     bodyChecks: bodyChecks ?? this.bodyChecks,
+    weighIns: weighIns ?? this.weighIns,
     memory: memory ?? this.memory,
     records: records ?? this.records,
     schemaVersion: schemaVersion ?? this.schemaVersion,
@@ -1086,6 +1098,7 @@ class PlayerState {
     'records': {for (final e in records.entries) e.key: e.value.toJson()},
     'schemaVersion': schemaVersion,
     'bodyChecks': [for (final b in bodyChecks) b.toJson()],
+    if (weighIns.isNotEmpty) 'weighIns': [for (final w in weighIns) w.toJson()],
     'assessments': [for (final a in assessments) a.toJson()],
     if (heavyDayFor != null) 'heavyDayFor': heavyDayFor!.toKey(),
     if (heavyPlans.isNotEmpty)
@@ -1115,6 +1128,7 @@ class PlayerState {
       other.memory == memory &&
       other.schemaVersion == schemaVersion &&
       _listEq(other.bodyChecks, bodyChecks) &&
+      _listEq(other.weighIns, weighIns) &&
       _listEq(other.assessments, assessments) &&
       other.heavyDayFor == heavyDayFor &&
       _listEq(other.heavyPlans, heavyPlans) &&
@@ -1142,6 +1156,7 @@ class PlayerState {
     memory,
     schemaVersion,
     Object.hashAll(bodyChecks),
+    Object.hashAll(weighIns),
     Object.hashAll(assessments),
     heavyDayFor,
     Object.hashAll(heavyPlans),
