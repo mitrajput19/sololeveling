@@ -1,10 +1,13 @@
 import 'package:arise/core/local_date.dart';
+import 'package:arise/data/game_repository.dart';
 import 'package:arise/data/memory_repository.dart';
 import 'package:arise/domain/assessment.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_copy.dart';
+import 'package:arise/domain/wellness.dart';
+import 'package:arise/domain/training_history.dart';
 import 'package:arise/ui/screens/day_detail_screen.dart';
 import 'package:arise/ui/screens/training/exercise_screen.dart';
 import 'package:arise/ui/screens/training/training_screen.dart';
@@ -51,6 +54,16 @@ PlayerState trained(List<DayRecord> days, {DateTime? since}) {
 /// Reads from before the loaded 60 days fail while [broken].
 class _Flaky extends MemoryRepository {
   bool broken = true;
+
+  /// Answers from the phone's incomplete copy instead of failing.
+  bool partial = false;
+  @override
+  Future<SavedDays> loadHistory({required LocalDate from}) async => partial
+      ? (
+          days: await super.loadDays(from: pageToday.addDays(-80)),
+          complete: false,
+        )
+      : (days: await loadDays(from: from), complete: true);
   @override
   Future<Map<LocalDate, DayRecord>> loadDays({required LocalDate from}) {
     if (broken && from.compareTo(pageToday.addDays(-61)) < 0) {
@@ -229,5 +242,90 @@ void main() {
     await tapOn(t, find.text('A very long exercise name').first);
     expect(find.byType(ExerciseScreen), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('an incomplete copy is shown, said, and read again', (t) async {
+    final repo = _Flaky()..partial = true;
+    await page(
+      t,
+      [
+        rows(1, [12]),
+        rows(70, [7]),
+        rows(100, [5]),
+      ],
+      since: _june,
+      repo: repo,
+    );
+    await tapOn(t, find.text(SystemCopy.showOlder));
+    expect(find.text('19 Oct: Pull'), findsOneWidget);
+    expect(find.text('19 Sep: Pull'), findsNothing);
+    expect(find.text(SystemCopy.olderFailed), findsOneWidget);
+    repo
+      ..partial = false
+      ..broken = false;
+    await tapOn(t, find.text(SystemCopy.chatRetry));
+    expect(find.text(SystemCopy.olderFailed), findsNothing);
+    expect(find.text('19 Sep: Pull'), findsOneWidget);
+  });
+
+  testWidgets('opened lists stay open after scrolling away', (t) async {
+    await page(t, [
+      for (var i = 1; i <= 25; i++) rows(i, [10]),
+    ], size: const Size(390, 844));
+    await t.scrollUntilVisible(find.text(SystemCopy.showOlder), 400);
+    await tapOn(t, find.text(SystemCopy.showOlder));
+    final list = find.byType(Scrollable).first;
+    await t.fling(list, const Offset(0, 6000), 8000);
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('3 Dec: Pull'), 400);
+    expect(find.text('3 Dec: Pull'), findsOneWidget);
+  });
+
+  testWidgets('a day shows the same calories in the list and opened', (
+    t,
+  ) async {
+    final day = rows(10, [10, 10, 10, 10]);
+    await pumpPage(
+      t,
+      const TrainingScreen(),
+      lib: lib,
+      past: [day],
+      size: _tall,
+      player: trained([day]).copyWith(
+        bodyChecks: [
+          BodyCheck(date: pageToday.addDays(-5), waistCm: 100, weightKg: 120),
+          const BodyCheck(date: pageToday, waistCm: 90, weightKg: 60),
+        ],
+      ),
+    );
+    final row = t.widget<Text>(find.textContaining('4 sets, ~')).data!;
+    final kcal = RegExp('~([0-9,]+) kcal').firstMatch(row)![0]!;
+    await tapOn(t, find.text('18 Dec: Pull'));
+    expect(find.byType(DayDetailScreen), findsOneWidget);
+    expect(find.textContaining(kcal), findsOneWidget);
+    expect(
+      kcal,
+      '~${dayTrainingKcal(day, trained([day]).copyWith(bodyChecks: [const BodyCheck(date: pageToday, waistCm: 100, weightKg: 120)]))} kcal',
+    );
+  });
+
+  testWidgets('a day of only penalty work is called that', (t) async {
+    final work = rows(1, [12]);
+    await page(t, [
+      work.copyWith(
+        outcome: DayOutcome.missed,
+        quest: rows(1, [0]).quest,
+        penaltyQuest: work.quest!.copyWith(kind: QuestKind.penalty),
+      ),
+    ]);
+    expect(find.text('27 Dec: Penalty'), findsOneWidget);
+  });
+
+  testWidgets('a day of only extra work is called that', (t) async {
+    final work = rows(1, [12]);
+    await page(t, [
+      work.copyWith(quest: rows(1, [0]).quest, extraQuest: work.quest),
+    ]);
+    expect(find.text('27 Dec: Extra quest'), findsOneWidget);
   });
 }

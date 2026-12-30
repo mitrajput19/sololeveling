@@ -31,7 +31,7 @@ class ExerciseScreen extends ConsumerWidget {
       );
     }
     final older = hasOlderDays(v);
-    final saved = older ? ref.watch(savedDaysProvider).value : null;
+    final saved = older ? ref.watch(savedDaysProvider).value?.days : null;
     final read = exerciseSeries(recordKey, allDays(v, saved), lib);
     // The record keeps its last sessions, whatever could not be read.
     final dates = {for (final s in read) s.date};

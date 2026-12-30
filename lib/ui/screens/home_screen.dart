@@ -105,7 +105,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     Future<void> start(Future<void> Function() action) =>
         openQuest(context, ref, action);
-    final main = questStart(v);
+    final asking = ref.watch(questGuardProvider);
+    final main = questStart(v, asking: asking);
 
     final cards = <Widget>[];
     const gap = SizedBox(height: AriseSpace.lg);
@@ -336,7 +337,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 const SizedBox(height: AriseSpace.sm),
                 OutlinedButton(
                   key: const ValueKey('reroll'),
-                  onPressed: () => _askAgain(context, ctl),
+                  onPressed: asking ? null : () => _askAgain(context, ctl),
                   child: Text(
                     '${SystemCopy.rerollButton} '
                     '(${GameController.maxRerolls - today.rerolls} left)',
@@ -384,7 +385,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _askAgain(BuildContext context, GameController ctl) async {
-    await ref.read(questGuardProvider).run(() async {
+    await ref.read(questGuardProvider.notifier).run(asking: true, () async {
       var fresh = false;
       final ok = await runAction(context, () async {
         fresh = await ctl.rerollQuest();

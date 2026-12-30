@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/ui/quest_start.dart';
 import 'package:arise/ui/screens/quest_runner_screen.dart';
+import 'package:arise/ui/screens/training/training_screen.dart';
 import 'package:flutter/material.dart' hide Focus;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -107,6 +110,17 @@ void main() {
       reason: SystemCopy.questCleared.body,
     );
     check(
+      view(outcome: DayOutcome.cleared, status: TodayStatus.penaltyZone),
+      QuestAction.none,
+      reason: SystemCopy.startAfterPenalty,
+    );
+    for (final active in [false, true]) {
+      expect(
+        questStart(view(active: active), asking: true).reason,
+        SystemCopy.askingSystem,
+      );
+    }
+    check(
       view(outcome: DayOutcome.excused),
       QuestAction.none,
       reason: SystemCopy.restDayBody,
@@ -139,5 +153,30 @@ void main() {
     Navigator.of(t.element(find.byType(QuestRunnerScreen))).pop();
     await t.pumpAndSettle();
     expect(find.byType(QuestRunnerScreen), findsNothing);
+  });
+
+  testWidgets('while the System is asked again, Training says so', (t) async {
+    final answer = Completer<void>();
+    late WidgetRef ref;
+    await pumpPage(
+      t,
+      Consumer(
+        builder: (_, r, _) {
+          ref = r;
+          return const TrainingScreen();
+        },
+      ),
+      lib: lib,
+    );
+    final asked = ref
+        .read(questGuardProvider.notifier)
+        .run(() => answer.future, asking: true);
+    await t.pump();
+    expect(find.text(SystemCopy.askingSystem), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, SystemCopy.begin), findsNothing);
+    answer.complete();
+    await asked;
+    await t.pump();
+    expect(find.widgetWithText(FilledButton, SystemCopy.begin), findsOneWidget);
   });
 }

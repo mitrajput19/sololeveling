@@ -163,7 +163,8 @@ int? _walkSteps(Object? raw) {
 const _tagRule = '''
 - muscles on every set: main (one) and helping (0 to 3), from chest, back,
   shoulders, biceps, triceps, quads, hamstrings, glutes. For burpees, jumps,
-  runs and other cardio set conditioning=true there instead.
+  runs and other cardio set conditioning=true there instead. Leave muscles
+  out for stretching, mobility and yoga: they train none.
 ''';
 
 const _ordersTask =

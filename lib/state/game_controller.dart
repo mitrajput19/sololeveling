@@ -760,11 +760,13 @@ class GameController extends AsyncNotifier<GameView> {
                   if (d != today) d,
               ]);
             }
-            final days = {
-              if (l.from.compareTo(today.addDays(-60)) < 0)
-                ...await _repo.loadDays(from: l.from),
-              ..._days,
-            };
+            final older = l.from.compareTo(today.addDays(-60)) < 0
+                ? await _repo.loadHistory(from: l.from)
+                : null;
+            if (older?.complete == false) {
+              note = 'Offline: some older days may be missing.';
+            }
+            final days = {...?older?.days, ..._days};
             return {
               ...lookupResult(
                 l,

@@ -21,6 +21,10 @@ class MemoryRepository implements GameRepository {
       };
 
   @override
+  Future<SavedDays> loadHistory({required LocalDate from}) async =>
+      (days: await loadDays(from: from), complete: true);
+
+  @override
   Future<void> saveDay(DayRecord d) async => days[d.date] = d;
 
   @override

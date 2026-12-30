@@ -2,6 +2,7 @@ import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/muscles.dart';
 import 'package:arise/domain/records.dart';
+import 'package:arise/domain/training_history.dart';
 import 'package:arise/domain/assessment.dart';
 
 /// A System message: bracketed title plus cold body.
@@ -62,6 +63,7 @@ class SystemCopy {
 
   static const awaitingSystem =
       'The System is preparing the quest. If it is silent by 20:30, the stored quest will be issued.';
+  static const askingSystem = 'The System is preparing new orders.';
   static const retrySystem = 'Summon the System';
   static const rerollButton = 'Ask the System again';
   static const rerollSilent = 'The System is silent. Try again later.';
@@ -367,9 +369,12 @@ class SystemCopy {
   static String cardioSets(int n) => 'Cardio: ${_sets(n.toDouble())}';
   static String notCounted(String name, int n) =>
       'Not counted: $name, ${_sets(n.toDouble())}';
-  static String questName(QuestPlan q) => q.kind == QuestKind.assessment
-      ? 'Hunter Assessment'
-      : '${q.focus.name[0].toUpperCase()}${q.focus.name.substring(1)}';
+  static String questName(QuestPlan q) => switch (q.kind) {
+    QuestKind.assessment => 'Hunter Assessment',
+    QuestKind.penalty => 'Penalty',
+    QuestKind.awakening => 'Awakening',
+    _ => '${q.focus.name[0].toUpperCase()}${q.focus.name.substring(1)}',
+  };
   static const trainingNone = 'no training';
   static const trainingNoKcal = 'No training in these days.';
   static const trainingKcalNote =
@@ -416,8 +421,9 @@ class SystemCopy {
   /// The day, with its year unless it is this one.
   static String datedDay(LocalDate d, LocalDate today) =>
       d.year == today.year ? shortDate(d) : '${shortDate(d)} ${d.year}';
-  static String sessionTitle(LocalDate d, LocalDate today, QuestPlan? q) =>
-      '${datedDay(d, today)}: ${q == null ? 'Extra quest' : questName(q)}';
+  static String sessionTitle(TrainingSession s, LocalDate today) =>
+      '${datedDay(s.date, today)}: '
+      '${s.isExtra ? 'Extra quest' : questName(s.quest)}';
   static String sessionLine(int sets, int kcal, {required bool missed}) =>
       '${_sets(sets.toDouble())}, ~${_n(kcal)} kcal'
       '${missed ? ', not cleared' : ''}';

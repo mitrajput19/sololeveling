@@ -23,7 +23,8 @@ class QuestStart {
 }
 
 /// Home and Training offer the same thing at the same time.
-QuestStart questStart(GameView v) {
+/// [asking] while new orders are being fetched.
+QuestStart questStart(GameView v, {bool asking = false}) {
   final day = v.today;
   final active = v.activeQuest;
   final resumes = active != null && active.kind != QuestKind.penalty;
@@ -36,11 +37,12 @@ QuestStart questStart(GameView v) {
       QuestStart(QuestAction.none, label, reason: reason);
 
   if (day.outcome == DayOutcome.excused) return none(SystemCopy.restDayBody);
-  if (day.outcome != null) return none(SystemCopy.questCleared.body);
   if (v.player.todayStatus == TodayStatus.penaltyZone && !day.penaltyCleared) {
     return none(SystemCopy.startAfterPenalty);
   }
+  if (day.outcome != null) return none(SystemCopy.questCleared.body);
   if (day.walk?.done == false) return none(SystemCopy.startWalkChosen);
+  if (asking) return none(SystemCopy.askingSystem);
   if (resumes) return QuestStart(QuestAction.resume, label);
   if (v.awaitingSystem) return none(SystemCopy.awaitingSystem);
   return QuestStart(
@@ -54,22 +56,31 @@ QuestStart questStart(GameView v) {
   );
 }
 
-/// One start or runner at a time, whichever page it was tapped on.
-class QuestGuard {
+/// One start or runner at a time, whichever page it was tapped on. True while
+/// the System is asked for new orders, so the buttons can say so.
+class QuestGuard extends Notifier<bool> {
   bool _busy = false;
 
-  Future<void> run(Future<void> Function() action) async {
+  @override
+  bool build() => false;
+
+  Future<void> run(
+    Future<void> Function() action, {
+    bool asking = false,
+  }) async {
     if (_busy) return;
     _busy = true;
+    if (asking) state = true;
     try {
       await action();
     } finally {
       _busy = false;
+      if (asking && ref.mounted) state = false;
     }
   }
 }
 
-final questGuardProvider = Provider((_) => QuestGuard());
+final questGuardProvider = NotifierProvider<QuestGuard, bool>(QuestGuard.new);
 
 /// Starts or resumes [s] and opens the runner.
 Future<void> runQuest(BuildContext context, WidgetRef ref, QuestStart s) async {
@@ -90,7 +101,7 @@ Future<void> openQuest(
   BuildContext context,
   WidgetRef ref, [
   Future<void> Function()? start,
-]) => ref.read(questGuardProvider).run(() async {
+]) => ref.read(questGuardProvider.notifier).run(() async {
   if (start != null && !await runAction(context, start)) return;
   if (!context.mounted) return;
   await Navigator.of(context).push(

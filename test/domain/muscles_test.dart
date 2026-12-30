@@ -203,4 +203,65 @@ void main() {
     expect(old.tag, isNull);
     expect(old.toJson().containsKey('tag'), isFalse);
   });
+
+  test('a tagged stretch still trains no muscle', () {
+    for (final n in [
+      'Cat-Cow Stretch',
+      "Child's Pose",
+      'Hip Flexor Stretch',
+      'Arm Swings',
+      'Leg Swings',
+    ]) {
+      final s = ExerciseSet(
+        exerciseId: 'ai:x',
+        name: n,
+        tag: const ExerciseTag.muscles(Muscle.back, [Muscle.glutes]),
+      );
+      expect(tagOf(s, lib)?.kind, TagKind.other, reason: n);
+    }
+  });
+
+  test('names once misread or not known', () {
+    for (final (n, m) in [
+      ('Incline Dumbbell Press', Muscle.chest),
+      ('Dumbbell Flyes', Muscle.chest),
+      ('Reverse Flyes', Muscle.shoulders),
+      ('Squat to Overhead Press', Muscle.quads),
+      ('Kettlebell Swing', Muscle.glutes),
+    ]) {
+      expect(tagOf(named(n), lib)?.main, m, reason: n);
+    }
+  });
+
+  test('last trained looks back past the seven days', () {
+    const today = LocalDate(2026, 12, 28);
+    final old = today.addDays(-8);
+    final w = muscleWeek(
+      {
+        old: DayRecord(
+          date: old,
+          timeZone: 'IST',
+          quest: const QuestPlan(
+            kind: QuestKind.normal,
+            focus: Focus.pull,
+            sets: [
+              ExerciseSet(
+                exerciseId: 'ai:row',
+                name: 'Row',
+                loggedReps: 10,
+                tag: ExerciseTag.muscles(Muscle.back),
+              ),
+            ],
+            estimatedMinutes: 5,
+          ),
+        ),
+      },
+      today,
+      Rank.e,
+      lib,
+    );
+    expect(w.lastTrained[Muscle.back], old);
+    expect(w.sets[Muscle.back], 0);
+    expect(w.isEmpty, isTrue);
+  });
 }

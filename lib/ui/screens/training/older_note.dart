@@ -11,7 +11,9 @@ class OlderNote extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final saved = ref.watch(savedDaysProvider);
-    if (saved.hasValue && !saved.isLoading) return const SizedBox.shrink();
+    if (!saved.isLoading && saved.value?.complete == true) {
+      return const SizedBox.shrink();
+    }
     final style = Theme.of(
       context,
     ).textTheme.bodyMedium?.copyWith(color: AriseColors.textSecondary);

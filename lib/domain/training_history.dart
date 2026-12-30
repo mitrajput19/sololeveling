@@ -17,6 +17,11 @@ class TrainingSession {
   final int sets, kcal;
 
   LocalDate get date => day.date;
+
+  bool get isExtra => identical(quest, day.extraQuest);
+
+  /// The first quest with work in it.
+  QuestPlan get quest => questsOf(day).firstWhere((q) => q.sets.any(worked));
   Focus? get focus => day.quest?.focus;
   DayOutcome? get outcome => day.outcome;
 }
@@ -24,8 +29,11 @@ class TrainingSession {
 int _finished(DayRecord d) =>
     questsOf(d).expand((q) => q.sets).where(worked).length;
 
-int _kcal(DayRecord d, PlayerState p) {
-  final weight = weightOn(p.bodyChecks, d.date);
+/// Calories of a day's quests, for the weight known then; before the first
+/// body check, for that first weight.
+int dayTrainingKcal(DayRecord d, PlayerState p) {
+  final checks = [...p.bodyChecks]..sort((a, b) => a.date.compareTo(b.date));
+  final weight = weightOn(checks, d.date) ?? checks.firstOrNull?.weightKg;
   return questsOf(d).fold(0, (sum, q) => sum + loggedKcal(q, weightKg: weight));
 }
 
@@ -37,7 +45,7 @@ List<TrainingSession> trainingSessions(
   for (final d
       in days.values.toList()..sort((a, b) => b.date.compareTo(a.date)))
     if (_finished(d) case final sets when sets > 0)
-      TrainingSession(day: d, sets: sets, kcal: _kcal(d, p)),
+      TrainingSession(day: d, sets: sets, kcal: dayTrainingKcal(d, p)),
 ];
 
 /// Every session of the exercise [key], oldest first. Counts what the records
@@ -74,7 +82,7 @@ List<({LocalDate date, int? kcal})> trainingKcal(
     (
       date: today.addDays(-i),
       kcal: switch (days[today.addDays(-i)]) {
-        final d? when _finished(d) > 0 => _kcal(d, p),
+        final d? when _finished(d) > 0 => dayTrainingKcal(d, p),
         _ => null,
       },
     ),

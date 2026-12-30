@@ -32,7 +32,7 @@ class _SessionsPanelState extends ConsumerState<SessionsPanel> {
   Widget build(BuildContext context) {
     final v = widget.view;
     final today = v.today.date;
-    final saved = _older ? ref.watch(savedDaysProvider).value : null;
+    final saved = _older ? ref.watch(savedDaysProvider).value?.days : null;
     final all = trainingSessions(allDays(v, saved), v.player);
     return SystemPanel(
       title: SystemCopy.sessionsPanel,
@@ -42,7 +42,7 @@ class _SessionsPanelState extends ConsumerState<SessionsPanel> {
           if (all.isEmpty) const Text(SystemCopy.noSessions),
           for (final s in all.take(_shown))
             OpenRow(
-              title: SystemCopy.sessionTitle(s.date, today, s.day.quest),
+              title: SystemCopy.sessionTitle(s, today),
               detail: SystemCopy.sessionLine(
                 s.sets,
                 s.kcal,

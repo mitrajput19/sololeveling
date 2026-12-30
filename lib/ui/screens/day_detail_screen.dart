@@ -1,10 +1,10 @@
-import 'package:arise/domain/burn.dart';
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/system_copy.dart';
+import 'package:arise/domain/training_history.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/state/health_range.dart';
@@ -110,15 +110,7 @@ class DayDetailScreen extends ConsumerWidget {
             Text(SystemCopy.dayNoSets, style: muted)
           else
             Text(
-              SystemCopy.burned(
-                [
-                  for (final (_, q) in quests)
-                    loggedKcal(
-                      q,
-                      weightKg: latestWeightKg(v!.player.bodyChecks),
-                    ),
-                ].fold(0, (a, b) => a + b),
-              ),
+              SystemCopy.burned(dayTrainingKcal(rec, v!.player)),
               style: t.titleMedium,
             ),
           for (final (label, s) in sets)

@@ -35,24 +35,28 @@ class TrainingScreen extends ConsumerWidget {
     final week = muscleWeek(allDays(v), v.today.date, v.player.rank, lib);
     return FeaturePage(
       title: SystemCopy.trainingPage,
-      child: ListView(
+      // Not a lazy list: that would close what was opened when scrolled away.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(AriseSpace.lg),
-        children: [
-          Text(
-            SystemCopy.muscleLine(week),
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          _gap,
-          _Today(view: v),
-          _gap,
-          MusclePanel(week: week),
-          _gap,
-          ProgressPanel(records: v.player.records),
-          _gap,
-          _Calories(view: v),
-          _gap,
-          SessionsPanel(view: v),
-        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              SystemCopy.muscleLine(week),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            _gap,
+            _Today(view: v),
+            _gap,
+            MusclePanel(week: week),
+            _gap,
+            ProgressPanel(records: v.player.records),
+            _gap,
+            _Calories(view: v),
+            _gap,
+            SessionsPanel(view: v),
+          ],
+        ),
       ),
     );
   }
@@ -66,8 +70,11 @@ class _Today extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context).textTheme;
     final quest = view.today.quest;
-    final s = questStart(view);
-    final cleared = isClearedOutcome(view.today.outcome);
+    final s = questStart(view, asking: ref.watch(questGuardProvider));
+    // The verdict stands in for "cleared", not for a penalty still owed.
+    final cleared =
+        isClearedOutcome(view.today.outcome) &&
+        s.reason == SystemCopy.questCleared.body;
     return SystemPanel(
       title: SystemCopy.stepsToday,
       child: Column(

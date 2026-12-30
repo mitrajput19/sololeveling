@@ -47,9 +47,13 @@ void main() {
     expect(v.days.containsKey(old), isFalse);
     final sub = c.listen(savedDaysProvider, (_, _) {});
     final read = await c.read(savedDaysProvider.future);
-    expect(read.containsKey(old), isTrue);
+    expect(read.complete, isTrue);
+    expect(read.days.containsKey(old), isTrue);
 
-    final stale = {...read, today: DayRecord(date: today, timeZone: 'old')};
+    final stale = {
+      ...read.days,
+      today: DayRecord(date: today, timeZone: 'old'),
+    };
     final all = allDays(v, stale);
     expect(all.containsKey(old), isTrue);
     expect(all[today], v.today);
@@ -60,7 +64,7 @@ void main() {
     await expectLater(c.read(savedDaysProvider.future), throwsException);
     repo.fail = false;
     c.invalidate(savedDaysProvider);
-    expect(await c.read(savedDaysProvider.future), contains(old));
+    expect((await c.read(savedDaysProvider.future)).days, contains(old));
     sub.close();
   });
 }

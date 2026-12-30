@@ -22,6 +22,9 @@ const _easy = [
   'pose',
   'cat-cow',
   'foam',
+  'arm-swing',
+  'leg-swing',
+  'arm-circle',
 ];
 
 /// Checked before the cardio words they contain.
@@ -66,6 +69,10 @@ const _delt = ExerciseTag.muscles(Muscle.shoulders);
 const _row = ExerciseTag.muscles(Muscle.back, [Muscle.biceps]);
 const _curl = ExerciseTag.muscles(Muscle.biceps);
 const _squat = ExerciseTag.muscles(Muscle.quads, [Muscle.glutes]);
+const _thruster = ExerciseTag.muscles(Muscle.quads, [
+  Muscle.shoulders,
+  Muscle.glutes,
+]);
 const _hinge = ExerciseTag.muscles(Muscle.hamstrings, [Muscle.glutes]);
 const _glute = ExerciseTag.muscles(Muscle.glutes, [Muscle.hamstrings]);
 
@@ -79,6 +86,7 @@ final _phrases = <String, ExerciseTag>{
   'chest-fly': const ExerciseTag.muscles(Muscle.chest),
   'floor-fly': const ExerciseTag.muscles(Muscle.chest),
   'fly': const ExerciseTag.muscles(Muscle.chest),
+  'flye': const ExerciseTag.muscles(Muscle.chest),
   'close-grip-push-up': _dip,
   'close-push-up': _dip,
   'diamond-push-up': _dip,
@@ -101,12 +109,15 @@ final _phrases = <String, ExerciseTag>{
   'arnold-press': _press,
   'z-press': _press,
   'dumbbell-press': _press,
+  'incline-dumbbell-press': _pushUp,
+  'incline-press': _pushUp,
   'lateral-raise': _delt,
   'front-raise': _delt,
   'side-raise': _delt,
   'y-raise': _delt,
   'reverse-fly': _delt,
   'rear-delt-fly': _delt,
+  'reverse-flye': _delt,
   'rear-delt': _delt,
   'upright-row': _delt,
   'row': _row,
@@ -127,10 +138,9 @@ final _phrases = <String, ExerciseTag>{
   'step-up': _squat,
   'wall-sit': _squat,
   'leg-extension': const ExerciseTag.muscles(Muscle.quads),
-  'thruster': const ExerciseTag.muscles(Muscle.quads, [
-    Muscle.shoulders,
-    Muscle.glutes,
-  ]),
+  'thruster': _thruster,
+  'squat-to-press': _thruster,
+  'squat-to-overhead-press': _thruster,
   'deadlift': _hinge,
   'romanian-deadlift': _hinge,
   'rdl': _hinge,
@@ -170,17 +180,18 @@ ExerciseTag _libraryTag(ExerciseDef def) {
 /// What [s] trains: its own tag, the library's, or what its name says. Null
 /// when nobody knows; it is then listed, never guessed.
 ExerciseTag? tagOf(ExerciseSet s, ExerciseLibrary lib) {
+  final key = _plainKey(s.name ?? s.exerciseId);
+  bool has(String phrase) => '-$key-'.contains('-$phrase-');
+  // The System tags stretches with the muscle they stretch; that is no set.
+  if (_easy.any(has)) return const ExerciseTag.other();
   if (s.tag != null) return s.tag;
   final def = lib.tryById(s.exerciseId);
   if (def != null) return _libraryTag(def);
-  final key = _plainKey(s.name ?? s.exerciseId);
   final byName = (_libraryKeys[lib] ??= {
     for (final e in lib.exercises) _plainKey(e.name): e,
   })[key];
   if (byName != null) return _libraryTag(byName);
 
-  bool has(String phrase) => '-$key-'.contains('-$phrase-');
-  if (_easy.any(has)) return const ExerciseTag.other();
   for (final e in _exceptions.entries) {
     if (has(e.key)) return e.value;
   }
@@ -206,7 +217,7 @@ class MuscleWeek {
   /// All eight; a helping muscle gets half a set.
   final Map<Muscle, double> sets;
 
-  /// The last day it was the main muscle.
+  /// The last day it was the main muscle, in all the days given.
   final Map<Muscle, LocalDate> lastTrained;
 
   /// Exercise name to its share of the muscle's sets, most first.
@@ -256,13 +267,16 @@ MuscleWeek muscleWeek(
   final by = {for (final m in Muscle.values) m: <String, double>{}};
   final unknown = <String, int>{};
   var conditioning = 0;
-  for (var i = muscleWindowDays - 1; i >= 0; i--) {
-    final date = today.addDays(-i);
-    final day = days[date];
-    if (day == null) continue;
+  final first = today.addDays(1 - muscleWindowDays);
+  for (final date in days.keys.toList()..sort()) {
+    if (date.compareTo(today) > 0) break;
+    final inWindow = date.compareTo(first) >= 0;
+    final day = days[date]!;
     for (final s in questsOf(day).expand((q) => q.sets).where(worked)) {
       final name = exerciseName(s, lib);
       final tag = tagOf(s, lib);
+      if (tag?.main case final main?) last[main] = date;
+      if (!inWindow) continue;
       void add(Muscle m, double share) {
         sets[m] = sets[m]! + share;
         by[m]![name] = (by[m]![name] ?? 0) + share;
@@ -277,7 +291,6 @@ MuscleWeek muscleWeek(
           break;
         case TagKind.muscles:
           add(tag!.main!, 1);
-          last[tag.main!] = date;
           for (final m in tag.helping) {
             add(m, _helpingShare);
           }

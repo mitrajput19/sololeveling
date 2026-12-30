@@ -47,15 +47,23 @@ class FirestoreRepository implements GameRepository {
       _queued(_player.set(p.toJson()), 'savePlayer');
 
   @override
-  Future<Map<LocalDate, DayRecord>> loadDays({required LocalDate from}) async {
+  Future<Map<LocalDate, DayRecord>> loadDays({required LocalDate from}) async =>
+      (await loadHistory(from: from)).days;
+
+  /// Offline, a query answers with whatever is cached and does not fail.
+  @override
+  Future<SavedDays> loadHistory({required LocalDate from}) async {
     final q = await _days
         .where('date', isGreaterThanOrEqualTo: from.toKey())
         .orderBy('date')
         .get();
-    return {
-      for (final doc in q.docs)
-        LocalDate.parse(doc.id): DayRecord.fromJson(doc.data()),
-    };
+    return (
+      days: {
+        for (final doc in q.docs)
+          LocalDate.parse(doc.id): DayRecord.fromJson(doc.data()),
+      },
+      complete: !q.metadata.isFromCache,
+    );
   }
 
   @override

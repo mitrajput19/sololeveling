@@ -1,19 +1,20 @@
 import 'package:arise/core/local_date.dart';
+import 'package:arise/data/game_repository.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Every saved day since the Player began. Read only when a page asks, as it
-/// can be slow or fail offline. Once read it is kept: later changes happen to
+/// can be slow or incomplete offline. Once read in full it is kept: later changes happen to
 /// days in memory.
-final savedDaysProvider = FutureProvider.autoDispose<Map<LocalDate, DayRecord>>(
+final savedDaysProvider = FutureProvider.autoDispose<SavedDays>(
   (ref) async {
     final repo = ref.watch(repositoryProvider);
     final v = await ref.read(gameControllerProvider.future);
-    final days = await repo.loadDays(from: gameDay(v.player.createdAt));
-    ref.keepAlive();
-    return days;
+    final saved = await repo.loadHistory(from: gameDay(v.player.createdAt));
+    if (saved.complete) ref.keepAlive();
+    return saved;
   },
   // The page offers Retry instead.
   retry: (_, _) => null,
