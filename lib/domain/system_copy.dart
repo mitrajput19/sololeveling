@@ -271,6 +271,7 @@ class SystemCopy {
   static const tileHealth = 'Apple Health';
   static const tileNoValue = '-';
   static const tileCheckDue = 'Check due';
+  static const tileAverage = '7-day average';
   static const tileNoWeight = 'No weight yet';
   static String kilos(double kg) => '${kg.toStringAsFixed(1)} kg';
   static String _litres(int ml) => (ml / 1000).toStringAsFixed(1);

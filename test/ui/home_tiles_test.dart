@@ -257,4 +257,36 @@ void main() {
     }
     handle.dispose();
   });
+
+  testWidgets('water says how far behind; body shows the average', (t) async {
+    await pumpPage(
+      t,
+      const HomeScreen(),
+      lib: lib,
+      health: health(),
+      player: pagePlayer().copyWith(
+        weighIns: [WeighIn(date: pageToday.addDays(-1), weightKg: 71.5)],
+      ),
+    );
+    expect(inTile(water, '1,000 ml behind'), findsOneWidget);
+    expect(inTile(body, '71.0 kg'), findsOneWidget);
+    expect(inTile(body, SystemCopy.tileAverage), findsOneWidget);
+    await tapOn(t, find.byIcon(Icons.add_circle_outline));
+    await tapOn(t, find.byIcon(Icons.add_circle_outline));
+    expect(inTile(water, '1.0 L to go'), findsOneWidget);
+  });
+
+  testWidgets('body: the last weight when the week has none', (t) async {
+    await pumpPage(
+      t,
+      const HomeScreen(),
+      lib: lib,
+      player: pagePlayer().copyWith(
+        bodyChecks: const [],
+        weighIns: [WeighIn(date: pageToday.addDays(-10), weightKg: 72)],
+      ),
+    );
+    expect(inTile(body, SystemCopy.tileCheckDue), findsOneWidget);
+    expect(inTile(body, '72.0 kg'), findsOneWidget);
+  });
 }

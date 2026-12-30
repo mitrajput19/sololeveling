@@ -1,3 +1,5 @@
+import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/body_trend.dart';
 import 'package:arise/domain/calorie_target.dart';
 import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/fuel.dart';
@@ -34,7 +36,9 @@ class HomeTiles extends ConsumerWidget {
       if (ref.watch(healthSourceProvider).supported)
         _steps(ref.watch(healthAccessProvider).value),
       _water(context, ref),
-      _body(),
+      _body(
+        ref.watch(healthWeightsProvider(view.today.date)).value ?? const {},
+      ),
     ];
     final perRow = MediaQuery.textScalerOf(context).scale(1) >= 1.6 ? 1 : 2;
     const gap = SizedBox.square(dimension: AriseSpace.md);
@@ -134,6 +138,11 @@ class HomeTiles extends ConsumerWidget {
       questCleared: isClearedOutcome(view.today.outcome),
     );
     final drunk = waterTotalMl(view.today.water);
+    final behind = waterBehindMl(
+      loggedMl: drunk,
+      targetMl: target,
+      at: ref.read(clockProvider).now(),
+    );
     return _Tile(
       key: const Key('tile-water'),
       icon: Icons.water_drop_outlined,
@@ -141,6 +150,8 @@ class HomeTiles extends ConsumerWidget {
       value: SystemCopy.waterOf(drunk, target),
       detail: drunk >= target
           ? SystemCopy.waterDone
+          : behind != null && behind > 0
+          ? SystemCopy.waterBehind(behind)
           : SystemCopy.waterToGo(target - drunk),
       page: const WaterScreen(),
       action: IconButton(
@@ -156,8 +167,13 @@ class HomeTiles extends ConsumerWidget {
     );
   }
 
-  Widget _body() {
-    final weight = latestWeightKg(view.player.bodyChecks);
+  Widget _body(Map<LocalDate, double> health) {
+    final kgs = {
+      for (final e in mergedWeights(view.player, health).entries)
+        e.key: e.value.kg,
+    };
+    final average = averageOn(kgs, view.today.date);
+    final weight = average ?? kgs.values.lastOrNull;
     final kg = weight == null ? null : SystemCopy.kilos(weight);
     final due = bodyCheckDue(view.player.bodyChecks, view.today.date);
     return _Tile(
@@ -165,7 +181,11 @@ class HomeTiles extends ConsumerWidget {
       icon: Icons.monitor_weight_outlined,
       label: SystemCopy.bodyPage,
       value: due ? SystemCopy.tileCheckDue : kg!,
-      detail: due ? kg ?? SystemCopy.tileNoWeight : SystemCopy.weightLabel,
+      detail: due
+          ? kg ?? SystemCopy.tileNoWeight
+          : average != null
+          ? SystemCopy.tileAverage
+          : SystemCopy.weightLabel,
       highlight: due,
       page: const BodyScreen(),
     );
