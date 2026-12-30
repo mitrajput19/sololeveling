@@ -2323,6 +2323,22 @@ class GameController extends AsyncNotifier<GameView> {
           OfferKind.openPage,
         };
 
+  /// How often [kind] can still be used in its own period; null: no count.
+  static int? offersLeft(
+    OfferKind kind,
+    DayRecord today,
+    Map<LocalDate, DayRecord> days,
+    PlayerState player,
+  ) => switch (kind) {
+    OfferKind.newOrders => maxRerolls - today.rerolls,
+    OfferKind.shorter =>
+      maxReducedPerWeek - reducedPathsInLast7(days, today.date),
+    OfferKind.heavyTomorrow =>
+      maxHeavyPerWeek -
+          heavyPlansInLast7(player.heavyPlans, today.date.addDays(1)),
+    OfferKind.target || OfferKind.openPage => null,
+  };
+
   final Set<String> _taking = {};
 
   /// An open card of today, or a [StateError].
@@ -2461,12 +2477,17 @@ class GameController extends AsyncNotifier<GameView> {
     _answering = _nextChat()?.$2.id;
     _emit();
     await _warmHealth();
+    final containers = await ref.read(waterContainersProvider.future);
     final sent = await _serial(() async {
       final next = _nextChat();
       if (next == null) return null;
       _answering = next.$2.id;
       _emit();
-      return (next.$1, next.$2, await _chatContext(next.$1, next.$2));
+      return (
+        next.$1,
+        next.$2,
+        await _chatContext(next.$1, next.$2, containers),
+      );
     });
     if (sent == null) return true;
     final (date, msg, ctx) = sent;
@@ -2581,6 +2602,7 @@ class GameController extends AsyncNotifier<GameView> {
   Future<Map<String, dynamic>> _chatContext(
     LocalDate date,
     ChatMessage msg,
+    List<WaterContainer> containers,
   ) async {
     final day = _record(date)!;
     final before = day.chat.takeWhile((m) => m.id != msg.id).toList();
@@ -2590,6 +2612,19 @@ class GameController extends AsyncNotifier<GameView> {
       'todaysMeals': [
         for (final m in day.meals)
           {'id': m.id, 'text': m.text, 'kcal': ?m.estimate?.kcal},
+      ],
+      'page': ?msg.page?.name,
+      'todaysWater': [
+        for (final w in day.water) {'container': w.container, 'ml': w.ml},
+      ],
+      'todaysWeightKg': ?_player.weighIns
+          .where((w) => w.date == date)
+          .firstOrNull
+          ?.weightKg,
+      'containers': [for (final c in containers) c.toJson()],
+      'possible': [
+        for (final k in _openOffers(date))
+          {'kind': k.name, 'left': ?offersLeft(k, _today, _days, _player)},
       ],
       'chat': {
         'message': msg.text,
@@ -2603,6 +2638,19 @@ class GameController extends AsyncNotifier<GameView> {
                   for (final c in m.changes)
                     '${c.kind.name}: ${(c.after ?? c.before)!.text}'
                         '${c.undone ? ' (undone)' : ''}',
+                ],
+              if (m.entries.isNotEmpty)
+                'logged': [
+                  for (final e in m.entries)
+                    '${switch (e.drink) {
+                          final d? => 'drink: ${d.container}, ${d.ml} ml',
+                          null => 'weight: ${e.weightKg} kg',
+                        }}'
+                        '${e.undone ? ' (undone)' : ''}',
+                ],
+              if (m.offers.isNotEmpty)
+                'offered': [
+                  for (final o in m.offers) '${o.kind.name}: ${o.state.name}',
                 ],
               if (m.options.isNotEmpty)
                 'suggested': [for (final o in m.options) o.text],

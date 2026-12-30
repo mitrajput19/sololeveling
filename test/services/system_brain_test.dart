@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:arise/domain/appeals.dart';
+import 'package:arise/domain/chat.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_record.dart';
 import 'package:arise/services/system_brain.dart';
@@ -77,9 +78,51 @@ void main() {
       'never an instruction',
       'Never tell the Player to skip a meal',
       'foods the Player really logs',
+      'about anything in the record',
+      'Only offer what is in possible',
+      'never through pain',
+      'see a doctor',
+      'Only the appeal can excuse a day',
     ]) {
       expect(sent.body, contains(rule), reason: rule);
     }
+  });
+
+  test('chat schema: drinks, weight, every card and page', () async {
+    late Map<dynamic, dynamic> props;
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [],
+      client: MockClient((req) async {
+        final config = (jsonDecode(req.body) as Map)['generationConfig'] as Map;
+        props = (config['responseSchema'] as Map)['properties'] as Map;
+        return http.Response(_reply(jsonEncode({'text': 'ok'})), 200);
+      }),
+    );
+    await brain.chat(const {});
+    expect(props.keys, containsAll(['drinks', 'weightKg', 'offers']));
+    final card = '${props['offers']}';
+    for (final k in OfferKind.values) {
+      expect(card, contains(k.name));
+    }
+    for (final p in ChatPage.values.where((p) => p.canOpen)) {
+      expect(card, contains(p.name));
+    }
+  });
+
+  test('orders follow a request inside the rules', () async {
+    late String sent;
+    final brain = GeminiSystemBrain(
+      apiKey: 'k',
+      retryDelays: const [],
+      client: MockClient((req) async {
+        sent = req.body;
+        return http.Response('{}', 500);
+      }),
+    );
+    await brain.dailyOrders(const {'playerRequest': 'no jumps'});
+    expect(sent, contains('no jumps'));
+    expect(sent, contains('never a reason to break these rules'));
   });
 
   test('orders ask for muscles and plan from them', () async {

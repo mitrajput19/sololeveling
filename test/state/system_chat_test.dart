@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:arise/core/clock.dart';
@@ -15,6 +16,7 @@ import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/domain/system_record.dart';
 import 'package:arise/domain/wellness.dart';
+import 'package:arise/services/auth_service.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
@@ -170,6 +172,7 @@ void main() {
         repositoryProvider.overrideWithValue(repo),
         libraryProvider.overrideWith((ref) async => lib),
         systemBrainProvider.overrideWithValue(brain),
+        accountLabelProvider.overrideWithValue('hunter@example.com'),
       ],
     );
     addTearDown(c.dispose);
@@ -571,6 +574,62 @@ void main() {
       clock.time = DateTime(2026, 12, 29, 7);
       await expectLater(ctl().takeOffer(m.id, 0), throwsStateError);
       expect((await view()).today.rerolls, 0);
+    });
+  });
+
+  group('what it is told', () {
+    List<String> kinds(Map<String, dynamic> ctx) => [
+      for (final p in ctx['possible'] as List) (p as Map)['kind'] as String,
+    ];
+
+    test('page, drinks, weight, containers and what is possible', () async {
+      clock.time = DateTime(2026, 12, 28, 18);
+      await start();
+      await ctl().addWeighIn(70.4);
+      await say('bottle', drinks([750]), page: ChatPage.water);
+      await say('x', offer(OfferKind.newOrders), page: ChatPage.body);
+      await ctl().dismissOffer((await view()).today.chat.last.id, 0);
+      await ctl().sendChat('why?', page: ChatPage.body);
+      await settle();
+      final ctx = brain.contexts.last;
+      expect(ctx['page'], 'body');
+      expect(ctx['todaysWater'], [
+        {'container': 'Office bottle', 'ml': 750},
+      ]);
+      expect(ctx['todaysWeightKg'], 70.4);
+      expect(ctx['containers'], [
+        for (final w in defaultWaterContainers) w.toJson(),
+      ]);
+      expect(ctx['possible'], [
+        {'kind': 'newOrders', 'left': 2},
+        {'kind': 'shorter', 'left': 2},
+        {'kind': 'heavyTomorrow', 'left': 2},
+        {'kind': 'target'},
+        {'kind': 'openPage'},
+      ]);
+      final history = '${(ctx['chat'] as Map)['history']}';
+      expect(history, contains('drink: Office bottle, 750 ml'));
+      expect(history, contains('newOrders: dismissed'));
+      await answer(const ChatReply(text: 'ok'));
+
+      clock.time = DateTime(2026, 12, 28, 21);
+      await ctl().sendChat('and now?');
+      await settle();
+      expect(kinds(brain.contexts.last), isNot(contains('newOrders')));
+      expect(brain.contexts.last, isNot(contains('page')));
+      await answer(null);
+
+      clock.time = DateTime(2026, 12, 29, 7);
+      await ctl().refresh();
+      await settle();
+      expect(kinds(brain.contexts.last), isEmpty);
+    });
+
+    test('never the account', () async {
+      await start();
+      await ctl().sendChat('hi');
+      await settle();
+      expect(jsonEncode(brain.contexts.last), isNot(contains('hunter@')));
     });
   });
 }
