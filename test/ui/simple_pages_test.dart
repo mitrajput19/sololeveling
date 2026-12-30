@@ -6,7 +6,6 @@ import 'package:arise/domain/system_record.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/ui/screens/appeal_screen.dart';
 import 'package:arise/ui/screens/body_screen.dart';
-import 'package:arise/ui/screens/water_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,16 +28,6 @@ void main() {
   late ExerciseLibrary lib;
   setUpAll(() => lib = loadLibrary());
   setUp(() => SharedPreferences.setMockInitialValues({}));
-
-  testWidgets('water adds and undoes', (tester) async {
-    await pumpPage(tester, const WaterScreen(), lib: lib);
-    final empty = find.textContaining('0.0 / ');
-    expect(empty, findsOneWidget);
-    await tapOn(tester, find.text('+ Home glass'));
-    expect(find.textContaining('0.3 / '), findsOneWidget);
-    await tapOn(tester, find.text(SystemCopy.undo));
-    expect(empty, findsOneWidget);
-  });
 
   testWidgets('body: the check is always offered; the goal card follows it', (
     tester,

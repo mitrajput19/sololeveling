@@ -8,6 +8,7 @@ import 'package:arise/domain/exercise_library.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/wellness.dart';
+import 'package:arise/services/auth_service.dart';
 import 'package:arise/services/health_service.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/providers.dart';
@@ -93,6 +94,7 @@ Future<MemoryRepository> pumpPage(
       overrides: [
         clockProvider.overrideWithValue(FixedClock(pageNow)),
         repositoryProvider.overrideWithValue(repo),
+        accountLabelProvider.overrideWithValue(null),
         libraryProvider.overrideWith((ref) async => lib),
         systemBrainProvider.overrideWithValue(brain),
         healthSourceProvider.overrideWithValue(

@@ -14,7 +14,7 @@ import 'package:arise/ui/screens/food/food_screen.dart';
 import 'package:arise/ui/screens/home_screen.dart';
 import 'package:arise/ui/screens/steps_screen.dart';
 import 'package:arise/ui/screens/training/training_screen.dart';
-import 'package:arise/ui/screens/water_screen.dart';
+import 'package:arise/ui/screens/water/water_screen.dart';
 import 'package:flutter/material.dart' hide Focus;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

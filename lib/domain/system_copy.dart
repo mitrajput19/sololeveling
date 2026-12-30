@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/muscles.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/training_history.dart';
+import 'package:arise/domain/wellness.dart';
 import 'package:arise/domain/assessment.dart';
 
 /// A System message: bracketed title plus cold body.
@@ -489,8 +492,33 @@ class SystemCopy {
   static const bodyCheckInvalid =
       '[SYSTEM] Waist must be 40-200 cm and weight 30-300 kg.';
   static String daysToGoal(int d) => '$d days to the goal';
-  static String waterLeft(String a, int na, String b, int nb) =>
-      '$na × $a or $nb × $b left';
+  static const waterOnPace = 'On pace.';
+  static String waterBehind(int ml) =>
+      '${_n(math.max(50, (ml / 50).round() * 50))} ml behind';
+  static String waterCatchUp(int ml, WaterContainer c) =>
+      '${waterBehind(ml)} pace. One ${c.name} or so.';
+  static String waterSpoken(int ml, int target, int? behind) => [
+    waterOf(ml, target),
+    if (behind == 0)
+      'on pace'
+    else if (behind != null)
+      '${waterBehind(behind)} pace',
+  ].join(', ');
+  static const waterPaceMark =
+      'The gold mark is where an even day would be now.';
+  static const waterNoDrinks = 'Nothing logged today.';
+  static const waterNoHistory = 'Nothing logged in these days.';
+  static const waterNotLogged = 'not logged';
+  static String waterRemove(String container, String time) =>
+      'Remove $container at $time';
+  static String waterAverage(int ml, int onTarget, int logged) =>
+      'Average ${_n(ml)} ml. On target $onTarget of $logged '
+      '${logged == 1 ? 'day' : 'days'}.';
+  static const editContainers = 'Edit containers';
+  static const settingsPage = 'Settings';
+  static String clock(DateTime d) =>
+      '${d.hour.toString().padLeft(2, '0')}:'
+      '${d.minute.toString().padLeft(2, '0')}';
   static const waterDone = 'Target reached.';
   static const waterRemindersToggle = 'Water reminders';
   static const waterRemindersBody =

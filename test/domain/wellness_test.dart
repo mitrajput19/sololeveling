@@ -16,12 +16,6 @@ void main() {
     test('protein target', () {
       expect(proteinTargetG(85), 136);
     });
-
-    test('containers left', () {
-      expect(containersLeft(3000, 1800, 750), 2);
-      expect(containersLeft(3000, 1800, 300), 4);
-      expect(containersLeft(3000, 3200, 300), 0);
-    });
   });
 
   group('bodyCheckDue', () {

@@ -1,5 +1,4 @@
 import 'package:arise/core/local_date.dart';
-import 'package:arise/domain/models.dart' show isClearedOutcome;
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/state/game_controller.dart';
@@ -75,91 +74,6 @@ class BodyCheckCard extends ConsumerWidget {
       return;
     }
     await runAction(context, () => ctl.addBodyCheck(w, k));
-  }
-}
-
-class WaterCard extends ConsumerWidget {
-  const WaterCard({super.key, required this.view});
-  final GameView view;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = Theme.of(context).textTheme;
-    final ctl = ref.read(gameControllerProvider.notifier);
-    final containers =
-        ref.watch(waterContainersProvider).value ?? defaultWaterContainers;
-    final logged = waterTotalMl(view.today.water);
-    final target = waterTargetMl(
-      weightKg: latestWeightKg(view.player.bodyChecks),
-      questCleared: isClearedOutcome(view.today.outcome),
-    );
-    final a = containers[0];
-    final b = containers[1];
-    return SystemPanel(
-      title: SystemCopy.waterTitle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Expanded(
-                child: Text(
-                  SystemCopy.waterOf(logged, target),
-                  style: t.headlineSmall,
-                ),
-              ),
-              TextButton(
-                onPressed: view.today.water.isEmpty
-                    ? null
-                    : () => runAction(context, ctl.undoWater),
-                child: const Text(SystemCopy.undo),
-              ),
-            ],
-          ),
-          Text(
-            logged >= target
-                ? SystemCopy.waterDone
-                : SystemCopy.waterLeft(
-                    a.name,
-                    containersLeft(target, logged, a.ml),
-                    b.name,
-                    containersLeft(target, logged, b.ml),
-                  ),
-            style: t.bodyMedium?.copyWith(color: AriseColors.textSecondary),
-          ),
-          const SizedBox(height: AriseSpace.md),
-          Row(
-            children: [
-              for (final c in containers) ...[
-                Expanded(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 64),
-                    child: FilledButton.tonal(
-                      onPressed: () =>
-                          runAction(context, () => ctl.addWater(c)),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '+ ${c.name}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text('${c.ml} ml', style: t.labelMedium),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                if (c != containers.last) const SizedBox(width: AriseSpace.md),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
   }
 }
 

@@ -16,7 +16,7 @@ import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/food/food_screen.dart';
 import 'package:arise/ui/screens/steps_screen.dart';
 import 'package:arise/ui/screens/training/training_screen.dart';
-import 'package:arise/ui/screens/water_screen.dart';
+import 'package:arise/ui/screens/water/water_screen.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/feature_page.dart';
 import 'package:flutter/material.dart';

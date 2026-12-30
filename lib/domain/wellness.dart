@@ -214,12 +214,9 @@ int waterTargetMl({required double? weightKg, required bool questCleared}) {
 /// 1.6 g of protein per kg of bodyweight.
 int proteinTargetG(double weightKg) => (weightKg * 1.6).round();
 
-/// Whole containers still needed to reach [targetMl] (0 when done).
-int containersLeft(int targetMl, int loggedMl, int containerMl) {
-  final left = targetMl - loggedMl;
-  if (left <= 0 || containerMl <= 0) return 0;
-  return (left / containerMl).ceil();
-}
+/// The container closest to [ml].
+WaterContainer nearestContainer(List<WaterContainer> all, int ml) =>
+    all.reduce((a, b) => (b.ml - ml).abs() < (a.ml - ml).abs() ? b : a);
 
 /// Reminder times (hours) for the water nudges.
 const waterReminderHours = [10, 13, 16, 19];

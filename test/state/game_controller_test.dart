@@ -1046,21 +1046,9 @@ void main() {
       expect(waterTotalMl(v.today.water), 3750);
       expect(v.player.stats, before.stats);
       expect(v.player.totalXp, before.totalXp + wellnessXp);
-      await ctl(c).undoWater();
+      await ctl(c).removeWater(v.today.water.last);
       await ctl(c).addWater(bottle);
       expect((await view(c)).player.stats, before.stats);
-    });
-
-    test('undo removes the last entry', () async {
-      final c = make(assessedRepo(), FixedClock(day1));
-      await view(c);
-      await ctl(c).undoWater(); // nothing to undo
-      await ctl(c).addWater(glass);
-      await ctl(c).addWater(bottle);
-      await ctl(c).undoWater();
-      final w = (await view(c)).today.water;
-      expect(w.single.container, 'Home glass');
-      expect(w.single.ml, 300);
     });
 
     test('water at 23:59 stays on the game day at 00:01', () async {

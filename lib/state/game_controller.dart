@@ -1834,19 +1834,6 @@ class GameController extends AsyncNotifier<GameView> {
     await _rescheduleWater();
   });
 
-  /// Removes the last water entry of today (a reward already paid stays).
-  Future<void> undoWater() => _serial(() => _undoWater());
-
-  Future<void> _undoWater() async {
-    await _sync();
-    if (_today.water.isEmpty) return;
-    await _saveToday(
-      _today.copyWith(water: _today.water.sublist(0, _today.water.length - 1)),
-    );
-    await _rescheduleWater();
-    _emit();
-  }
-
   // ---------------------------------------------------------------- fuel
 
   /// How many past days keep retrying meals that are not counted yet.
