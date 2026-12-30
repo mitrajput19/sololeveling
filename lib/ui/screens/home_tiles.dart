@@ -11,7 +11,7 @@ import 'package:arise/state/health_range.dart';
 import 'package:arise/state/older_days.dart';
 import 'package:arise/state/providers.dart';
 import 'package:arise/state/settings.dart';
-import 'package:arise/ui/screens/body_screen.dart';
+import 'package:arise/ui/screens/body/body_screen.dart';
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/food/food_screen.dart';
 import 'package:arise/ui/screens/steps_screen.dart';

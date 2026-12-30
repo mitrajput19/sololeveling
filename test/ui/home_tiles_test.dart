@@ -9,7 +9,7 @@ import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/services/health_service.dart';
 import 'package:arise/ui/screens/appeal_screen.dart';
-import 'package:arise/ui/screens/body_screen.dart';
+import 'package:arise/ui/screens/body/body_screen.dart';
 import 'package:arise/ui/screens/food/food_screen.dart';
 import 'package:arise/ui/screens/home_screen.dart';
 import 'package:arise/ui/screens/steps_screen.dart';

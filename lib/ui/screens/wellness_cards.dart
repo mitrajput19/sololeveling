@@ -1,4 +1,3 @@
-import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/state/game_controller.dart';
@@ -9,73 +8,6 @@ import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-class BodyCheckCard extends ConsumerWidget {
-  const BodyCheckCard({
-    super.key,
-    required this.today,
-    required this.due,
-    this.healthWeightKg,
-  });
-  final LocalDate today;
-
-  /// A week has passed since the last check.
-  final bool due;
-
-  /// Today's Apple Health body mass, pre-filled in the form.
-  final double? healthWeightKg;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = Theme.of(context).textTheme;
-    final left = today.daysUntil(fatLossGoalDate);
-    return SystemPanel(
-      title: SystemCopy.bodyCheckTitle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            due ? SystemCopy.bodyCheckBody : SystemCopy.bodyCheckNotDue,
-            style: t.bodyMedium,
-          ),
-          const SizedBox(height: AriseSpace.xs),
-          Text(
-            SystemCopy.daysToGoal(left),
-            style: t.labelLarge?.copyWith(color: AriseColors.textSecondary),
-          ),
-          const SizedBox(height: AriseSpace.md),
-          FilledButton(
-            onPressed: () => _ask(context, ref),
-            child: const Text(SystemCopy.bodyCheckButton),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _ask(BuildContext context, WidgetRef ref) async {
-    final ctl = ref.read(gameControllerProvider.notifier);
-    final res = await showDialog<(String, String)>(
-      context: context,
-      builder: (_) => _BodyCheckDialog(initialWeightKg: healthWeightKg),
-    );
-    if (res == null || !context.mounted) return;
-    final w = double.tryParse(res.$1.replaceAll(',', '.'));
-    final k = double.tryParse(res.$2.replaceAll(',', '.'));
-    if (w == null ||
-        k == null ||
-        w < minWaistCm ||
-        w > maxWaistCm ||
-        k < minWeightKg ||
-        k > maxWeightKg) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(content: Text(SystemCopy.bodyCheckInvalid)),
-      );
-      return;
-    }
-    await runAction(context, () => ctl.addBodyCheck(w, k));
-  }
-}
 
 class DietCard extends ConsumerWidget {
   const DietCard({super.key, required this.view});
@@ -123,67 +55,6 @@ class DietCard extends ConsumerWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Owns its text controllers so they are disposed with the dialog route.
-class _BodyCheckDialog extends StatefulWidget {
-  const _BodyCheckDialog({this.initialWeightKg});
-  final double? initialWeightKg;
-
-  @override
-  State<_BodyCheckDialog> createState() => _BodyCheckDialogState();
-}
-
-class _BodyCheckDialogState extends State<_BodyCheckDialog> {
-  final _waist = TextEditingController();
-  late final _weight = TextEditingController(
-    text: widget.initialWeightKg?.toStringAsFixed(1) ?? '',
-  );
-
-  @override
-  void dispose() {
-    _waist.dispose();
-    _weight.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const numeric = TextInputType.numberWithOptions(decimal: true);
-    return AlertDialog(
-      title: const Text(SystemCopy.bodyCheckTitle),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            key: const Key('waistField'),
-            controller: _waist,
-            keyboardType: numeric,
-            decoration: const InputDecoration(labelText: SystemCopy.waistField),
-          ),
-          const SizedBox(height: AriseSpace.md),
-          TextField(
-            key: const Key('weightField'),
-            controller: _weight,
-            keyboardType: numeric,
-            decoration: const InputDecoration(
-              labelText: SystemCopy.weightField,
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text(SystemCopy.cancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, (_waist.text, _weight.text)),
-          child: const Text(SystemCopy.save),
-        ),
-      ],
     );
   }
 }

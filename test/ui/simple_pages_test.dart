@@ -5,7 +5,6 @@ import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/system_record.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/ui/screens/appeal_screen.dart';
-import 'package:arise/ui/screens/body_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,26 +27,6 @@ void main() {
   late ExerciseLibrary lib;
   setUpAll(() => lib = loadLibrary());
   setUp(() => SharedPreferences.setMockInitialValues({}));
-
-  testWidgets('body: the check is always offered; the goal card follows it', (
-    tester,
-  ) async {
-    await pumpPage(tester, const BodyScreen(), lib: lib);
-    expect(find.text(SystemCopy.bodyCheckTitle), findsOneWidget);
-    await tapOn(tester, find.text(SystemCopy.bodyCheckButton));
-    await tester.enterText(find.byKey(const Key('waistField')), '92');
-    await tester.enterText(find.byKey(const Key('weightField')), '69.4');
-    await tapOn(tester, find.text(SystemCopy.save));
-    expect(find.text(SystemCopy.bodyCheckTitle), findsOneWidget);
-    expect(find.text(SystemCopy.goalTitle), findsOneWidget);
-    expect(find.textContaining('69.4 kg'), findsOneWidget);
-  });
-
-  testWidgets('body: says the check is due only when it is', (tester) async {
-    await pumpPage(tester, const BodyScreen(), lib: lib);
-    expect(find.textContaining('due'), findsNothing);
-    expect(find.text(SystemCopy.bodyCheckNotDue), findsOneWidget);
-  });
 
   testWidgets('appeal: a reply, then one follow-up', (tester) async {
     await pumpPage(

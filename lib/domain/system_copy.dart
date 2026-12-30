@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/models.dart';
+import 'package:arise/domain/body_trend.dart';
 import 'package:arise/domain/muscles.dart';
 import 'package:arise/domain/records.dart';
 import 'package:arise/domain/training_history.dart';
@@ -482,16 +483,98 @@ class SystemCopy {
   static String proteinTarget(int g) => 'Protein target: $g g';
   static const proteinUnknown = 'Log a body check to set your protein target.';
   static const bodyCheckTitle = '[BODY CHECK]';
-  static const bodyCheckNotDue =
-      'Once a week is enough. Waist at the navel, then weight.';
   static const bodyCheckBody =
       'Weekly measurement due. Waist at the navel, then weight.';
   static const bodyCheckButton = 'Record';
-  static const waistField = 'Waist (cm)';
+  static const waistField = 'Waist at the navel (cm)';
   static const weightField = 'Weight (kg)';
   static const bodyCheckInvalid =
       '[SYSTEM] Waist must be 40-200 cm and weight 30-300 kg.';
-  static String daysToGoal(int d) => '$d days to the goal';
+  static const weightPanel = '[WEIGHT]';
+  static const waistPanel = '[WAIST]';
+  static const forecastPanel = '[1 FEB 2027]';
+  static const entriesPanel = '[ENTRIES]';
+  static const weighIn = 'Weigh in';
+  static const last90 = '90 days';
+  static const allDays = 'All';
+  static const yes = 'Yes';
+  static const no = 'No';
+  static const skip = 'Skip';
+  static const bellyQuestion = 'Is belly fat still visible?';
+  static const weightLimits = 'Weight must be 30-300 kg.';
+  static const average7 = 'Average of the last 7 days';
+  static const weightFromCheck = "Today's weight comes from your body check.";
+  static const weightChartNote = 'Dots are days, the line is the average.';
+  static const fewWeights = 'Fewer than two weights in these days.';
+  static const bodyFirst = 'No weight yet.';
+  static const bodyFirstBody =
+      'Weigh in on any day you like. Four weights over two weeks show a trend.';
+  static const waistFirst = 'Your weekly body check adds your waist.';
+  static const ifContinues = 'If this continues.';
+  static const forecastNeeds = 'A forecast appears once there is a trend.';
+  static const noForecastHolding =
+      'Your weight is holding, so there is nothing to forecast.';
+  static const noForecastUp =
+      'Your weight is going up, so there is no forecast.';
+  static const tooFast =
+      'This is faster than needed. Eat up to your calorie target.';
+  static const fromCheck = 'Body check';
+  static const fromWeighIn = 'Weigh-in';
+  static const fromHealth = 'Apple Health. Change it in the Health app.';
+  static const noEntries = 'Nothing entered yet.';
+  static const removeEntryTitle = 'Remove this entry?';
+  static const removeEntry = 'Remove';
+  static String removeNamed(String entry) => 'Remove $entry';
+  static String centimetres(double cm) => '${cm.toStringAsFixed(1)} cm';
+  static String _kiloChange(double a, double b) =>
+      '${a.toStringAsFixed(1)} → ${kilos(b)}';
+  static String waistChange(double a, double b) =>
+      '${a.toStringAsFixed(1)} → ${centimetres(b)}';
+  static String _more(int n, String one, String many) =>
+      '$n more ${n == 1 ? one : many} for a trend.';
+  static String _weekly(double v, String unit) => v.abs() < holdingPerWeek
+      ? 'Holding.'
+      : '${v < 0 ? 'Down' : 'Up'} ${v.abs().toStringAsFixed(1)} $unit a week.';
+  static String bodyLine(BodyTrend t) {
+    final v = t.weeklyKg;
+    if (v != null) return _weekly(v, 'kg');
+    if (t.weightsMissing == 4) return bodyFirst;
+    return t.weightsMissing > 0
+        ? _more(t.weightsMissing, 'weigh-in', 'weigh-ins')
+        : _more(t.daysMissing, 'day', 'days');
+  }
+
+  static String waistLine(BodyTrend t) {
+    final v = t.weeklyWaistCm;
+    return v != null
+        ? _weekly(v, 'cm')
+        : _more(t.checksMissing, 'body check', 'body checks');
+  }
+
+  static String weightSpoken(int days, double a, double b) =>
+      'Weight on $days days, from ${a.toStringAsFixed(1)} to ${kilos(b)}';
+  static String waistSpoken(int checks, double a, double b) =>
+      'Waist at $checks checks, from ${a.toStringAsFixed(1)} to '
+      '${centimetres(b)}';
+  static String chartRange(double hi, double lo) =>
+      'Highest ${hi.toStringAsFixed(1)}, lowest ${lo.toStringAsFixed(1)}';
+  static String daysLeft(int d) => d == 1 ? '1 day left' : '$d days left';
+
+  /// Null when there is nothing to say.
+  static String? forecast(double? kg, double? cm) => kg == null && cm == null
+      ? null
+      : [
+          if (kg != null) '~${kilos(kg)}',
+          if (cm != null) '~${cm.round()} cm',
+        ].join(', ');
+  static String goalResult(BodyCheck a, BodyCheck b) =>
+      '${_kiloChange(a.weightKg, b.weightKg)}, '
+      '${waistChange(a.waistCm, b.waistCm)}';
+  static String nextCheck(LocalDate d, LocalDate today) =>
+      'Next check on ${datedDay(d, today)}.';
+  static String weightEntry(String day, double kg) => '$day: ${kilos(kg)}';
+  static String checkEntry(String day, BodyCheck c) =>
+      '${weightEntry(day, c.weightKg)}, waist ${centimetres(c.waistCm)}';
   static const waterOnPace = 'On pace.';
   static String waterBehind(int ml) =>
       '${_n(math.max(50, (ml / 50).round() * 50))} ml behind';
