@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/chat.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/body_trend.dart';
 import 'package:arise/domain/muscles.dart';
@@ -444,6 +445,68 @@ class SystemCopy {
   static const chatWeightOnCheckDay =
       'You already did the body check that day, so I kept its weight.';
   static const chatOfferClosed = 'That change is not possible right now.';
+  static const chatPage = 'The System';
+  static const chatIntroAll =
+      'Ask about your training, food, water, weight or steps. Tell me what you '
+      'ate, drank or weigh and I log it.';
+  static const chatHintAll = 'Write to the System';
+  static const chatEarlier = 'Earlier days';
+  static String chatDrinkLine(String container, int ml) =>
+      '$container, ${_n(ml)} ml';
+  static String pageName(ChatPage p) => switch (p) {
+    ChatPage.home => navHome,
+    ChatPage.stats => navStats,
+    ChatPage.progress => navProgress,
+    ChatPage.training => trainingPage,
+    ChatPage.food => foodPage,
+    ChatPage.water => waterPage,
+    ChatPage.body => bodyPage,
+    ChatPage.steps => stepsPage,
+    ChatPage.appeal => appealPage,
+  };
+  static List<String> chatStarters(ChatPage p) => switch (p) {
+    ChatPage.food => const [chatSuggest],
+    ChatPage.training => const [
+      'Which muscle is behind?',
+      'What should I train tomorrow?',
+    ],
+    ChatPage.body => const [
+      'Am I losing fat fast enough?',
+      'Why did my weight go up?',
+    ],
+    ChatPage.water => const ['Am I drinking enough?', 'How was my water week?'],
+    ChatPage.steps => const [
+      'How much do my steps burn?',
+      'How many steps should I walk?',
+    ],
+    _ => const ['How is my week going?', 'What should I do today?'],
+  };
+  static String offerTitle(OfferKind k) => switch (k) {
+    OfferKind.newOrders => 'New orders for today',
+    OfferKind.shorter => 'Shorter version today',
+    OfferKind.heavyTomorrow => 'Tomorrow is a heavy day',
+    OfferKind.target => 'New calorie target',
+    OfferKind.openPage => '',
+  };
+  static String offerTake(OfferKind k) => switch (k) {
+    OfferKind.newOrders => 'Get new orders',
+    OfferKind.shorter => 'Make it shorter',
+    OfferKind.heavyTomorrow => 'Plan it short',
+    OfferKind.target => targetAccept,
+    OfferKind.openPage => 'Open',
+  };
+  static String offerOpen(ChatPage p) =>
+      p == ChatPage.appeal ? 'Open the appeal' : 'Open ${pageName(p)}';
+  static String? offerCost(OfferKind k, int? left) => switch (k) {
+    OfferKind.newOrders => '$left of 2 left today.',
+    OfferKind.shorter => 'Half XP. $left of 2 left this week.',
+    OfferKind.heavyTomorrow => '$left of 2 left this week.',
+    _ => null,
+  };
+  static String offerKcal(int kcal) => '${_n(kcal)} kcal';
+  static const offerNotNow = 'Not now';
+  static const offerTaken = 'Done';
+  static const offerClosed = 'No longer open';
   static const chatPartly =
       'Not everything could be changed. Check the list below.';
   static const fuelSwapsLabel = 'Lighter or higher-protein options';

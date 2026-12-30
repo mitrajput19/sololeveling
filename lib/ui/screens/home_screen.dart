@@ -337,7 +337,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 const SizedBox(height: AriseSpace.sm),
                 OutlinedButton(
                   key: const ValueKey('reroll'),
-                  onPressed: asking ? null : () => _askAgain(context, ctl),
+                  onPressed: asking
+                      ? null
+                      : () => askNewOrders(context, ref, ctl.rerollQuest),
                   child: Text(
                     '${SystemCopy.rerollButton} '
                     '(${GameController.maxRerolls - today.rerolls} left)',
@@ -382,20 +384,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
 
     return cards;
-  }
-
-  Future<void> _askAgain(BuildContext context, GameController ctl) async {
-    await ref.read(questGuardProvider.notifier).run(asking: true, () async {
-      var fresh = false;
-      final ok = await runAction(context, () async {
-        fresh = await ctl.rerollQuest();
-      });
-      if (ok && !fresh && context.mounted) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(const SnackBar(content: Text(SystemCopy.rerollSilent)));
-      }
-    });
   }
 
   List<Widget> _tiredButton(

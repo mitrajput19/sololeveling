@@ -4,6 +4,7 @@ import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
+import 'package:arise/ui/screens/chat/chat_cards.dart';
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:flutter/material.dart';
@@ -14,71 +15,136 @@ const _gap = SizedBox(height: AriseSpace.sm);
 /// Below this height (keyboard open) only messages and the text box fit.
 const _roomForQuick = 360.0;
 
-/// Talking to the System about food: log, correct, ask.
-class FoodChat extends ConsumerWidget {
-  const FoodChat({super.key, required this.view, required this.draft});
+/// The conversation with the System: ask, report, take up its offers. The
+/// same on its own page and on the Food page.
+class SystemChat extends ConsumerStatefulWidget {
+  const SystemChat({
+    super.key,
+    required this.view,
+    required this.draft,
+    required this.page,
+  });
   final GameView view;
 
-  /// Owned by the page, so switching to Details keeps unsent words.
+  /// Owned by the page, so switching tabs there keeps unsent words.
   final TextEditingController draft;
 
+  /// Where the Player is, for the starters and for the System.
+  final ChatPage page;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SystemChat> createState() => _SystemChatState();
+}
+
+/// One row: a message, or the date above an earlier day (no message).
+typedef _Row = ({ChatMessage? message, LocalDate? day, bool readOnly});
+
+class _SystemChatState extends ConsumerState<SystemChat> {
+  bool _earlier = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final view = widget.view;
+    final t = Theme.of(context).textTheme;
     final today = view.today.date;
-    final older = <String, LocalDate>{};
-    final messages = <ChatMessage>[];
+    final recent = <_Row>[];
     for (var i = mealRetryDays; i > 0; i--) {
       final d = today.addDays(-i);
       for (final m in _stillOpen(view.days[d], today)) {
-        messages.add(m);
-        older[m.id] = d;
+        recent.add((message: m, day: d, readOnly: false));
       }
     }
-    messages.addAll(view.today.chat);
-    final newest = messages.lastOrNull;
+    for (final m in view.today.chat) {
+      recent.add((message: m, day: null, readOnly: false));
+    }
+    final shown = {for (final r in recent) r.message!.id};
+    final earlier = <_Row>[
+      for (final d in view.days.keys.toList()..sort((a, b) => a.compareTo(b)))
+        if (d.compareTo(today) < 0)
+          if ([
+                for (final m in view.days[d]!.chat)
+                  if (!shown.contains(m.id)) m,
+              ]
+              case final old when old.isNotEmpty) ...[
+            (message: null, day: d, readOnly: true),
+            for (final m in old) (message: m, day: null, readOnly: true),
+          ],
+    ];
+    final rows = [if (_earlier) ...earlier, ...recent];
+    final newest = recent.lastOrNull?.message;
+    final more = earlier.isNotEmpty && !_earlier;
+    final earlierButton = Center(
+      child: TextButton(
+        onPressed: () => setState(() => _earlier = true),
+        child: const Text(SystemCopy.chatEarlier),
+      ),
+    );
+
+    Widget row(_Row r) {
+      final m = r.message;
+      if (m == null) {
+        return Text(
+          SystemCopy.shortDate(r.day!),
+          textAlign: TextAlign.center,
+          style: t.bodyMedium?.copyWith(color: AriseColors.textSecondary),
+        );
+      }
+      return m.fromPlayer
+          ? _PlayerMessage(
+              message: m,
+              view: view,
+              day: r.day,
+              readOnly: r.readOnly,
+            )
+          : Semantics(
+              container: true,
+              liveRegion: m.id == newest?.id,
+              child: _SystemReply(
+                message: m,
+                view: view,
+                // Cards and undo belong to the day they were made for.
+                readOnly: r.readOnly || r.day != null,
+              ),
+            );
+    }
+
     return LayoutBuilder(
       builder: (context, box) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: messages.isEmpty
+            child: rows.isEmpty
                 ? ListView(
                     padding: const EdgeInsets.all(AriseSpace.lg),
                     children: [
+                      if (more) earlierButton,
                       Text(
-                        SystemCopy.chatIntro,
-                        style: Theme.of(context).textTheme.bodyLarge,
+                        widget.page == ChatPage.food
+                            ? SystemCopy.chatIntro
+                            : SystemCopy.chatIntroAll,
+                        style: t.bodyLarge,
                       ),
                     ],
                   )
                 : ListView.builder(
                     reverse: true,
                     padding: const EdgeInsets.all(AriseSpace.lg),
-                    itemCount: messages.length,
+                    itemCount: rows.length + (more ? 1 : 0),
                     itemBuilder: (context, i) {
-                      final m = messages[messages.length - 1 - i];
+                      if (i == rows.length) return earlierButton;
+                      final r = rows[rows.length - 1 - i];
                       return Padding(
-                        key: ValueKey(m.id),
+                        key: ValueKey(r.message?.id ?? r.day!.toKey()),
                         padding: const EdgeInsets.only(top: AriseSpace.md),
-                        child: m.fromPlayer
-                            ? _PlayerMessage(
-                                message: m,
-                                view: view,
-                                day: older[m.id],
-                              )
-                            : Semantics(
-                                container: true,
-                                liveRegion: m.id == newest!.id,
-                                child: _SystemReply(message: m, view: view),
-                              ),
+                        child: row(r),
                       );
                     },
                   ),
           ),
           if (box.maxHeight >=
               _roomForQuick * MediaQuery.textScalerOf(context).scale(1))
-            _Quick(view: view),
-          _Composer(draft: draft),
+            _Quick(view: view, page: widget.page),
+          _Composer(draft: widget.draft, page: widget.page),
         ],
       ),
     );
@@ -128,7 +194,13 @@ class _Bubble extends StatelessWidget {
 }
 
 class _PlayerMessage extends ConsumerWidget {
-  const _PlayerMessage({required this.message, required this.view, this.day});
+  const _PlayerMessage({
+    required this.message,
+    required this.view,
+    this.day,
+    this.readOnly = false,
+  });
+  final bool readOnly;
   final ChatMessage message;
   final GameView view;
 
@@ -153,7 +225,7 @@ class _PlayerMessage extends ConsumerWidget {
             textAlign: TextAlign.end,
             style: t.bodyMedium?.copyWith(color: AriseColors.textSecondary),
           ),
-        if (message.pending)
+        if (message.pending && !readOnly)
           Wrap(
             alignment: WrapAlignment.end,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -190,7 +262,12 @@ class _PlayerMessage extends ConsumerWidget {
 }
 
 class _SystemReply extends ConsumerWidget {
-  const _SystemReply({required this.message, required this.view});
+  const _SystemReply({
+    required this.message,
+    required this.view,
+    required this.readOnly,
+  });
+  final bool readOnly;
   final ChatMessage message;
   final GameView view;
 
@@ -209,28 +286,46 @@ class _SystemReply extends ConsumerWidget {
           ),
         for (final (i, c) in message.changes.indexed) ...[
           _gap,
-          _ChangeCard(
+          ChangeCard(
             change: c,
-            onUndo: canUndo(c, view.today.meals)
+            onUndo: !readOnly && canUndo(c, view.today.meals)
                 ? () => runAction(context, () => ctl.undoChat(message.id, i))
                 : null,
           ),
         ],
+        for (final (i, e) in message.entries.indexed) ...[
+          _gap,
+          EntryCard(
+            entry: e,
+            onUndo: !readOnly && GameController.canUndoEntry(e, view)
+                ? () => runAction(context, () => ctl.undoEntry(message.id, i))
+                : null,
+          ),
+        ],
+        for (final (i, o) in message.offers.indexed) ...[
+          _gap,
+          OfferCard(
+            messageId: message.id,
+            index: i,
+            offer: o,
+            view: view,
+            readOnly: readOnly,
+          ),
+        ],
         for (final o in message.options) ...[
           _gap,
-          _Card(
+          ChatCard(
             children: [
               Text(o.text, style: t.bodyLarge),
               Text(SystemCopy.optionNumbers(o.kcal, o.proteinG), style: muted),
               if (o.why.isNotEmpty) Text(o.why, style: muted),
-              _gap,
-              _AteButton(option: o, view: view),
+              if (!readOnly) ...[_gap, AteButton(option: o, view: view)],
             ],
           ),
         ],
         if (message.swaps.isNotEmpty) ...[
           _gap,
-          _Card(
+          ChatCard(
             children: [
               Text(SystemCopy.fuelSwapsLabel, style: muted),
               for (final s in message.swaps) ...[
@@ -246,105 +341,10 @@ class _SystemReply extends ConsumerWidget {
   }
 }
 
-/// Logs an option once; offered again when that meal is undone or deleted.
-class _AteButton extends ConsumerStatefulWidget {
-  const _AteButton({required this.option, required this.view});
-  final MealOption option;
-  final GameView view;
-
-  @override
-  ConsumerState<_AteButton> createState() => _AteButtonState();
-}
-
-class _AteButtonState extends ConsumerState<_AteButton> {
-  bool _saving = false;
-
-  bool _eaten(GameView v) => v.today.meals.any(
-    (m) => m.text == widget.option.text && m.estimate == widget.option.estimate,
-  );
-
-  Future<void> _log() async {
-    // Read now: a second tap can come before the button is redrawn.
-    final now = ref.read(gameControllerProvider).value ?? widget.view;
-    if (_saving || _eaten(now)) return;
-    setState(() => _saving = true);
-    final ctl = ref.read(gameControllerProvider.notifier);
-    await runAction(context, () => ctl.logOption(widget.option));
-    if (mounted) setState(() => _saving = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final eaten = _eaten(widget.view);
-    return OutlinedButton(
-      onPressed: eaten || _saving ? null : _log,
-      child: Text(eaten ? SystemCopy.chatAteDone : SystemCopy.chatAte),
-    );
-  }
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.children});
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      border: Border.all(color: AriseColors.accentGlow),
-      borderRadius: BorderRadius.circular(AriseRadius.sharp),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(AriseSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
-      ),
-    ),
-  );
-}
-
-class _ChangeCard extends StatelessWidget {
-  const _ChangeCard({required this.change, required this.onUndo});
-  final MealChange change;
-  final VoidCallback? onUndo;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final muted = t.bodyMedium?.copyWith(color: AriseColors.textSecondary);
-    final meal = (change.after ?? change.before)!;
-    final e = meal.estimate;
-    return _Card(
-      children: [
-        Text(
-          change.undone
-              ? SystemCopy.chatUndone
-              : switch (change.kind) {
-                  ChangeKind.log => SystemCopy.chatLogged,
-                  ChangeKind.correct => SystemCopy.chatCorrected,
-                  ChangeKind.delete => SystemCopy.chatDeleted,
-                },
-          style: t.labelLarge,
-        ),
-        Text(meal.text, style: t.bodyLarge),
-        if (e != null)
-          Text(SystemCopy.fuelMeal(e.low, e.high, e.proteinG), style: muted),
-        if (onUndo != null)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: onUndo,
-              child: const Text(SystemCopy.undo),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 /// One-tap questions and meals.
 class _Quick extends ConsumerWidget {
-  const _Quick({required this.view});
+  const _Quick({required this.view, required this.page});
+  final ChatPage page;
   final GameView view;
 
   @override
@@ -365,15 +365,14 @@ class _Quick extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: AriseSpace.lg),
       child: Row(
         children: [
-          button(
-            SystemCopy.chatSuggest,
-            () => ctl.sendChat(SystemCopy.chatSuggest),
-          ),
-          for (final m in recentMeals(view.days, view.today.date))
-            button(
-              SystemCopy.recentMeal(m.text, m.estimate!.kcal),
-              () => ctl.logAgain(m),
-            ),
+          for (final q in SystemCopy.chatStarters(page))
+            button(q, () => ctl.sendChat(q, page: page)),
+          if (page == ChatPage.food)
+            for (final m in recentMeals(view.days, view.today.date))
+              button(
+                SystemCopy.recentMeal(m.text, m.estimate!.kcal),
+                () => ctl.logAgain(m),
+              ),
         ],
       ),
     );
@@ -381,7 +380,8 @@ class _Quick extends ConsumerWidget {
 }
 
 class _Composer extends ConsumerStatefulWidget {
-  const _Composer({required this.draft});
+  const _Composer({required this.draft, required this.page});
+  final ChatPage page;
   final TextEditingController draft;
 
   @override
@@ -404,7 +404,10 @@ class _ComposerState extends ConsumerState<_Composer> {
       _error = null;
     });
     final ctl = ref.read(gameControllerProvider.notifier);
-    final saved = await runAction(context, () => ctl.sendChat(typed));
+    final saved = await runAction(
+      context,
+      () => ctl.sendChat(typed, page: widget.page),
+    );
     if (!mounted) return;
     // Words typed while it was being saved stay.
     if (saved && widget.draft.text == typed) widget.draft.clear();
@@ -434,7 +437,9 @@ class _ComposerState extends ConsumerState<_Composer> {
             },
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
-              hintText: SystemCopy.chatHint,
+              hintText: widget.page == ChatPage.food
+                  ? SystemCopy.chatHint
+                  : SystemCopy.chatHintAll,
               hintMaxLines: 1,
               errorText: _error,
               isDense: true,

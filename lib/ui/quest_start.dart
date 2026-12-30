@@ -82,6 +82,21 @@ class QuestGuard extends Notifier<bool> {
 
 final questGuardProvider = NotifierProvider<QuestGuard, bool>(QuestGuard.new);
 
+/// Runs [ask] for new orders; false from it means the System was silent.
+Future<void> askNewOrders(
+  BuildContext context,
+  WidgetRef ref,
+  Future<bool> Function() ask,
+) => ref.read(questGuardProvider.notifier).run(asking: true, () async {
+  var fresh = false;
+  final ok = await runAction(context, () async => fresh = await ask());
+  if (ok && !fresh && context.mounted) {
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(const SnackBar(content: Text(SystemCopy.rerollSilent)));
+  }
+});
+
 /// Starts or resumes [s] and opens the runner.
 Future<void> runQuest(BuildContext context, WidgetRef ref, QuestStart s) async {
   if (s.action == QuestAction.none) return;

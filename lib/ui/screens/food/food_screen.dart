@@ -1,10 +1,11 @@
 import 'package:arise/domain/calorie_target.dart';
+import 'package:arise/domain/chat.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/state/providers.dart';
-import 'package:arise/ui/screens/food/food_chat.dart';
+import 'package:arise/ui/screens/chat/system_chat.dart';
 import 'package:arise/ui/screens/food/food_details.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/feature_page.dart';
@@ -141,7 +142,7 @@ class _FoodScreenState extends ConsumerState<FoodScreen> {
                 ),
             ],
             Expanded(
-              child: FoodChat(view: v, draft: _draft),
+              child: SystemChat(view: v, draft: _draft, page: ChatPage.food),
             ),
           ],
         );
