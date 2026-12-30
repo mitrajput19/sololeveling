@@ -12,7 +12,8 @@ Future<void> connectHealth(BuildContext context, WidgetRef ref) async {
   if (ok) await ctl.refreshHealth();
   container
     ..invalidate(healthAccessProvider)
-    ..invalidate(healthRangeProvider);
+    ..invalidate(healthRangeProvider)
+    ..invalidate(healthWeightsProvider);
   if (!context.mounted) return;
   ScaffoldMessenger.maybeOf(context)?.showSnackBar(
     SnackBar(

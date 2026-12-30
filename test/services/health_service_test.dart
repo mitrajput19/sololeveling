@@ -89,4 +89,23 @@ void main() {
     expect(h.weightKg, 88.0);
     expect(h.toJson().keys, containsAll(['steps', 'distanceKm', 'weightKg']));
   });
+
+  test('the latest weight of each game day', () {
+    HealthDataPoint w(DateTime at, num kg) => _p(
+      HealthDataType.WEIGHT,
+      NumericHealthValue(numericValue: kg),
+      at,
+      at,
+      HealthDataUnit.KILOGRAM,
+    );
+    expect(
+      dailyWeights([
+        w(DateTime(2026, 12, 28, 20), 70.5),
+        w(DateTime(2026, 12, 28, 8), 70),
+        w(DateTime(2026, 12, 30, 0, 30), 71),
+        w(DateTime(2026, 12, 30, 8), 3),
+      ]),
+      {const LocalDate(2026, 12, 28): 70.5, const LocalDate(2026, 12, 29): 71},
+    );
+  });
 }

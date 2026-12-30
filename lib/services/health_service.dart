@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/wellness.dart' show maxWeightKg, minWeightKg;
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:health/health.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -59,6 +60,10 @@ abstract class HealthSource {
   /// Summary for [d], or null without access.
   Future<HealthDay?> day(LocalDate d);
 
+  /// The latest weight (kg) of each day from [from] to [to]; empty without
+  /// access or on a failed or slow read.
+  Future<Map<LocalDate, double>> weights(LocalDate from, LocalDate to);
+
   /// Total steps from [from] to [to] (merged across sources), or null
   /// without access or on a failed or slow read.
   Future<int?> stepsBetween(DateTime from, DateTime to);
@@ -75,6 +80,9 @@ class NoHealthSource implements HealthSource {
   Future<bool> requestAccess() async => false;
   @override
   Future<HealthDay?> day(LocalDate d) async => null;
+  @override
+  Future<Map<LocalDate, double>> weights(LocalDate from, LocalDate to) async =>
+      const {};
   @override
   Future<int?> stepsBetween(DateTime from, DateTime to) async => null;
 }
@@ -156,6 +164,31 @@ class AppleHealthSource implements HealthSource {
   }
 
   @override
+  Future<Map<LocalDate, double>> weights(LocalDate from, LocalDate to) async {
+    if (!Platform.isIOS) return const {};
+    try {
+      if (!await hasAccess()) return const {};
+      await _configure();
+      final points = await _health
+          .getHealthDataFromTypes(
+            types: [HealthDataType.WEIGHT],
+            startTime: from.toDateTime(),
+            endTime: to.addDays(2).toDateTime(),
+          )
+          .timeout(healthReadTimeout);
+      final all = dailyWeights(points);
+      return {
+        for (final e in all.entries)
+          if (e.key.compareTo(from) >= 0 && e.key.compareTo(to) <= 0)
+            e.key: e.value,
+      };
+    } catch (e) {
+      debugPrint('Health weights failed: $e');
+      return const {};
+    }
+  }
+
+  @override
   Future<int?> stepsBetween(DateTime from, DateTime to) async {
     if (!Platform.isIOS) return null;
     try {
@@ -208,6 +241,17 @@ class AppleHealthSource implements HealthSource {
       return null;
     }
   }
+}
+
+/// The latest possible weight of each game day. Public for tests.
+Map<LocalDate, double> dailyWeights(List<HealthDataPoint> points) {
+  final sorted = [...points]..sort((a, b) => a.dateTo.compareTo(b.dateTo));
+  return {
+    for (final p in sorted)
+      if (p.value case final NumericHealthValue v)
+        if (v.numericValue >= minWeightKg && v.numericValue <= maxWeightKg)
+          gameDay(p.dateTo): v.numericValue.toDouble(),
+  };
 }
 
 /// Folds raw HealthKit samples into one [HealthDay]. Public for tests.

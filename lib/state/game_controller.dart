@@ -665,6 +665,12 @@ class GameController extends AsyncNotifier<GameView> {
     days: _days,
     today: _today.date,
     health: _knownHealth(),
+    healthWeights: _healthWeights,
+    waterBehind: waterBehindMl(
+      loggedMl: waterTotalMl(_today.water),
+      targetMl: _waterTarget(_today),
+      at: _now(),
+    ),
     muscles: muscleWeek(
       {..._days, _today.date: _today},
       _today.date,
@@ -676,6 +682,9 @@ class GameController extends AsyncNotifier<GameView> {
   /// Past days already read from Health; they no longer change.
   final Map<LocalDate, HealthDay> _pastHealth = {};
 
+  /// Apple Health weights as last read.
+  Map<LocalDate, double> _healthWeights = const {};
+
   Map<LocalDate, HealthDay> _knownHealth() => {
     ..._pastHealth,
     if (_health != null && _healthDate == _today.date) _today.date: _health!,
@@ -685,9 +694,17 @@ class GameController extends AsyncNotifier<GameView> {
   /// call it before entering the action queue. Never throws.
   Future<void> _warmHealth() async {
     await future;
+    final date = _today.date;
+    final source = ref.read(healthSourceProvider);
+    final weights = source
+        .weights(date.addDays(1 - healthWeightDays), date)
+        .timeout(healthReadTimeout)
+        .then((w) => _healthWeights = w)
+        .catchError((Object e) {
+          debugPrint('Health weights failed: $e');
+          return _healthWeights;
+        });
     try {
-      final date = _today.date;
-      final source = ref.read(healthSourceProvider);
       final now = await source.day(date).timeout(healthReadTimeout);
       if (now == null) return;
       _health = now;
@@ -697,6 +714,8 @@ class GameController extends AsyncNotifier<GameView> {
       ]).timeout(healthReadTimeout);
     } catch (e) {
       debugPrint('Health context failed: $e');
+    } finally {
+      await weights;
     }
   }
 

@@ -11,6 +11,7 @@ import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_directive.dart';
 import 'package:arise/domain/system_record.dart';
+import 'package:arise/domain/wellness.dart';
 import 'package:arise/services/health_service.dart';
 import 'package:arise/services/system_brain.dart';
 import 'package:arise/state/providers.dart';
@@ -51,6 +52,10 @@ class _Brain extends NoopSystemBrain {
 
 class _Health extends NoHealthSource {
   final reads = <LocalDate>[];
+  Map<LocalDate, double>? kg = const {};
+  @override
+  Future<Map<LocalDate, double>> weights(LocalDate from, LocalDate to) async =>
+      kg ?? (throw StateError('health'));
   @override
   Future<HealthDay?> day(LocalDate d) async {
     reads.add(d);
@@ -170,4 +175,26 @@ void main() {
     expect(v.today.directive!.brief, 'Go.');
     expect(v.today.meals.single.text, 'chai');
   });
+
+  test(
+    'the System gets Apple Health weights; a failure costs only them',
+    () async {
+      repo.player = repo.player!.copyWith(
+        weighIns: [WeighIn(date: today.addDays(-2), weightKg: 70)],
+      );
+      health.kg = {today.addDays(-1): 69};
+      final brain = _Brain();
+      await make(brain).read(gameControllerProvider.future);
+      await settle();
+      expect(brain.orders.single['weights'], hasLength(2));
+
+      health.kg = null;
+      repo.days.clear();
+      final second = _Brain();
+      await make(second).read(gameControllerProvider.future);
+      await settle();
+      expect(second.orders.single['weights'], hasLength(1));
+      expect(second.orders.single['daily'], isNotEmpty);
+    },
+  );
 }

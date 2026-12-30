@@ -131,6 +131,7 @@ THE PLAYER
   leg raises, twists, hollow holds, etc.). Never prescribe them. Compound
   moves and conditioning train the trunk enough.
 - The Player logs real numbers. Trust the record.
+- Weight moves daily with water and food. Judge bodyTrend, never one weight.
 - Train progressively: if logged reps exceed targets, raise them decisively;
   if sets are failed, hold or reduce. Balance push, pull, legs and
   conditioning across the week; avoid hammering the same pattern two days in
@@ -437,7 +438,7 @@ final _fuelSchema = {
 const _targetTask = '''
 The Player has just done the weekly body check. Decide whether the daily
 calorie target (calorieTarget.kcal) should change. The Player must accept it.
-- Judge the trend of waist and weight over the weeks in bodyChecks, never one
+- Judge the trend of waist and weight in bodyTrend and bodyChecks, never one
   day. Losing 0.5 to 1% of bodyweight a week, or a shrinking waist at stable
   weight, is on course: leave out kcal.
 - Faster than 1% a week: raise it. Waist and weight both flat across the last

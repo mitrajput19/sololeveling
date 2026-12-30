@@ -191,4 +191,58 @@ void main() {
     expect(per['back'], {'sets': 0.0, 'missing': 6.0});
     expect(() => jsonEncode(r), returnsNormally);
   });
+
+  test('weights, trend, belly answer and water pace, each when known', () {
+    Map<String, dynamic> record(
+      PlayerState p, {
+      Map<LocalDate, double> health = const {},
+      int? behind,
+    }) => systemRecord(
+      base: const {},
+      player: p,
+      days: const {},
+      today: today,
+      health: const {},
+      healthWeights: health,
+      waterBehind: behind,
+    );
+    const keys = ['weights', 'bodyTrend', 'bellyVisible', 'waterBehindMl'];
+    final none = record(player.copyWith(bodyChecks: const []));
+    for (final k in keys) {
+      expect(none.containsKey(k), isFalse, reason: k);
+    }
+    final p = player.copyWith(
+      bodyChecks: [
+        BodyCheck(
+          date: today.addDays(-20),
+          waistCm: 92,
+          weightKg: 72,
+          bellyVisible: true,
+        ),
+      ],
+      weighIns: [
+        for (var i = 0; i < 4; i++)
+          WeighIn(date: today.addDays(-i * 5), weightKg: 70 + i * 0.5),
+        WeighIn(date: today.addDays(-40), weightKg: 80),
+      ],
+    );
+    final r = record(p, health: {today.addDays(-1): 70.123}, behind: 400);
+    expect(r['weights'], hasLength(6));
+    expect((r['weights'] as List).last, {'date': today.toKey(), 'kg': 70.0});
+    expect((r['weights'] as List)[4], containsPair('kg', 70.1));
+    final trend = r['bodyTrend'] as Map;
+    expect(trend['weeklyKg'], lessThan(-0.5));
+    expect(trend.keys, containsAll(['averageKg', 'forecastKg', 'daysLeft']));
+    expect(trend.containsKey('weeklyWaistCm'), isFalse);
+    expect(r['bellyVisible'], isTrue);
+    expect(r['waterBehindMl'], 400);
+    expect(jsonEncode(r), isNot(matches(RegExp('uid|email'))));
+
+    final found = lookupResult(
+      RecordLookup(RecordKind.bodyChecks, today.addDays(-5), today),
+      const {},
+      p,
+    );
+    expect(found['weighIns'], hasLength(2));
+  });
 }

@@ -1,4 +1,5 @@
 import 'package:arise/core/local_date.dart';
+import 'package:arise/domain/body_trend.dart';
 import 'package:arise/domain/burn.dart';
 import 'package:arise/domain/calorie_target.dart';
 import 'package:arise/domain/fuel.dart';
@@ -87,6 +88,43 @@ Map<String, dynamic> _muscles(MuscleWeek w) => {
   'conditioningSets': w.conditioningSets,
 };
 
+double _round1(double v) => (v * 10).round() / 10;
+double _round2(double v) => (v * 100).round() / 100;
+
+/// Weights of the last 30 days, the trend the Body page draws, and the latest
+/// answer about belly fat.
+Map<String, dynamic> _body(
+  PlayerState p,
+  Map<LocalDate, double> health,
+  LocalDate today,
+) {
+  final t = bodyTrend(p, health, today);
+  final weights = [
+    for (final e in mergedWeights(p, health).entries)
+      if (e.key.daysUntil(today) case final ago when ago >= 0 && ago < 30)
+        {'date': e.key.toKey(), 'kg': _round1(e.value.kg)},
+  ];
+  final belly = p.bodyChecks
+      .where((c) => c.bellyVisible != null)
+      .lastOrNull
+      ?.bellyVisible;
+  final average = t.averageKg, weekly = t.weeklyKg, ahead = t.forecastKg;
+  final waist = t.weeklyWaistCm, waistAhead = t.forecastWaistCm;
+  return {
+    if (weights.isNotEmpty) 'weights': weights,
+    if (average != null || weekly != null || waist != null)
+      'bodyTrend': {
+        if (average != null) 'averageKg': _round1(average),
+        if (weekly != null) 'weeklyKg': _round2(weekly),
+        if (ahead != null) 'forecastKg': _round1(ahead),
+        if (waist != null) 'weeklyWaistCm': _round2(waist),
+        if (waistAhead != null) 'forecastWaistCm': _round1(waistAhead),
+        'daysLeft': t.daysLeft,
+      },
+    'bellyVisible': ?belly,
+  };
+}
+
 /// What every AI request sees: [base] plus food, body and a line per day.
 Map<String, dynamic> systemRecord({
   required Map<String, dynamic> base,
@@ -95,6 +133,8 @@ Map<String, dynamic> systemRecord({
   required LocalDate today,
   required Map<LocalDate, HealthDay> health,
   MuscleWeek? muscles,
+  Map<LocalDate, double> healthWeights = const {},
+  int? waterBehind,
 }) {
   final target = currentTarget(player, today);
   final weight = latestWeightKg(player.bodyChecks);
@@ -115,6 +155,8 @@ Map<String, dynamic> systemRecord({
           },
       },
     'bodyChecks': [for (final b in player.bodyChecks) b.toJson()],
+    ..._body(player, healthWeights, today),
+    'waterBehindMl': ?waterBehind,
     if (muscles != null) 'muscles': _muscles(muscles),
     'daily': _dayLines(
       today.addDays(1 - recordDays),
@@ -271,5 +313,13 @@ Map<String, dynamic> lookupResult(
       ],
     };
   }
-  return {...l.toJson(), 'data': data};
+  return {
+    ...l.toJson(),
+    'data': data,
+    if (l.kind == RecordKind.bodyChecks)
+      'weighIns': [
+        for (final w in player.weighIns)
+          if (inside(w.date)) w.toJson(),
+      ],
+  };
 }
