@@ -440,6 +440,9 @@ class SystemCopy {
   static const startWalkChosen = 'You chose the walk. Finish it on Home.';
   static const chatNothingChanged =
       'I could not make that change. Nothing was logged.';
+  static const chatDrink = 'Drink';
+  static const chatWeightOnCheckDay =
+      'You already did the body check that day, so I kept its weight.';
   static const chatPartly =
       'Not everything could be changed. Check the list below.';
   static const fuelSwapsLabel = 'Lighter or higher-protein options';

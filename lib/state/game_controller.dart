@@ -1748,25 +1748,23 @@ class GameController extends AsyncNotifier<GameView> {
   Future<void> addWeighIn(double weightKg) => _serial(() async {
     _checkWeight(weightKg);
     await _sync();
-    await _saveWeighIns([
-      for (final w in _player.weighIns)
-        if (w.date != _today.date) w,
-      WeighIn(date: _today.date, weightKg: weightKg),
-    ]);
+    await _saveWeighIns(_weighInsWith(_today.date, weightKg));
   });
 
   Future<void> removeWeighIn(LocalDate date) => _serial(() async {
     await _sync();
-    await _saveWeighIns([
-      for (final w in _player.weighIns)
-        if (w.date != date) w,
-    ]);
+    await _saveWeighIns(_weighInsWith(date, null));
   });
 
+  /// The weigh-ins with that of [date] replaced; null removes it.
+  List<WeighIn> _weighInsWith(LocalDate date, double? weightKg) => [
+    for (final w in _player.weighIns)
+      if (w.date != date) w,
+    if (weightKg != null) WeighIn(date: date, weightKg: weightKg),
+  ]..sort((a, b) => a.date.compareTo(b.date));
+
   Future<void> _saveWeighIns(List<WeighIn> list) async {
-    final p = _player.copyWith(
-      weighIns: list..sort((a, b) => a.date.compareTo(b.date)),
-    );
+    final p = _player.copyWith(weighIns: list);
     if (p != _player) {
       await _repo.savePlayer(p);
       _player = p;
@@ -1827,23 +1825,31 @@ class GameController extends AsyncNotifier<GameView> {
   Future<void> _addWater(WaterContainer container) async {
     await _sync();
     final now = _now();
-    var rec = _today.copyWith(
-      water: [
-        ..._today.water,
-        WaterEntry(container: container.name, ml: container.ml, at: now),
-      ],
-    );
-    // Reward is judged against the target at log time; a later quest clear
-    // raising the target (+0.5 L) neither revokes nor re-grants it (intended).
-    if (!rec.waterRewarded && waterTotalMl(rec.water) >= _waterTarget(rec)) {
-      rec = rec.copyWith(waterRewarded: true);
-      final p = _player.copyWith(totalXp: _player.totalXp + wellnessXp);
-      await _commit(_player, p, rec);
-    } else {
-      await _saveToday(rec);
-    }
+    final (rec, p) = _withWater(_today, _player, [
+      WaterEntry(container: container.name, ml: container.ml, at: now),
+    ]);
+    identical(p, _player)
+        ? await _saveToday(rec)
+        : await _commit(_player, p, rec);
     await _rescheduleWater();
     _emit();
+  }
+
+  /// [rec] with [drinks] added, and the reward for reaching its target once.
+  /// Judged against the target at log time; a later quest clear raising the
+  /// target (+0.5 L) neither revokes nor re-grants it (intended).
+  (DayRecord, PlayerState) _withWater(
+    DayRecord rec,
+    PlayerState p,
+    List<WaterEntry> drinks,
+  ) {
+    final next = rec.copyWith(water: [...rec.water, ...drinks]);
+    return next.waterRewarded || waterTotalMl(next.water) < _waterTarget(next)
+        ? (next, p)
+        : (
+            next.copyWith(waterRewarded: true),
+            p.copyWith(totalXp: p.totalXp + wellnessXp),
+          );
   }
 
   /// Removes one drink of today (a reward already paid stays). One that is
@@ -2113,7 +2119,7 @@ class GameController extends AsyncNotifier<GameView> {
   int _chatRun = 0;
 
   /// Saves the Player's message at once; the answer follows in the background.
-  Future<void> sendChat(String text) async {
+  Future<void> sendChat(String text, {ChatPage? page}) async {
     final t = text.trim();
     if (t.isEmpty || t.length > maxChatText) {
       throw ArgumentError.value(text, 'text', 'must be 1-$maxChatText');
@@ -2128,6 +2134,7 @@ class GameController extends AsyncNotifier<GameView> {
           text: t,
           at: _now(),
           pending: true,
+          page: page,
         ),
       );
     });
@@ -2228,6 +2235,54 @@ class GameController extends AsyncNotifier<GameView> {
     _emit();
   });
 
+  /// False once undone, or when the drink or weight has changed since.
+  static bool canUndoEntry(ChatEntry e, GameView v) =>
+      _canUndoEntry(e, v.today, v.player);
+
+  static bool _canUndoEntry(ChatEntry e, DayRecord today, PlayerState p) {
+    if (e.undone) return false;
+    return e.drink != null
+        ? today.water.contains(e.drink)
+        : p.weighIns.contains(WeighIn(date: today.date, weightKg: e.weightKg!));
+  }
+
+  /// Takes back one drink or weight of today.
+  Future<void> undoEntry(String messageId, int entry) => _serial(() async {
+    await _sync();
+    final msg = _today.chat.where((m) => m.id == messageId).firstOrNull;
+    final e = msg?.entries[entry];
+    if (e == null || !_canUndoEntry(e, _today, _player)) {
+      throw StateError('Too late to undo');
+    }
+    final day = _today.copyWith(
+      water: e.drink == null ? null : ([..._today.water]..remove(e.drink)),
+      chat: _withEntryUndone(messageId, entry),
+    );
+    if (e.drink != null) {
+      await _saveToday(day);
+      _emit();
+      await _rescheduleWater();
+      return;
+    }
+    final p = _player.copyWith(
+      weighIns: _weighInsWith(_today.date, e.replaced),
+    );
+    await _commit(_player, p, day);
+    _emit();
+  });
+
+  List<ChatMessage> _withEntryUndone(String messageId, int entry) => [
+    for (final m in _today.chat)
+      m.id != messageId
+          ? m
+          : m.copyWith(
+              entries: [
+                for (final (i, e) in m.entries.indexed)
+                  i == entry ? e.asUndone() : e,
+              ],
+            ),
+  ];
+
   /// Days whose messages may still be waiting, oldest first.
   Iterable<DayRecord> _chatDays() => [
     for (var i = mealRetryDays; i >= 0; i--) ?_record(_today.date.addDays(-i)),
@@ -2299,18 +2354,43 @@ class GameController extends AsyncNotifier<GameView> {
         at: msg.at,
         newId: _newMealId,
       );
+      final drinks = [
+        for (final d in r.drinks)
+          WaterEntry(
+            container: d.container.isEmpty ? SystemCopy.chatDrink : d.container,
+            ml: d.ml,
+            at: msg.at,
+          ),
+      ];
+      final kg = r.weightKg;
+      // A body check outranks a weigh-in of the same day.
+      final checked = _player.bodyChecks.any((b) => b.date == date);
+      final entries = [
+        for (final d in drinks) ChatEntry.drink(d),
+        if (kg != null && !checked)
+          ChatEntry.weight(
+            kg,
+            replaced: _player.weighIns
+                .where((w) => w.date == date)
+                .firstOrNull
+                ?.weightKg,
+          ),
+      ];
       // The words must never claim a change that was not made.
-      final text = r.dropped + done.dropped == 0
-          ? r.text
-          : done.changes.isEmpty
-          ? SystemCopy.chatNothingChanged
-          : SystemCopy.chatPartly;
+      final text = r.dropped + done.dropped > 0
+          ? done.changes.isEmpty && entries.isEmpty
+                ? SystemCopy.chatNothingChanged
+                : SystemCopy.chatPartly
+          : kg != null && checked
+          ? SystemCopy.chatWeightOnCheckDay
+          : r.text;
       final reply = ChatMessage(
         id: _newMealId(),
         fromPlayer: false,
         text: text,
         at: _now(),
         changes: done.changes,
+        entries: entries,
         options: r.options,
         swaps: r.swaps,
       );
@@ -2321,9 +2401,20 @@ class GameController extends AsyncNotifier<GameView> {
       final next = done.changes.isEmpty
           ? day
           : _withMeals(day, done.meals, r.extra);
+      var (rec, p) = _withWater(
+        next.copyWith(chat: trimChat(chat)),
+        _player,
+        drinks,
+      );
+      if (kg != null && !checked) {
+        p = p.copyWith(weighIns: _weighInsWith(date, kg));
+      }
+      identical(p, _player)
+          ? await _saveDay(rec)
+          : await _commit(_player, p, rec);
       _answering = null;
-      await _saveDay(next.copyWith(chat: trimChat(chat)));
       _emit();
+      if (drinks.isNotEmpty && date == _today.date) await _rescheduleWater();
     });
     return true;
   }
@@ -2445,7 +2536,8 @@ class GameController extends AsyncNotifier<GameView> {
     if (after.rank != before.rank) events.add('rankUp:${after.rank.name}');
     await _repo.saveDayAndPlayer(rec, p);
     _player = p;
-    _today = rec;
+    // A late chat answer belongs to an earlier day.
+    if (rec.date == _today.date) _today = rec;
     _days[rec.date] = rec;
     _events
       ..addAll(events)
