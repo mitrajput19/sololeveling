@@ -10,6 +10,7 @@ import 'package:arise/ui/screens/day_detail_screen.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/goal_card.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
+import 'package:arise/ui/widgets/feature_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -34,7 +35,7 @@ class ProgressScreen extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(AriseSpace.lg),
+          padding: tabPadding(ref),
           children: [
             GoalCard(today: v.today.date, checks: v.player.bodyChecks),
             gap,

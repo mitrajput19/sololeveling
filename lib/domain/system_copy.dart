@@ -446,6 +446,7 @@ class SystemCopy {
       'You already did the body check that day, so I kept its weight.';
   static const chatOfferClosed = 'That change is not possible right now.';
   static const chatPage = 'The System';
+  static const askSystem = 'Ask the System';
   static const chatIntroAll =
       'Ask about your training, food, water, weight or steps. Tell me what you '
       'ate, drank or weigh and I log it.';

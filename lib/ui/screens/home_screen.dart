@@ -63,7 +63,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onRefresh: () =>
                 ref.read(gameControllerProvider.notifier).refresh(),
             child: ListView(
-              padding: const EdgeInsets.all(AriseSpace.lg),
+              padding: tabPadding(ref),
               children: [
                 StatusWindow(player: v.player),
                 const SizedBox(height: AriseSpace.lg),

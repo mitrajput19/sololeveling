@@ -38,6 +38,7 @@ class _FoodScreenState extends ConsumerState<FoodScreen> {
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return FeaturePage(
       title: SystemCopy.foodPage,
+      ask: canChat && !_details ? null : ChatPage.food,
       child: v == null
           ? const Center(child: CircularProgressIndicator())
           : Column(

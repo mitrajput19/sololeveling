@@ -1,3 +1,4 @@
+import 'package:arise/domain/chat.dart';
 import 'package:arise/domain/burn.dart';
 import 'package:arise/domain/step_history.dart';
 import 'package:arise/domain/system_copy.dart';
@@ -27,6 +28,7 @@ class StepsScreen extends ConsumerWidget {
     final health = v?.todayHealth;
     return FeaturePage(
       title: SystemCopy.stepsPage,
+      ask: ChatPage.steps,
       child: v == null || access == null
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(

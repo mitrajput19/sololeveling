@@ -1,3 +1,4 @@
+import 'package:arise/domain/chat.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/training_history.dart';
 import 'package:arise/state/older_days.dart';
@@ -27,6 +28,7 @@ class ExerciseScreen extends ConsumerWidget {
     if (v == null || lib == null || r == null) {
       return const FeaturePage(
         title: SystemCopy.trainingPage,
+        ask: ChatPage.training,
         child: Center(child: CircularProgressIndicator()),
       );
     }
@@ -44,6 +46,7 @@ class ExerciseScreen extends ConsumerWidget {
     final best = [for (final s in list) s.best];
     return FeaturePage(
       title: r.name,
+      ask: ChatPage.training,
       child: ListView(
         padding: const EdgeInsets.all(AriseSpace.lg),
         children: [

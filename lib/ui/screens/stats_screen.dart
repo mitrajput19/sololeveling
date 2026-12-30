@@ -8,6 +8,7 @@ import 'package:arise/ui/screens/quest_runner_screen.dart';
 import 'package:arise/ui/screens/status_window.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
+import 'package:arise/ui/widgets/feature_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -67,7 +68,7 @@ class StatsScreen extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(AriseSpace.lg),
+          padding: tabPadding(ref),
           children: [
             SystemPanel(
               title: SystemCopy.assessmentTitle,
@@ -149,21 +150,19 @@ class StatsScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AriseSpace.md,
                     children: [
                       Text(
                         '${SystemCopy.level} ${levelForXp(p.totalXp)}',
                         style: t.headlineMedium,
                       ),
-                      const SizedBox(width: AriseSpace.md),
-                      Expanded(
-                        child: Text(
-                          '${rankLabel(p.rank)}-${SystemCopy.rank}'
-                          ' · ${SystemCopy.streak} ${p.streak}',
-                          style: muted,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      Text(
+                        '${rankLabel(p.rank)}-${SystemCopy.rank}'
+                        ' · ${SystemCopy.streak} ${p.streak}',
+                        style: muted,
                       ),
                       Text(
                         '${xpIntoLevel(p.totalXp)} / '

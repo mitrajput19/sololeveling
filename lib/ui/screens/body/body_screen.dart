@@ -1,3 +1,4 @@
+import 'package:arise/domain/chat.dart';
 import 'package:arise/domain/body_trend.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/wellness.dart';
@@ -50,6 +51,7 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
     final suggestion = p.targetSuggestion;
     return FeaturePage(
       title: SystemCopy.bodyPage,
+      ask: ChatPage.body,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AriseSpace.lg),
         child: Column(

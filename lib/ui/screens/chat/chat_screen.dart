@@ -17,11 +17,34 @@ class ChatScreen extends ConsumerStatefulWidget {
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
 }
 
+/// The chat that is open now, somewhere below or on top.
+ModalRoute<void>? _openRoute;
+
+/// Opens the chat, or goes back to it when this page was opened from it.
+Future<void> openChat(BuildContext context, ChatPage from) async {
+  final open = _openRoute;
+  final nav = Navigator.of(context);
+  if (open != null && open.isActive && open.navigator == nav) {
+    nav.popUntil((r) => r == open);
+    return;
+  }
+  await openPage(context, ChatScreen(from: from));
+}
+
 class _ChatScreenState extends ConsumerState<ChatScreen> {
+  ModalRoute<void>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _openRoute = _route = ModalRoute.of(context);
+  }
+
   final _draft = TextEditingController();
 
   @override
   void dispose() {
+    if (_openRoute == _route) _openRoute = null;
     _draft.dispose();
     super.dispose();
   }

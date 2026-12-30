@@ -1,3 +1,4 @@
+import 'package:arise/domain/chat.dart';
 import 'package:arise/domain/muscles.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/domain/system_copy.dart';
@@ -35,6 +36,7 @@ class TrainingScreen extends ConsumerWidget {
     final week = muscleWeek(allDays(v), v.today.date, v.player.rank, lib);
     return FeaturePage(
       title: SystemCopy.trainingPage,
+      ask: ChatPage.training,
       // Not a lazy list: that would close what was opened when scrolled away.
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AriseSpace.lg),

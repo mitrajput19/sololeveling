@@ -1,14 +1,17 @@
+import 'package:arise/domain/chat.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/state/game_controller.dart';
 import 'package:arise/domain/models.dart';
 import 'package:arise/services/sound_service.dart';
 import 'package:arise/state/appearance.dart';
 import 'package:arise/state/providers.dart';
+import 'package:arise/ui/screens/chat/chat_screen.dart';
 import 'package:arise/ui/screens/events.dart';
 import 'package:arise/ui/screens/home_screen.dart';
 import 'package:arise/ui/screens/progress_screen.dart';
 import 'package:arise/ui/screens/settings_screen.dart';
 import 'package:arise/ui/screens/stats_screen.dart';
+import 'package:arise/ui/theme/tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -80,6 +83,17 @@ class _MainShellState extends ConsumerState<MainShell> {
     });
   }
 
+  Widget _ask(ChatPage from) => FloatingActionButton(
+    heroTag: null,
+    tooltip: SystemCopy.askSystem,
+    onPressed: () => openChat(context, from),
+    shape: const CircleBorder(),
+    elevation: 2,
+    backgroundColor: AriseColors.accent,
+    foregroundColor: Theme.of(context).colorScheme.onPrimary,
+    child: const Icon(Icons.forum_outlined),
+  );
+
   @override
   Widget build(BuildContext context) {
     ref.listen<AsyncValue<GameView>>(gameControllerProvider, (_, next) {
@@ -96,6 +110,13 @@ class _MainShellState extends ConsumerState<MainShell> {
           SettingsScreen(),
         ],
       ),
+      floatingActionButton: switch (_index) {
+        _ when !ref.watch(systemBrainProvider).enabled => null,
+        0 => _ask(ChatPage.home),
+        1 => _ask(ChatPage.stats),
+        2 => _ask(ChatPage.progress),
+        _ => null,
+      },
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) {

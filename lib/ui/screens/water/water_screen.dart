@@ -1,3 +1,4 @@
+import 'package:arise/domain/chat.dart';
 import 'package:arise/domain/system_copy.dart';
 import 'package:arise/domain/water_history.dart';
 import 'package:arise/domain/wellness.dart';
@@ -43,6 +44,7 @@ class WaterScreen extends ConsumerWidget {
         : SystemCopy.waterCatchUp(behind, nearestContainer(containers, behind));
     return FeaturePage(
       title: SystemCopy.waterPage,
+      ask: ChatPage.water,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AriseSpace.lg),
         child: Column(

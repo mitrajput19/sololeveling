@@ -1,3 +1,4 @@
+import 'package:arise/domain/chat.dart';
 import 'package:arise/core/local_date.dart';
 import 'package:arise/domain/fuel.dart';
 import 'package:arise/domain/exercise_library.dart';
@@ -11,6 +12,7 @@ import 'package:arise/state/health_range.dart';
 import 'package:arise/ui/screens/progress_screen.dart';
 import 'package:arise/ui/theme/tokens.dart';
 import 'package:arise/ui/widgets/system_panel.dart';
+import 'package:arise/ui/widgets/feature_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -187,7 +189,10 @@ class DayDetailScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(date.toKey())),
+      appBar: AppBar(
+        title: Text(date.toKey()),
+        actions: const [AskButton(from: ChatPage.progress)],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AriseSpace.lg),
